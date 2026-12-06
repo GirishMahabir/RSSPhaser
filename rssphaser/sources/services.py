@@ -1,6 +1,7 @@
 """Subscribing a workspace to a source, and resolving the wordlists that apply to a subscription."""
 
-from django.db import IntegrityError, transaction
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from rssphaser.filtering.engine import RuleSet
@@ -36,24 +37,27 @@ def subscribe(workspace, kind: str, raw_config: dict, *, label: str = "") -> Sub
 
 
 def lists_for(subscription: Subscription) -> list[KeywordList]:
-    """The general list (when switched on) followed by the attached lists, each once."""
-    lists = []
-    general_list = subscription.workspace.general_list
-    if subscription.use_general_list and general_list is not None:
-        lists.append(general_list)
-    for keyword_list in subscription.keyword_lists.order_by("pk"):
-        if keyword_list not in lists:
-            lists.append(keyword_list)
-    return lists
+    """The general list (when switched on) followed by the attached lists, each once.
+
+    The lists come with their keywords prefetched, ready for ``compile_lists``.
+    """
+    applies = Q(subscriptions=subscription)
+    general_id = subscription.workspace.general_list_id
+    if not subscription.use_general_list:
+        general_id = None
+    if general_id is not None:
+        applies |= Q(pk=general_id)
+    lists = (
+        KeywordList.objects.filter(applies).distinct().order_by("pk").prefetch_related("keywords")
+    )
+    general_first = [keyword_list for keyword_list in lists if keyword_list.pk == general_id]
+    the_others = [keyword_list for keyword_list in lists if keyword_list.pk != general_id]
+    return general_first + the_others
 
 
 def rule_set_for(subscription: Subscription) -> RuleSet:
     """The compiled rules that decide which items of this source reach the workspace."""
-    lists = lists_for(subscription)
-    keyword_ids = [keyword_list.pk for keyword_list in lists]
-    prefetched = KeywordList.objects.prefetch_related("keywords").in_bulk(keyword_ids)
-    ordered = [prefetched[pk] for pk in keyword_ids]
-    return compile_lists(ordered, keep_all=subscription.keep_all_items)
+    return compile_lists(lists_for(subscription), keep_all=subscription.keep_all_items)
 
 
 def _get_or_create_source(adapter, config: dict) -> Source:
@@ -64,10 +68,6 @@ def _get_or_create_source(adapter, config: dict) -> Source:
         "display_url": adapter.display_url(config),
         "next_poll_at": timezone.now(),
     }
-    try:
-        # A savepoint, so losing a creation race does not poison the outer transaction.
-        with transaction.atomic():
-            source, _created = Source.objects.get_or_create(fetch_key=key, defaults=defaults)
-    except IntegrityError:
-        source = Source.objects.get(fetch_key=key)
+    # get_or_create re-reads the row when a concurrent subscriber created it first.
+    source, _created = Source.objects.get_or_create(fetch_key=key, defaults=defaults)
     return source

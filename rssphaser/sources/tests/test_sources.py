@@ -190,3 +190,20 @@ def test_source_admin_is_read_only_but_deletable(rf, admin_user):
     assert "config" not in source_admin.get_fields(request, source)
     assert source_admin.shown_url(source) == "https://x.example/f?…"
     assert Subscription not in site._registry
+
+
+def test_rule_set_for_query_count(workspace, django_assert_max_num_queries):
+    general = ensure_general_list(workspace)
+    source = Source.objects.create(kind="fake", config={}, fetch_key="k3")
+    subscription = Subscription.objects.create(workspace=workspace, source=source, label="x")
+    subscription.keyword_lists.add(make_list(workspace, "One"), make_list(workspace, "Two"))
+    for keyword_list in KeywordList.objects.all():
+        Keyword.objects.bulk_create(
+            Keyword(keyword_list=keyword_list, term=f"term{n}") for n in range(4)
+        )
+    subscription = Subscription.objects.get(pk=subscription.pk)
+    # The workspace, the lists, and their keywords.
+    with django_assert_max_num_queries(3):
+        rules = rule_set_for(subscription)
+    assert [rule.list_id for rule in rules.lists][0] == general.pk
+    assert len(rules.lists) == 3
