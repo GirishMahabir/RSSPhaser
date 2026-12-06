@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Dashboard" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% translate "Getting started" %}</h1>
+</div>
+<section class="panel">
+  <ol class="checklist">
+    <li><span>{% translate "Add your first source" %}</span> <span class="badge off">{% translate "Coming in the next milestone" %}</span></li>
+    <li><span>{% translate "Create a wordlist" %}</span> <span class="badge off">{% translate "Coming in the next milestone" %}</span></li>
+    <li><span>{% translate "Copy your private feed link" %}</span> <span class="badge off">{% translate "Coming in the next milestone" %}</span></li>
+  </ol>
+</section>
+{% endblock %}

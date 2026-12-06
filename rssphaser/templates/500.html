@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Something went wrong" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">500</p>
+  <h1>{% translate "Something went wrong" %}</h1>
+  <p>{% translate "The server hit an error. Please try again later." %}</p>
+</div>
+<p><a href="{% url 'home' %}">{% translate "Back to the start" %}</a></p>
+{% endblock %}

@@ -1,0 +1,63 @@
+import os
+
+import pytest
+
+pytestmark = [
+    pytest.mark.browser,
+    pytest.mark.skipif(
+        os.environ.get("RUN_BROWSER_TESTS") != "1", reason="set RUN_BROWSER_TESTS=1"
+    ),
+]
+
+os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+
+VIEWPORTS = [(1280, 800), (390, 844)]
+
+
+@pytest.fixture
+def browser_page():
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or None
+        )
+        yield browser
+        browser.close()
+
+
+def _check(browser, url, width, height):
+    page = browser.new_page(viewport={"width": width, "height": height})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    page.goto(url)
+    page.wait_for_load_state("networkidle")
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.close()
+
+
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_login_page_loads_cleanly(browser_page, live_server, width, height):
+    _check(browser_page, f"{live_server.url}/accounts/login/", width, height)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_signed_in_dashboard_loads_cleanly(
+    browser_page, live_server, django_user_model, width, height
+):
+    user = django_user_model.objects.create_user("pat", password="a-long-password-4")
+    page = browser_page.new_page(viewport={"width": width, "height": height})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    page.goto(f"{live_server.url}/accounts/login/")
+    page.fill("input[name=login]", "pat")
+    page.fill("input[name=password]", "a-long-password-4")
+    page.click("form button[type=submit]")
+    page.wait_for_url(f"**/w/{user.personal_workspace.slug}/")
+    page.wait_for_load_state("networkidle")
+    assert "Getting started" in page.content()
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.close()

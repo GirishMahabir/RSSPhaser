@@ -1,12 +1,60 @@
-{% load static %}<!doctype html>
-<html lang="en">
+{% load static i18n %}<!doctype html>
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}RSSPhaser{% endblock %}</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false}'>
+  <title>{% block title %}{{ site_name|default:"RSSPhaser" }}{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'vendor/htmx-2.0.11.min.js' %}" defer></script>
 </head>
 <body>
-{% block content %}{% endblock %}
+<a class="skip-link" href="#main">{% translate "Skip to content" %}</a>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="{% url 'home' %}">
+      <span class="mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="6.5" cy="17.5" r="1.7" fill="currentColor" stroke="none"/>
+          <path d="M6.5 12.5a5 5 0 0 1 5 5"/>
+          <path d="M6.5 7.5a10 10 0 0 1 10 10"/>
+        </svg>
+      </span>
+      <span class="name">RSS<b>Phaser</b></span>
+    </a>
+    {% if user.is_authenticated %}
+    <details class="menu">
+      <summary>{% translate "Menu" %}</summary>
+      <div class="menu-body">
+        <nav class="main" aria-label="{% translate 'Main' %}">
+          <a href="{% url 'home' %}" {% if request.resolver_match.url_name == 'workspace_dashboard' %}class="active" aria-current="page"{% endif %}>{% translate "Overview" %}</a>
+        </nav>
+        {% if user_workspaces|length > 1 %}
+        <ul class="switcher" aria-label="{% translate 'Workspaces' %}">
+          {% for membership in user_workspaces %}
+          <li><a href="{% url 'workspace_dashboard' slug=membership.workspace.slug %}">{{ membership.workspace.name }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        <form class="signout-form" method="post" action="{% url 'account_logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="ghost">{% translate "Sign out" %}</button>
+        </form>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+</header>
+<main id="main" tabindex="-1">
+  {% if messages %}
+  <div class="messages" role="status">
+    {% for message in messages %}
+    <p class="flash {{ message.level_tag }}">{{ message }}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
 </body>
 </html>
