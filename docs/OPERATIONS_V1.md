@@ -5,9 +5,10 @@ command from the directory that holds `docker-compose.yml` and `.env` on the v1 
 
 ## Before you start
 
-- These commands were written for this repository's compose layout but **not executed
-  by their author** (no Docker daemon was available while writing). Rehearse them on a
-  staging copy before relying on them in production.
+- The MariaDB parts of these commands (password through `MYSQL_PWD`, dump, integrity
+  check, restore and row count) were run against MariaDB 10.11. The `docker compose`
+  wrappers and the cron line were **not executed** (no Docker daemon was available
+  while writing). Rehearse them on a staging copy before relying on them in production.
 - Confirm the dump tool exists in the database container:
   `docker compose exec db mariadb-dump --version`
 - Never paste the contents of `.env` into tickets, chats or logs.
@@ -16,13 +17,16 @@ command from the directory that holds `docker-compose.yml` and `.env` on the v1 
 
 ```bash
 mkdir -p backups
-docker compose exec -T db sh -c 'exec mariadb-dump --single-transaction --routines --databases "$MARIADB_DATABASE" -uroot -p"$MARIADB_ROOT_PASSWORD"' \
+docker compose exec -T db sh -c 'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; exec mariadb-dump --single-transaction --routines --databases "$MARIADB_DATABASE" -uroot' \
   | gzip > "backups/rssphaser-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
 ```
 
 - The single quotes make `$MARIADB_DATABASE` and `$MARIADB_ROOT_PASSWORD` expand
   **inside** the database container, so the password never enters the host's shell
   history.
+- The password reaches the MariaDB tools through the `MYSQL_PWD` environment variable,
+  not a `-p` argument, so it does not appear in the process list that other users of
+  the host can read.
 - `--single-transaction` takes a consistent snapshot without locking the tables, so
   polling and the feed keep working during the backup.
 
@@ -38,7 +42,7 @@ gunzip -c backups/<file>.sql.gz | grep -c 'INSERT INTO `matches`'   # non-zero o
 Crontab line (adjust the path):
 
 ```
-15 2 * * * cd /path/to/RSSPhaser && mkdir -p backups && docker compose exec -T db sh -c 'exec mariadb-dump --single-transaction --routines --databases "$MARIADB_DATABASE" -uroot -p"$MARIADB_ROOT_PASSWORD"' | gzip > "backups/rssphaser-$(date -u +\%Y\%m\%dT\%H\%M\%SZ).sql.gz" && find backups -name 'rssphaser-*.sql.gz' -mtime +14 -delete
+15 2 * * * cd /path/to/RSSPhaser && mkdir -p backups && docker compose exec -T db sh -c 'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; exec mariadb-dump --single-transaction --routines --databases "$MARIADB_DATABASE" -uroot' | gzip > "backups/rssphaser-$(date -u +\%Y\%m\%dT\%H\%M\%SZ).sql.gz" && find backups -name 'rssphaser-*.sql.gz' -mtime +14 -delete
 ```
 
 In a crontab, `%` must be written as `\%`, as above. Copy backups off the host as
@@ -52,14 +56,14 @@ separate compose project instead; its different project name gives it its own vo
 ```bash
 docker compose -p rssphaser-restore-test up -d --wait db
 gunzip -c backups/<file>.sql.gz \
-  | docker compose -p rssphaser-restore-test exec -T db sh -c 'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"'
+  | docker compose -p rssphaser-restore-test exec -T db sh -c 'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; exec mariadb -uroot'
 ```
 
 Compare row counts between the rehearsal and production (both commands only read):
 
 ```bash
-docker compose -p rssphaser-restore-test exec -T db sh -c 'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM matches" "$MARIADB_DATABASE"'
-docker compose exec -T db sh -c 'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM matches" "$MARIADB_DATABASE"'
+docker compose -p rssphaser-restore-test exec -T db sh -c 'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; exec mariadb -uroot -e "SELECT COUNT(*) FROM matches" "$MARIADB_DATABASE"'
+docker compose exec -T db sh -c 'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; exec mariadb -uroot -e "SELECT COUNT(*) FROM matches" "$MARIADB_DATABASE"'
 ```
 
 Remove the rehearsal stack and its volume afterwards:
