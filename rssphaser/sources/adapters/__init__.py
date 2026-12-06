@@ -70,5 +70,4 @@ def _load_entry_points_once() -> None:
 
 
 # Built-in adapters are registered here, one line each (added with the adapter itself).
-
 register_adapter(RssAdapter())

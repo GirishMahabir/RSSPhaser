@@ -1,6 +1,7 @@
 """The RSS and Atom source type."""
 
 import hashlib
+import io
 from calendar import timegm
 from datetime import UTC, datetime
 from urllib.parse import urlsplit, urlunsplit
@@ -86,8 +87,8 @@ def _retry_after_seconds(result: HttpResult) -> int | None:
 
 
 def _parse_feed(result: HttpResult) -> FetchResult:
-    """Parse the body (bytes only: feedparser must never fetch an address itself)."""
-    parsed = feedparser.parse(result.body, response_headers=result.headers)
+    """Parse the body as a stream: feedparser reads bytes or strings as a file path or address."""
+    parsed = feedparser.parse(io.BytesIO(result.body), response_headers=result.headers)
     is_feed = bool(parsed.version)
     if not parsed.entries and (parsed.bozo or not is_feed):
         reason = type(parsed.get("bozo_exception")).__name__ if parsed.bozo else "NotAFeed"

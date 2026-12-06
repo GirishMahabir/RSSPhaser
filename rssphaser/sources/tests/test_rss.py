@@ -1,3 +1,4 @@
+import io
 from pathlib import Path
 from unittest import mock
 
@@ -165,6 +166,12 @@ def test_truncated_feed_does_not_produce_an_empty_item():
     assert result.items == []
 
 
+def test_a_body_that_names_a_local_file_is_not_read_as_a_path():
+    path = str(FIXTURES / "rss2.xml")
+    result = adapter.fetch(FakeSource(), FakeHttp(response(path.encode())))
+    assert result.items == []
+
+
 def test_network_failure_becomes_an_error_result():
     http = FakeHttp(error=FetchTimeoutError("example.org: timed out"))
     result = adapter.fetch(FakeSource(), http)
@@ -172,12 +179,12 @@ def test_network_failure_becomes_an_error_result():
     assert result.error == "example.org: timed out"
 
 
-def test_feedparser_only_ever_receives_bytes_never_an_address():
+def test_feedparser_only_ever_receives_a_stream_never_a_path_or_address():
     http = FakeHttp(fixture_response("rss2.xml"))
     with mock.patch("rssphaser.sources.adapters.rss.feedparser.parse") as parse:
         parse.return_value = mock.Mock(entries=[], bozo=False)
         adapter.fetch(FakeSource(), http)
-    assert isinstance(parse.call_args.args[0], bytes)
+    assert isinstance(parse.call_args.args[0], io.BytesIO)
 
 
 def test_canonical_config_normalizes_the_address():

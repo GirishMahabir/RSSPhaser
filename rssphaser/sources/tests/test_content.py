@@ -81,9 +81,8 @@ def test_url_hash_is_sha256_hex():
 
 
 def test_content_hash_joins_with_newlines():
-    expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    assert content_hash("a", "b", "c") != expected
-    assert content_hash("a", "b", "c") == url_hash("a\nb\nc")
+    expected = "ea7fb08b7a2dc4619ffb7c7bb38d95a2047935fa165d71b12efd3852a2e6d0cc"
+    assert content_hash("a", "b", "c") == expected
 
 
 def test_extract_identifiers_finds_cve_and_ghsa():
