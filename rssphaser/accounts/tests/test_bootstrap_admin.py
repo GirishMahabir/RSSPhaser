@@ -61,7 +61,16 @@ def test_second_run_changes_nothing(db, monkeypatch, capsys):
             "Set exactly one of",
         ),
         ({"ADMIN_USER": "a"}, "Set exactly one of"),
-        ({"ADMIN_USER": "a", "ADMIN_PASSWORD_HASH": "plain-text"}, "must be a bcrypt hash"),
+        ({"ADMIN_USER": "a", "ADMIN_PASSWORD_HASH": "plain-text"}, "complete bcrypt hash"),
+        ({"ADMIN_USER": "a", "ADMIN_PASSWORD_HASH": "$2b$04$x"}, "complete bcrypt hash"),
+        (
+            {"ADMIN_USER": "a", "ADMIN_PASSWORD_HASH": "$2b$04$" + "a" * 52},
+            "complete bcrypt hash",
+        ),
+        (
+            {"ADMIN_USER": "a", "ADMIN_PASSWORD_HASH": "$2b$04$" + "a" * 53 + "x"},
+            "complete bcrypt hash",
+        ),
         ({"ADMIN_USER": "a", "ADMIN_PASSWORD": "short"}, "Invalid ADMIN_PASSWORD"),
         (
             {

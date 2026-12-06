@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.management.base import BaseCommand, CommandError
@@ -5,7 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 from rssphaser.accounts.models import User, fold
 from rssphaser.core.env import Env
 
-BCRYPT_PREFIXES = ("$2a$", "$2b$", "$2y$")
+BCRYPT_HASH = re.compile(r"^\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}$")
 
 
 class Command(BaseCommand):
@@ -32,8 +34,11 @@ class Command(BaseCommand):
             )
         user = User(username=username, email=email, is_staff=True, is_superuser=True)
         if hashed is not None:
-            if not hashed.startswith(BCRYPT_PREFIXES):
-                raise CommandError("ADMIN_PASSWORD_HASH must be a bcrypt hash ($2a$, $2b$ or $2y$)")
+            if not BCRYPT_HASH.fullmatch(hashed):
+                raise CommandError(
+                    "ADMIN_PASSWORD_HASH must be a complete bcrypt hash "
+                    "($2a$, $2b$ or $2y$, cost, then 53 characters)"
+                )
             user.password = "bcrypt$" + hashed
         else:
             try:
