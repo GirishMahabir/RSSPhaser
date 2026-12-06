@@ -6,9 +6,9 @@ Please report vulnerabilities privately through GitHub private vulnerability
 reporting: open the repository's **Security** tab and choose **Report a
 vulnerability**. Do not open a public issue for a security problem.
 
-The maintainer enables this feature in the repository's security settings. If the
-Security tab does not offer the report form, it is not enabled yet; open a public issue
-that says only "I need to report a security problem privately", with no details.
+The report form is at <https://github.com/GirishMahabir/RSSPhaser/security/advisories/new>. It works once the maintainer has enabled private
+vulnerability reporting in the repository's security settings. Do not report security
+problems in public issues.
 
 Helpful details: affected version or commit, steps to reproduce, and the impact you
 expect. This is a volunteer-run project, so response times are best effort.

@@ -34,12 +34,12 @@ verified yet unless M1 delivered it. Not legal advice.
 
 ## Threats and mitigations
 
-| Threat | Mitigation | Design | Milestone |
+| Threat | Mitigation | Design | Milestone (inferred from the design's milestone table in section 10) |
 |---|---|---|---|
-| Server-Side Request Forgery (SSRF) through source addresses or add-by-link | Shared HTTP client blocks private, loopback, link-local and cloud-metadata addresses, re-checks every redirect (max 5), 10 MB cap, timeouts; add-by-link times out after 10 seconds | 3.6, 5 | M3 (client); add-by-link M5 |
+| Server-Side Request Forgery (SSRF) through source addresses or add-by-link | Shared HTTP client blocks private, loopback, link-local and cloud-metadata addresses, re-checks every redirect (max 5), 10 MB cap, timeouts; add-by-link times out after 10 seconds | 3.6, 5 | M2 (safe HTTP client; moved from M3 in design section 10, because M2's adapters fetch remote content); add-by-link M5 |
 | Spam relay through digests | Review-first default; quotas (recipients per digest, digests per workspace, emails per day); per-workspace and global kill switch; collections checked as owned when saving and before each send; send-rate limit; audit entries; unsubscribe link and header | 3.10 | M6 (quotas and audit log basis in M3) |
 | Insecure Direct Object Reference (IDOR) | All queries go through `workspace_role_or_404` and `collection_role_or_404`; tests prove "not found" on other workspaces' objects; administrators do not browse workspace content; no "log in as another user" | 3.7 | M2 onward, with each feature |
-| Cross-site scripting through feed content | Only http/https links rendered; `rel="noopener noreferrer"`; upstream HTML sanitized at ingest with `nh3`; auto-escaping templates; Content Security Policy; sandboxed preview frames with scripts disabled; PNG/JPEG logos only | 3.7, 3.10, 6 | M2 (ingest), M3 (CSP) |
+| Cross-site scripting through feed content | Only http/https links rendered; `rel="noopener noreferrer"`; upstream HTML sanitized at ingest with `nh3`; auto-escaping templates; Content Security Policy; sandboxed preview frames with scripts disabled; PNG/JPEG logos only | 3.7, 3.10, 6 | M2 (ingest), M3 (CSP), M6 (digest previews, logos) |
 | Token leakage (feed tokens, reset links, secrets) | Feed tokens hashed at rest, redacted from access logs, `Referrer-Policy: no-referrer`, several revocable links per user; source query strings masked in admin; secrets from env or `*_FILE`; start-up refused with example secrets | 3.7, 3.8 | M2 (feeds), M3 (logging, hardening) |
 | Brute force against sign-in | allauth rate limits with counters in the shared database cache; second factor mandatory for administrators; session list and sign-out of other sessions; 12-hour sessions | 3.1, 3.7 | M3 |
 | Supply chain (dependencies, image) | Hash-locked requirements ([ADR 0006](../adr/0006-lock-with-uv-install-with-pip.md)); Dependabot; pip-audit and image scan in CI; SBOM per release; image base pinned by digest; hardened container | 3.1, 9 | M1 (lock, audit), M3 (hardening) |

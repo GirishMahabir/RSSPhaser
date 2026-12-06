@@ -6,13 +6,13 @@ project: issues, pull requests, discussions and any other project space.
 
 ## Reporting
 
-Report unacceptable behavior through GitHub private vulnerability reporting, the same
-private channel described in [SECURITY.md](SECURITY.md): open the repository's
-**Security** tab and choose **Report a vulnerability**. Start the report with
-"Code of conduct" so the maintainer can tell it apart from a security report. Reports
-are handled privately by the maintainer.
+Report unacceptable behavior privately through the GitHub private vulnerability
+reporting form, the same channel as [SECURITY.md](SECURITY.md):
+<https://github.com/GirishMahabir/RSSPhaser/security/advisories/new>. Start the report with "Code of
+conduct" so the maintainer can tell it apart from a security report. Reports are
+handled privately by the maintainer.
 
-The maintainer enables private vulnerability reporting in the repository's security
-settings. Until it is enabled, the Security tab does not offer the report form.
+The form works once the maintainer has enabled private vulnerability reporting in the
+repository's security settings.
 
 Please do not put contact details of other people in public issues or comments.
