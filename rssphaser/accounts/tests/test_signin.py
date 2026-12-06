@@ -1,0 +1,36 @@
+from django.urls import reverse
+
+from rssphaser.accounts.models import User
+
+
+def _user(db):
+    return User.objects.create_user("erin", email="erin@example.org", password="long-test-password-1")
+
+
+def test_signin_with_username_and_with_email(client, db):
+    _user(db)
+    for login in ("erin", "erin@example.org"):
+        response = client.post(
+            reverse("account_login"), {"login": login, "password": "long-test-password-1"}
+        )
+        assert response.status_code == 302
+        assert response["Location"] == "/"
+        client.post(reverse("account_logout"))
+
+
+def test_signup_is_closed(client, db):
+    response = client.get(reverse("account_signup"))
+    assert "account/signup_closed.html" in [t.name for t in response.templates]
+
+
+def test_logout_requires_post(client, db):
+    _user(db)
+    client.login(username="erin", password="long-test-password-1")
+    client.get(reverse("account_logout"))
+    assert "_auth_user_id" in client.session
+    client.post(reverse("account_logout"))
+    assert "_auth_user_id" not in client.session
+
+
+def test_login_page_uses_project_layout(client, db):
+    assert b"/static/css/app.css" in client.get(reverse("account_login")).content
