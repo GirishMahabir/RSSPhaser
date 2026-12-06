@@ -16,7 +16,9 @@ DEBUG=1 DB_ENGINE=sqlite python manage.py migrate
 DEBUG=1 DB_ENGINE=sqlite python manage.py runserver
 ```
 
-`DEBUG=1` enables development defaults; SQLite avoids needing a database server. The
+`DEBUG=1` enables development defaults; SQLite avoids needing a database server.
+`migrate` is the only database step; it also creates the cache table used by sign-in rate
+limits. The
 container stack is `compose.v2.yml` (see the README).
 
 ## Tests and lint

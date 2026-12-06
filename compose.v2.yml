@@ -30,7 +30,7 @@ services:
 
   migrate:
     <<: *app
-    command: sh -c "python manage.py migrate --noinput && python manage.py createcachetable && python manage.py bootstrap_admin"
+    command: sh -c "python manage.py migrate --noinput && python manage.py bootstrap_admin"
     depends_on:
       db:
         condition: service_healthy

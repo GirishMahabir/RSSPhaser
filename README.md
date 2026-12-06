@@ -265,6 +265,9 @@ DEBUG=1 DB_ENGINE=sqlite python manage.py migrate
 DEBUG=1 DB_ENGINE=sqlite python manage.py runserver
 ```
 
+`migrate` is the only database step: it also creates the cache table that sign-in rate
+limits use.
+
 Run in containers with `compose.v2.yml`:
 
 ```bash
