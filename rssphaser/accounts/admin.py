@@ -49,6 +49,7 @@ class WorkspaceAdmin(admin.ModelAdmin):
     list_display = ("name", "slug", "kind", "personal_owner")
     readonly_fields = ("kind", "personal_owner")
     inlines = [WorkspaceMemberInline]
+    actions = None  # no bulk delete: a personal workspace goes only with its user
 
     def has_add_permission(self, request):
         # Workspaces are created automatically; kind and owner are read-only here.
@@ -58,12 +59,7 @@ class WorkspaceAdmin(admin.ModelAdmin):
         # A personal workspace goes only with its user. Django also asks this when deleting a
         # user (the workspace is deleted with it), so only the workspace's own views refuse.
         match = request.resolver_match
-        own_view = match is not None and match.url_name.startswith("accounts_workspace_")
+        own_view = match is not None and (match.url_name or "").startswith("accounts_workspace_")
         if _is_personal(obj) and own_view:
             return False
         return super().has_delete_permission(request, obj)
-
-    def get_actions(self, request):
-        actions = super().get_actions(request)
-        actions.pop("delete_selected", None)
-        return actions

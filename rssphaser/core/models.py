@@ -1,5 +1,75 @@
-"""Core models (added in M2).
+"""Core models: instance settings, domain events and the scheduler lease.
 
-The module exists now because Django sends post_migrate only for apps with a models module,
-and CoreConfig relies on that signal to create the cache table.
+The module must exist for Django to send post_migrate for this app; CoreConfig relies on that
+signal to create the cache table.
 """
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+
+class InstanceSettings(models.Model):
+    """Instance-wide settings: a single row, always pk=1."""
+
+    poll_interval_minutes = models.PositiveIntegerField(
+        default=15, validators=[MinValueValidator(1)]
+    )
+    retention_inbox_days = models.PositiveIntegerField(default=90)
+    retention_inbox_max_items = models.PositiveIntegerField(default=5000)
+    recent_item_days = models.PositiveIntegerField(default=7)
+    flood_guard_per_poll = models.PositiveIntegerField(default=200)
+    legacy_feed_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    adapter_rss_enabled = models.BooleanField(default=True)
+    adapter_github_advisories_enabled = models.BooleanField(default=False)
+    scheduler_heartbeat_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "instance settings"
+        verbose_name_plural = "instance settings"
+
+    def __str__(self):
+        return "Instance settings"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def get(cls) -> "InstanceSettings":
+        obj, _created = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class Event(models.Model):
+    """A domain event, recorded for later processing."""
+
+    kind = models.CharField(max_length=64)
+    workspace = models.ForeignKey(
+        "accounts.Workspace", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(default=timezone.now)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["processed_at", "created_at"], name="event_processed_created")
+        ]
+
+    def __str__(self):
+        return f"{self.kind} #{self.pk}"
+
+
+class SchedulerLease(models.Model):
+    """A named lease so that only one scheduler process runs at a time."""
+
+    name = models.CharField(max_length=32, primary_key=True)
+    holder = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"{self.name} held by {self.holder}"
