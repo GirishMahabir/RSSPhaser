@@ -1,0 +1,23 @@
+# RSSPhaser v2 image. Build: docker build -f Dockerfile.v2 -t rssphaser-v2 .
+FROM python:3.15-slim AS builder
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY requirements/base.txt requirements/base.txt
+RUN pip install --no-cache-dir --require-hashes --prefix=/install -r requirements/base.txt
+
+FROM python:3.15-slim AS runtime
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libmariadb3 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /install /usr/local
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY manage.py ./
+COPY rssphaser/ rssphaser/
+RUN DJANGO_BUILD=1 python manage.py collectstatic --noinput
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+USER 10001
+EXPOSE 8000
+CMD ["gunicorn", "rssphaser.wsgi:application", "--bind", "0.0.0.0:8000", "--worker-class", "gthread", "--workers", "3", "--threads", "4", "--access-logfile", "-"]

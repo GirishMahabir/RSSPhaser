@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.15"]
+        db: [mariadb, postgresql]
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root # CI only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-root # CI only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      DB_ENGINE: ${{ matrix.db }}
+      DB_HOST: 127.0.0.1
+      DB_NAME: rssphaser
+      DB_USER: ${{ matrix.db == 'mariadb' && 'root' || 'postgres' }}
+      DB_PASSWORD: ci-root # CI only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
+      - name: Install build dependencies for mysqlclient
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev pkg-config
+      - run: pip install --require-hashes -r requirements/dev.txt
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py check --deploy --fail-level ERROR
+        env:
+          PUBLIC_BASE_URL: https://ci.example.org
+          SECRET_KEY: ci-only-0123456789abcdef0123456789abcdef0123456789abcdef01234567 # CI only
+      - run: pytest
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+      - name: Install build dependencies for mysqlclient
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev pkg-config
+      - run: pip install --require-hashes -r requirements/dev.txt
+      - run: playwright install --with-deps chromium
+      - run: RUN_BROWSER_TESTS=1 pytest -m browser
+        env:
+          DB_ENGINE: sqlite
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit==2.10.1
+      - run: pip-audit --require-hashes --disable-pip -r requirements/base.txt
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.v2.ci .env.v2
+      - run: docker compose --env-file .env.v2 -f compose.v2.yml up -d --build --wait
+      - name: Health and readiness
+        run: |
+          test "$(curl -fsS http://127.0.0.1:8000/healthz)" = "ok"
+          test "$(curl -fsS http://127.0.0.1:8000/readyz)" = "ready"
+      - name: Login page carries a CSP and its stylesheet loads
+        run: |
+          curl -fsSI http://127.0.0.1:8000/accounts/login/ | grep -i '^content-security-policy'
+          css=$(curl -fsS http://127.0.0.1:8000/accounts/login/ | grep -o '/static/css/app[^"]*\.css' | head -n 1)
+          test -n "$css"
+          curl -fsS -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:8000$css" | grep -x 200
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose --env-file .env.v2 -f compose.v2.yml logs
+      - name: Tear down
+        if: always()
+        run: docker compose --env-file .env.v2 -f compose.v2.yml down -v

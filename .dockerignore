@@ -9,3 +9,8 @@ venv/
 *.md
 .pytest_cache/
 .mypy_cache/
+.venv
+staticfiles
+docs
+tests
+.github
