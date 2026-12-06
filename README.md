@@ -253,3 +253,8 @@ python scheduler_main.py                    # scheduler (separate terminal)
 
 RSSPhaser v2 (multi-user, Django) is designed in [docs/V2_DESIGN.md](docs/V2_DESIGN.md).
 Milestone plans live in [docs/plans/](docs/plans/). v1 stays supported until v2.0.0 ships.
+
+## License
+
+RSSPhaser is released under the [MIT License](LICENSE). Third-party dependencies keep
+their own licenses; for example, the MariaDB driver `mysqlclient` is GPL-2.0-or-later.
