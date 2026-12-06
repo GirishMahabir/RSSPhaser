@@ -47,7 +47,14 @@ def build_scheduler(runner: Runner) -> BlockingScheduler:
         id="heartbeat",
         **JOB_OPTIONS,
     )
-    scheduler.add_job(run_retention, "cron", hour=3, minute=15, id="retention", **JOB_OPTIONS)
+    scheduler.add_job(
+        with_fresh_connections(run_retention),
+        "cron",
+        hour=3,
+        minute=15,
+        id="retention",
+        **JOB_OPTIONS,
+    )
     return scheduler
 
 

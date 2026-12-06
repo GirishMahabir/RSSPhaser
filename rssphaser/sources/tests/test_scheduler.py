@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from django.contrib.sessions.models import Session
@@ -260,3 +261,20 @@ def test_stop_handler_is_safe_before_start_and_when_repeated():
 
     handle(15, None)
     handle(2, None)
+
+
+def test_every_registered_job_refreshes_connections(monkeypatch):
+    calls = []
+    monkeypatch.setattr(scheduler, "close_old_connections", lambda: calls.append("close"))
+    monkeypatch.setattr(run_scheduler, "run_retention", lambda: calls.append("retention"))
+    runner = SimpleNamespace(
+        tick=lambda: calls.append("tick"), heartbeat=lambda: calls.append("heartbeat")
+    )
+
+    jobs = run_scheduler.build_scheduler(runner).get_jobs()
+
+    assert {job.id for job in jobs} == {"tick", "heartbeat", "retention"}
+    for job in jobs:
+        calls.clear()
+        job.func(*job.args, **job.kwargs)
+        assert calls == ["close", job.id, "close"]
