@@ -37,6 +37,7 @@ from urllib3.exceptions import (
     SSLError,
 )
 from urllib3.util.ssl_ import create_urllib3_context
+from urllib3.util.ssl_match_hostname import CertificateError
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,10 @@ READ_SIZE = 65536
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _CREDENTIAL_HEADERS = ("Authorization", "Cookie", "Proxy-Authorization")
+# getaddrinfo answers meaning the name does not exist, which another attempt cannot change.
+_NAME_DOES_NOT_EXIST = {socket.EAI_NONAME}
+if hasattr(socket, "EAI_NODATA"):  # glibc's answer for a name without addresses
+    _NAME_DOES_NOT_EXIST.add(socket.EAI_NODATA)
 _HOST_LABEL_CHARACTERS = frozenset(string.ascii_lowercase + string.digits + "-_")
 # IPv6 prefixes whose last 32 bits are an IPv4 address: NAT64 (RFC 6052 and RFC 8215), the
 # IPv4-translated form (RFC 6145) and the deprecated IPv4-compatible form (RFC 4291).
@@ -77,6 +82,10 @@ class FetchError(Exception):
 
 class BlockedUrlError(FetchError):
     """The URL is not an http or https URL with a valid host and port."""
+
+
+class InvalidRequestError(FetchError):
+    """A request header value cannot be sent: it holds a line break or is not Latin-1 text."""
 
 
 class BlockedAddressError(FetchError):
@@ -320,6 +329,26 @@ class _PinnedHTTPSConnectionPool(urllib3.HTTPSConnectionPool):
     ConnectionCls = _PinnedHTTPSConnection
 
 
+def _check_header(name: str, value: str) -> None:
+    """Refuses a header http.client would reject; the message never repeats the value."""
+    if "\r" in name + value or "\n" in name + value:
+        raise InvalidRequestError(f"the request header {name} contains a line break")
+    try:
+        value.encode("latin-1")
+    except UnicodeEncodeError:
+        raise InvalidRequestError(f"the request header {name} is not Latin-1 text") from None
+
+
+def _is_permanent(error: FetchError) -> bool:
+    """True when another attempt cannot help: the name does not exist or the certificate is bad."""
+    cause = error.__cause__
+    if isinstance(cause, socket.gaierror):
+        return cause.errno in _NAME_DOES_NOT_EXIST
+    if isinstance(cause, SSLError) and cause.args:
+        return isinstance(cause.args[0], ssl.CertificateError | CertificateError)
+    return False
+
+
 def _fetch_error(error: HTTPError, host: str, deadline: _Deadline) -> FetchError:
     """The FetchError for a urllib3 error; once the deadline has passed it is a timeout."""
     if deadline.remaining() <= 0:
@@ -381,6 +410,8 @@ class SafeHttpClient:
             request_headers["If-None-Match"] = etag
         if last_modified:
             request_headers["If-Modified-Since"] = last_modified
+        for name, value in request_headers.items():
+            _check_header(name, value)
         followed = 0
         while True:
             result = self._send(target, request_headers, deadline)
@@ -407,8 +438,9 @@ class SafeHttpClient:
                 )
             try:
                 return self._attempt(target, headers, deadline)
-            except (FetchConnectionError, FetchTimeoutError):
-                if delay is None or deadline.remaining() <= delay:
+            except (FetchConnectionError, FetchTimeoutError) as error:
+                can_retry = delay is not None and deadline.remaining() > delay
+                if not can_retry or _is_permanent(error):
                     raise
                 self._sleep(delay)
 

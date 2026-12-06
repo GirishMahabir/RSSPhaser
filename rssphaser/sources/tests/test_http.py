@@ -27,6 +27,7 @@ from rssphaser.sources.http import (
     BlockedUrlError,
     FetchConnectionError,
     FetchTimeoutError,
+    InvalidRequestError,
     ResponseTooLargeError,
     SafeHttpClient,
     TooManyRedirectsError,
@@ -454,6 +455,58 @@ def test_retries_connection_errors(closed_port):
     assert "hunter2" not in str(caught.value)
 
 
+def failing_resolver(errno):
+    """A resolver that fails every lookup with ``errno`` and records each lookup."""
+    calls = []
+
+    def resolve(host, port, *args, **kwargs):
+        calls.append(host)
+        raise socket.gaierror(errno, "lookup failed")
+
+    resolve.calls = calls
+    return resolve
+
+
+NAME_DOES_NOT_EXIST = [socket.EAI_NONAME]
+if hasattr(socket, "EAI_NODATA"):
+    NAME_DOES_NOT_EXIST.append(socket.EAI_NODATA)
+
+
+@pytest.mark.parametrize("errno", NAME_DOES_NOT_EXIST)
+def test_does_not_retry_a_name_that_does_not_exist(errno):
+    sleeps, resolver = [], failing_resolver(errno)
+    with pytest.raises(FetchConnectionError):
+        SafeHttpClient(resolver=resolver, sleep=sleeps.append).get("http://feed.example/feed")
+    assert resolver.calls == ["feed.example"]
+    assert sleeps == []
+
+
+def test_retries_a_temporary_name_failure():
+    sleeps, resolver = [], failing_resolver(socket.EAI_AGAIN)
+    with pytest.raises(FetchConnectionError):
+        SafeHttpClient(resolver=resolver, sleep=sleeps.append).get("http://feed.example/feed")
+    assert resolver.calls == ["feed.example"] * 3
+    assert sleeps == [1, 2]
+
+
+@pytest.mark.parametrize(
+    "request_headers",
+    [
+        {"etag": '"v1"\r\nX-Injected: yes'},
+        {"last_modified": "Sat, 05 Dec 2026 10:00:00 GMT\n"},
+        {"headers": {"Authorization": "Bearer secret-token\n"}},
+        {"headers": {"X-Note": "line\rbreak"}},
+        {"headers": {"X-Price": "10 \u20ac"}},  # not Latin-1: http.client cannot send it
+    ],
+)
+def test_refuses_header_values_it_cannot_send(server, request_headers):
+    server.routes["/feed"] = reply(200)
+    with pytest.raises(InvalidRequestError) as caught:
+        local_client().get(server.url("/feed"), **request_headers)
+    assert "secret-token" not in str(caught.value)
+    assert server.requests == []
+
+
 # --- Redirects ----------------------------------------------------------------------------------
 
 
@@ -659,18 +712,24 @@ def test_https_checks_the_certificate_against_the_host_name(tls_server, trust_te
 
 def test_https_refuses_a_certificate_for_another_name(tls_server, trust_test_ca):
     tls_server.routes["/feed"] = reply(200, b"secure")
-    client = local_client(resolver=FakeResolver(TLS_NAMES))
+    sleeps = []
+    client = local_client(resolver=FakeResolver(TLS_NAMES), sleep=sleeps.append)
     with pytest.raises(FetchConnectionError):
         client.get(tls_server.url("/feed", host="other.test", scheme="https"))
     assert tls_server.requests == []
+    assert len(tls_server.server_names) == 1  # one attempt: a bad certificate stays bad
+    assert sleeps == []
 
 
 def test_https_refuses_an_untrusted_certificate(tls_server):
     tls_server.routes["/feed"] = reply(200, b"secure")
-    client = local_client(resolver=FakeResolver(TLS_NAMES))
+    sleeps = []
+    client = local_client(resolver=FakeResolver(TLS_NAMES), sleep=sleeps.append)
     with pytest.raises(FetchConnectionError):
         client.get(tls_server.url("/feed", host="feed.test", scheme="https"))
     assert tls_server.requests == []
+    assert len(tls_server.server_names) == 1  # one attempt: a bad certificate stays bad
+    assert sleeps == []
 
 
 def test_https_deadline_stops_a_slow_server(tls_server, trust_test_ca):
