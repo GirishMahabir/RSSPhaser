@@ -26,7 +26,7 @@ if DJANGO_BUILD:
     SECRET_KEY = secrets.token_urlsafe(50)
 else:
     SECRET_KEY = validate_secret_key(env.secret("SECRET_KEY"))
-SECRET_KEY_FALLBACKS = env.list("SECRET_KEY_FALLBACKS", [])
+SECRET_KEY_FALLBACKS = env.secret_list("SECRET_KEY_FALLBACKS")
 
 PUBLIC_BASE_URL = env.str("PUBLIC_BASE_URL")
 if PUBLIC_BASE_URL is None:
@@ -58,6 +58,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # First, so that responses returned early (redirects, static files) carry its header too.
+    "rssphaser.core.middleware.NoIndexMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -69,7 +71,6 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
-    "rssphaser.core.middleware.NoIndexMiddleware",
 ]
 
 SECURE_CSP = {

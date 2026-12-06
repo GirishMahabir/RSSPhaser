@@ -6,6 +6,15 @@ def test_every_response_has_noindex(client, db):
         assert client.get(path)["X-Robots-Tag"] == "noindex, nofollow"
 
 
+def test_early_redirects_carry_noindex_too(db, settings):
+    from django.test import Client
+
+    settings.SECURE_SSL_REDIRECT = True
+    response = Client().get("/accounts/login/")  # new client: middleware reads the setting
+    assert response.status_code == 301
+    assert response["X-Robots-Tag"] == "noindex, nofollow"
+
+
 def test_csp_header_is_strict(client, db):
     csp = client.get("/accounts/login/")["Content-Security-Policy"]
     assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp

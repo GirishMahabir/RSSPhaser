@@ -69,6 +69,11 @@ class Env:
             return content.removesuffix("\n")
         return default if value is None else value
 
+    def secret_list(self, name):
+        """A comma-separated secret (variable or `<name>_FILE`) as a list; empty when unset."""
+        raw = self.secret(name)
+        return [part.strip() for part in raw.split(",") if part.strip()] if raw else []
+
 
 def validate_secret_key(value):
     if not value:
@@ -143,9 +148,18 @@ def mailers_config(env, debug):
 
 
 def public_url_parts(url):
+    example = "e.g. https://news.example.org"
     parts = urlsplit(url or "")
-    if not parts.scheme or not parts.hostname:
+    try:
+        parts.port  # noqa: B018 - raises ValueError for a malformed port
+    except ValueError:
+        raise ImproperlyConfigured(f"PUBLIC_BASE_URL has an invalid port, {example}") from None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ImproperlyConfigured(
-            "PUBLIC_BASE_URL must include a scheme and host, e.g. https://news.example.org"
+            f"PUBLIC_BASE_URL must start with http:// or https:// and name a host, {example}"
+        )
+    if "@" in parts.netloc or parts.query or parts.fragment or "?" in url or "#" in url:
+        raise ImproperlyConfigured(
+            f"PUBLIC_BASE_URL must not contain credentials, a query or a fragment, {example}"
         )
     return f"{parts.scheme}://{parts.netloc}", parts.hostname, parts.scheme == "https"

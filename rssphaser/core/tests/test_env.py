@@ -86,3 +86,42 @@ def test_public_url_parts():
     )
     with pytest.raises(ImproperlyConfigured):
         public_url_parts("news.example.org")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",
+        "news.example.org",
+        "ftp://news.example.org",
+        "javascript://news.example.org",
+        "https://",
+        "https://user:secret@news.example.org",
+        "https://user@news.example.org",
+        "https://news.example.org?x=1",
+        "https://news.example.org/?x=1",
+        "https://news.example.org/#frag",
+        "https://news.example.org:notaport",
+    ],
+)
+def test_public_url_parts_rejects_unusable_urls(url):
+    with pytest.raises(ImproperlyConfigured):
+        public_url_parts(url)
+
+
+def test_public_url_parts_keeps_port_and_http():
+    assert public_url_parts("http://localhost:8000") == (
+        "http://localhost:8000",
+        "localhost",
+        False,
+    )
+
+
+def test_secret_list_reads_variable_or_file(tmp_path):
+    assert Env({"K": "a, b ,,c"}).secret_list("K") == ["a", "b", "c"]
+    f = tmp_path / "k"
+    f.write_text("old-one,old-two\n")
+    assert Env({"K_FILE": str(f)}).secret_list("K") == ["old-one", "old-two"]
+    assert Env({}).secret_list("K") == []
+    with pytest.raises(ImproperlyConfigured):
+        Env({"K": "a", "K_FILE": str(f)}).secret_list("K")
