@@ -79,3 +79,10 @@ def test_workspace_switcher_only_with_two_workspaces(client, db, django_user_mod
     team = Workspace.objects.create(name="Team", slug="team-x", kind=Workspace.Kind.TEAM)
     WorkspaceMember.objects.create(workspace=team, user=user, role="member")
     assert b'class="switcher"' in client.get(url).content
+
+
+def test_project_static_files_are_discoverable():
+    from django.contrib.staticfiles import finders
+
+    assert finders.find("css/app.css")
+    assert finders.find("vendor/htmx-2.0.11.min.js")

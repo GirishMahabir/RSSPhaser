@@ -45,9 +45,9 @@ main:focus{outline:none}
 .brand .name{font-family:var(--serif); font-size:20px; font-weight:600; letter-spacing:-.015em}
 .brand .name b{font-weight:600}
 
-/* menu: inline on wide screens, a <details> disclosure on narrow ones (no JavaScript) */
-.menu{flex:1}
-.menu summary{display:none}
+/* menu: inline (.nav-wide) on wide screens, a <details> disclosure (.menu) on narrow ones (no JavaScript) */
+.nav-wide{flex:1}
+.menu{display:none}
 .menu-body{display:flex; align-items:center; gap:26px}
 nav.main{display:flex; gap:26px; margin-left:8px; flex:1}
 nav.main a{color:var(--ink-soft); font-size:14px; padding:21px 0; position:relative}
@@ -173,6 +173,7 @@ img,svg{max-width:100%}
 @media (max-width:719px){
   .topbar-inner{padding:0 16px; gap:14px; flex-wrap:wrap; align-items:flex-start}
   .brand{min-height:62px}
+  .nav-wide{display:none}
   .menu{flex:1; display:flex; justify-content:flex-end; flex-wrap:wrap}
   .menu summary{display:inline-block; cursor:pointer; list-style:none; margin-top:14px;
     padding:8px 14px; border:1px solid var(--line-strong); border-radius:6px; font-weight:600;

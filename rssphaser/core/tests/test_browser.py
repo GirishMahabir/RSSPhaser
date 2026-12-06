@@ -11,6 +11,14 @@ pytestmark = [
 
 os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
 
+if os.environ.get("RUN_BROWSER_TESTS") == "1":
+    # pytest-django's live_server is session-scoped and starts before any per-test setting could
+    # apply, and the suite runs without collectstatic: let WhiteNoise serve straight from the
+    # source tree.
+    from django.conf import settings
+
+    settings.WHITENOISE_USE_FINDERS = True
+
 VIEWPORTS = [(1280, 800), (390, 844)]
 
 
@@ -26,6 +34,16 @@ def browser_page():
         browser.close()
 
 
+def _assert_layout(page, width):
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    # The stylesheet really loaded (browser default body margin is 8px, ours is 0).
+    assert page.evaluate("getComputedStyle(document.body).marginTop") == "0px"
+    menu_summary = page.locator("details.menu summary")
+    if menu_summary.count():
+        assert menu_summary.is_visible() == (width < 720)
+        assert page.locator(".nav-wide .signout-form button").is_visible() == (width >= 720)
+
+
 def _check(browser, url, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     messages = []
@@ -33,7 +51,7 @@ def _check(browser, url, width, height):
     page.goto(url)
     page.wait_for_load_state("networkidle")
     assert not [m for m in messages if "Content Security Policy" in m], messages
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    _assert_layout(page, width)
     page.close()
 
 
@@ -59,5 +77,5 @@ def test_signed_in_dashboard_loads_cleanly(
     page.wait_for_load_state("networkidle")
     assert "Getting started" in page.content()
     assert not [m for m in messages if "Content Security Policy" in m], messages
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    _assert_layout(page, width)
     page.close()
