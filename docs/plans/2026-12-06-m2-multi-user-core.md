@@ -8,12 +8,13 @@
 
 **Tech Stack:** M1 stack plus APScheduler 3.11.3, feedparser 6.0.14, nh3 0.3.8, urllib3 2.8.0, certifi 2026.11.20, defusedxml 0.7.1. RSS output uses Django's built-in `django.utils.feedgenerator` instead of v1's feedgen, so no lxml build is needed on Python 3.15 (see Task 11).
 
-**Spec:** `docs/V2_DESIGN.md` §3.2–3.8, §3.11, §4, §5, §6, §15; milestone M2 in §10. v1 reference code (read-only): `app/matching.py`, `app/poller.py`, `app/feed.py`, `config.yaml`. M1 rulings carried in: K (Task 1) and L (the safe HTTP client, listed under M3 in the design, is built here as Task 4 because M2's adapters fetch addresses that members type).
+**Spec:** `docs/V2_DESIGN.md` §3.2–3.8, §3.11, §4, §5, §6, §15; milestone M2 in §10. v1 reference code (read-only): `app/matching.py`, `app/poller.py`, `app/feed.py`, `config.yaml`. M1 ruling L carried in: the safe HTTP client, listed under M3 in the design, is built here as Task 4 because M2's adapters fetch addresses that members type. (Ruling K, first planned for Task 1, was done in M1's final fix wave.)
 
 ## Global Constraints
 
 - Everything in the M1 plan's Global Constraints still binds (environment-only settings, `<NAME>_FILE` secrets, ORM only, strict CSP with no inline script/style, `{% translate %}`, 404 for non-members, normalized keys for uniqueness, tests on SQLite, MariaDB and PostgreSQL via `/tmp/claude-0/s/423768564341/scratchpad/run-v2-tests.sh`).
 - Literal keyword matching only: no regular expressions built from user input. Fixed internal patterns are allowed only for identifier extraction (CVE and GHSA).
+- Every normalized key column (names people type) uses `rssphaser.core.fields.ExactCharField`, so MariaDB compares it byte for byte like PostgreSQL and SQLite (M1 ruling O).
 - Matching normalization: `unicodedata.normalize("NFKC", s).casefold()`, once per text and once per term. Word mode: the term must be bounded by a character for which `str.isalnum()` is false, or by the string edge, on both sides (v1 semantics).
 - Wordlist rules (design §3.5): general list applied when `use_general_list` is on (default on); lists are self-contained (an exclude term cancels only its own list); `keep_all_items` (default off) bypasses filtering; no applied include terms and `keep_all_items` off means nothing matches.
 - RSS dedup id is byte-identical to v1 `_entry_dedup_id`: SHA-256 hex of `id`/`guid` when present, else of `link + "\n" + title`.
@@ -38,7 +39,7 @@
 
 ### Task 1: Instance settings, domain events and the scheduler lease
 
-**Files:** Modify `rssphaser/core/models.py` (create if absent), `rssphaser/core/admin.py`, `rssphaser/core/views.py`, `rssphaser/accounts/admin.py`; create `rssphaser/core/services.py`, `rssphaser/core/migrations/0001_initial.py` (generated), `rssphaser/core/tests/test_models_core.py`; extend the existing tests of the core views and the accounts admin.
+**Files:** Modify `rssphaser/core/models.py` (exists, docstring only), `rssphaser/core/admin.py` (create if absent), `rssphaser/accounts/admin.py` (two M1 carry-overs below); create `rssphaser/core/services.py`, `rssphaser/core/migrations/0001_initial.py` (generated), `rssphaser/core/tests/test_models_core.py`.
 
 **Interfaces — Produces:**
 - `InstanceSettings` (always `pk=1`; `save()` forces it): `poll_interval_minutes` (default 15, min 1), `retention_inbox_days` (90), `retention_inbox_max_items` (5000), `recent_item_days` (7), `flood_guard_per_poll` (200), `legacy_feed_user` (FK `User`, null, `SET_NULL`), `adapter_rss_enabled` (True), `adapter_github_advisories_enabled` (False), `scheduler_heartbeat_at` (null). Classmethod `get() -> InstanceSettings` (get or create `pk=1`).
@@ -47,9 +48,9 @@
 - `services.record_event(kind: str, *, workspace=None, payload: dict | None = None) -> Event`.
 - `services.acquire_lease(name: str, holder: str, ttl_seconds: int, now: datetime | None = None) -> bool`: one conditional `UPDATE … WHERE name=? AND (holder=? OR expires_at<=now)`; creates the row when missing (a creation race counts as not acquired). `services.release_lease(name: str, holder: str, now=None) -> None`.
 - Admin: `InstanceSettings` editable, no add/delete; `Event` read-only list.
-- Ruling K (from M1): `home` calls `ensure_personal_workspace(request.user)`, so a user whose personal workspace is missing (fixture load, or deleted in the admin) gets one instead of a server error. `WorkspaceAdmin.has_delete_permission` returns False for a personal workspace, and the admin's bulk `delete_selected` action is removed for workspaces: a personal workspace goes only with its user.
+- Carried from M1 (rulings Q and R), in `rssphaser/accounts/admin.py`: replace the `WorkspaceAdmin.get_actions` override with `actions = None` (Django 6.1.4 warns that overriding `get_actions()` without `action_location` is deprecated; `actions = None` disables the bulk delete without an override), and make `WorkspaceAdmin.has_delete_permission` read `(match.url_name or "")`. The existing admin tests must pass and the test output must no longer show `RemovedInDjango2028Warning`.
 
-- [ ] **Step 1: Failing tests** — `test_get_creates_defaults` (all defaults above), `test_save_keeps_single_row` (saving a second instance still leaves one row with pk 1), `test_first_holder_acquires`, `test_other_holder_denied_while_valid`, `test_same_holder_renews` (expiry moves forward), `test_takeover_after_expiry` (fixed `now` values), `test_release_lets_another_holder_acquire`, `test_record_event_stores_payload`, `test_home_recreates_missing_personal_workspace`, `test_admin_cannot_delete_personal_workspace` (delete page → 403), `test_workspace_admin_has_no_bulk_delete`.
+- [ ] **Step 1: Failing tests** — `test_get_creates_defaults` (all defaults above), `test_save_keeps_single_row` (saving a second instance still leaves one row with pk 1), `test_first_holder_acquires`, `test_other_holder_denied_while_valid`, `test_same_holder_renews` (expiry moves forward), `test_takeover_after_expiry` (fixed `now` values), `test_release_lets_another_holder_acquire`, `test_record_event_stores_payload`.
 - [ ] **Step 2:** Run `run-v2-tests.sh rssphaser/core` → FAIL.
 - [ ] **Step 3:** Implement; `python manage.py makemigrations core`.
 - [ ] **Step 4:** `run-v2-tests.sh` → all pass on three databases; ruff clean; migration check clean.
@@ -78,7 +79,7 @@
 **Interfaces:**
 - Consumes: `Term`, `ListRule`, `RuleSet`, `normalize` (Task 2); `Workspace`, `ensure_personal_workspace` (M1).
 - Produces:
-  - `KeywordList`: `workspace` (FK, `CASCADE`, `related_name="keyword_lists"`), `name` (`CharField(100)`), `name_key` (`CharField(100)`, `editable=False`, `normalize(name.strip())` set in `save()`), `created_at`; `UniqueConstraint(fields=["workspace", "name_key"], name="unique_keyword_list_name_per_workspace")`.
+  - `KeywordList`: `workspace` (FK, `CASCADE`, `related_name="keyword_lists"`), `name` (`CharField(100)`), `name_key` (`ExactCharField(max_length=100)` from `rssphaser.core.fields`, `editable=False`, `normalize(name.strip())` set in `save()`; forms check uniqueness against it themselves, because `editable=False` fields skip form validation), `created_at`; `UniqueConstraint(fields=["workspace", "name_key"], name="unique_keyword_list_name_per_workspace")`.
   - `Keyword`: `keyword_list` (FK, `CASCADE`, `related_name="keywords"`), `term` (`CharField(512)`), `mode` (`word`/`contains`, default `word`), `kind` (`include`/`exclude`, default `include`), `weight` (`PositiveSmallIntegerField`, default 1, validators 1–10), `enabled` (True), `created_at`. `clean()` rejects a term that is empty after stripping or whose normalized form contains no alphanumeric character.
   - `Workspace.general_list`: `OneToOneField(KeywordList, null=True, blank=True, on_delete=SET_NULL, related_name="+")`.
   - `services.ensure_general_list(workspace) -> KeywordList` (creates "General" when missing); `ensure_personal_workspace` calls it.
@@ -194,9 +195,9 @@
 
 **Files:** Create `rssphaser/sources/management/commands/run_scheduler.py`, `rssphaser/sources/scheduler.py`, `rssphaser/sources/tests/test_scheduler.py`; modify `requirements/base.in` (add `APScheduler==3.11.3`) and re-lock; modify `compose.v2.yml` (add the `scheduler` service).
 
-**Interfaces — Produces:** `scheduler.Runner(holder: str, *, fetch_workers: int)`: `tick(now=None) -> int` (renews the lease; when not the holder returns 0; else submits each due source (`next_poll_at <= now`, at least one enabled subscription, not already in flight) to the fetch pool and returns how many it submitted); `heartbeat(now=None)` (writes `InstanceSettings.scheduler_heartbeat_at`); `shutdown()` (stops the pools and releases the lease). `run_scheduler` builds a `BlockingScheduler` (UTC) with executors `default` (`ThreadPoolExecutor(4)`) and `fetch` (`ThreadPoolExecutor(FETCH_WORKERS)`), jobs `tick` every 30 s, `heartbeat` every 60 s, `retention` daily at 03:15 UTC, each `max_instances=1`, `coalesce=True`; SIGTERM/SIGINT stop it cleanly (as v1 `scheduler_main.py` does). Holder name: `<hostname>:<pid>`. Compose `scheduler` service: same image, `command: ["python", "manage.py", "run_scheduler"]`, depends on `migrate`, `restart: unless-stopped`, one replica.
+**Interfaces — Produces:** `scheduler.Runner(holder: str, *, fetch_workers: int)`: `tick(now=None) -> int` (renews the lease; when not the holder returns 0; else submits each due source (`next_poll_at <= now`, at least one enabled subscription, not already in flight) to the fetch pool and returns how many it submitted); `heartbeat(now=None)` (writes `InstanceSettings.scheduler_heartbeat_at`); `shutdown()` (stops the pools and releases the lease). `run_scheduler` builds a `BlockingScheduler` (UTC) with executors `default` (`ThreadPoolExecutor(4)`) and `fetch` (`ThreadPoolExecutor(FETCH_WORKERS)`), jobs `tick` every 30 s, `heartbeat` every 60 s, `retention` daily at 03:15 UTC (runs `retention.prune()` and then Django's `clearsessions` command, since sessions live in the database), each `max_instances=1`, `coalesce=True`; SIGTERM/SIGINT stop it cleanly (as v1 `scheduler_main.py` does). Holder name: `<hostname>:<pid>`. Compose `scheduler` service: same image, `command: ["python", "manage.py", "run_scheduler"]`, depends on `migrate`, `restart: unless-stopped`, one replica.
 
-- [ ] **Step 1: Failing tests** — `test_second_runner_does_not_poll_while_lease_held`; `test_runner_takes_over_after_expiry`; `test_in_flight_source_not_submitted_twice`; `test_only_due_sources_with_subscriptions_are_submitted`; `test_heartbeat_written`; `test_shutdown_releases_lease`. Use an injected executor stub that records submissions; no real threads.
+- [ ] **Step 1: Failing tests** — `test_second_runner_does_not_poll_while_lease_held`; `test_runner_takes_over_after_expiry`; `test_in_flight_source_not_submitted_twice`; `test_only_due_sources_with_subscriptions_are_submitted`; `test_heartbeat_written`; `test_shutdown_releases_lease`; `test_retention_job_also_clears_expired_sessions`. Use an injected executor stub that records submissions; no real threads.
 - [ ] **Step 2–5:** Run → FAIL; implement; re-lock; YAML parse check of `compose.v2.yml`; `run-v2-tests.sh` → pass; commit `Add the scheduler process with a database lease`.
 
 ### Task 11: Feed links and feeds
