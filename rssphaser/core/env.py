@@ -1,0 +1,151 @@
+"""Environment-variable helpers and settings builders used by rssphaser/settings.py."""
+
+import os
+from collections.abc import Mapping
+from urllib.parse import urlsplit
+
+from django.core.exceptions import ImproperlyConfigured
+
+EXAMPLE_SECRET_KEYS = frozenset(
+    {
+        "please-change-me-to-a-long-random-string",
+        "replace-me-with-python-secrets-token-urlsafe-50",
+    }
+)
+EXAMPLE_DB_PASSWORDS = frozenset({"rssphaser_password", "change-this-database-password"})
+
+MIN_SECRET_KEY_LENGTH = 50
+_TRUE = {"1", "true", "yes", "on"}
+_FALSE = {"0", "false", "no", "off"}
+
+
+class Env:
+    """Typed access to environment variables."""
+
+    def __init__(self, environ: Mapping[str, str] | None = None):
+        self._environ = os.environ if environ is None else environ
+
+    def str(self, name, default=None):
+        value = self._environ.get(name)
+        return default if value is None or value == "" else value
+
+    def bool(self, name, default):
+        raw = self.str(name)
+        if raw is None:
+            return default
+        lowered = raw.strip().lower()
+        if lowered in _TRUE:
+            return True
+        if lowered in _FALSE:
+            return False
+        raise ImproperlyConfigured(f"{name} must be a boolean (1/0, true/false, yes/no, on/off)")
+
+    def int(self, name, default):
+        raw = self.str(name)
+        if raw is None:
+            return default
+        try:
+            return int(raw)
+        except ValueError:
+            raise ImproperlyConfigured(f"{name} must be an integer") from None
+
+    def list(self, name, default):
+        raw = self.str(name)
+        if raw is None:
+            return list(default)
+        return [part.strip() for part in raw.split(",") if part.strip()]
+
+    def secret(self, name, default=None):
+        value = self.str(name)
+        file_name = self.str(f"{name}_FILE")
+        if value is not None and file_name is not None:
+            raise ImproperlyConfigured(f"Set only one of {name} and {name}_FILE")
+        if file_name is not None:
+            try:
+                with open(file_name, encoding="utf-8") as handle:
+                    content = handle.read()
+            except OSError as exc:
+                raise ImproperlyConfigured(f"Cannot read {name}_FILE: {exc}") from exc
+            return content.removesuffix("\n")
+        return default if value is None else value
+
+
+def validate_secret_key(value):
+    if not value:
+        raise ImproperlyConfigured("SECRET_KEY is required")
+    if value in EXAMPLE_SECRET_KEYS:
+        raise ImproperlyConfigured("SECRET_KEY is still the example value; generate your own")
+    if len(value) < MIN_SECRET_KEY_LENGTH:
+        raise ImproperlyConfigured(
+            f"SECRET_KEY must be at least {MIN_SECRET_KEY_LENGTH} characters long"
+        )
+    return value
+
+
+def refuse_example(name, value, examples):
+    if value in examples:
+        raise ImproperlyConfigured(f"{name} is still the example value; set your own")
+
+
+def database_config(env):
+    engine = env.str("DB_ENGINE", "mariadb")
+    if engine == "sqlite":
+        return {
+            "default": {
+                "ENGINE": "django.db.backends.sqlite3",
+                "NAME": env.str("DB_NAME", "db.sqlite3"),
+            }
+        }
+    if engine == "mariadb":
+        backend, port, options = "django.db.backends.mysql", "3306", {"charset": "utf8mb4"}
+    elif engine == "postgresql":
+        backend, port, options = "django.db.backends.postgresql", "5432", None
+    else:
+        raise ImproperlyConfigured(
+            f"DB_ENGINE must be mariadb, postgresql or sqlite, not {engine!r}"
+        )
+    config = {
+        "ENGINE": backend,
+        "NAME": env.str("DB_NAME"),
+        "USER": env.str("DB_USER"),
+        "PASSWORD": env.secret("DB_PASSWORD"),
+        "HOST": env.str("DB_HOST"),
+        "PORT": env.str("DB_PORT", port),
+        "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
+    }
+    if options:
+        config["OPTIONS"] = options
+    return {"default": config}
+
+
+def mailers_config(env, debug):
+    host = env.str("EMAIL_HOST")
+    if host:
+        backend = "django.core.mail.backends.smtp.EmailBackend"
+        options = {
+            "host": host,
+            "port": env.int("EMAIL_PORT", 587),
+            "username": env.str("EMAIL_HOST_USER"),
+            "password": env.secret("EMAIL_HOST_PASSWORD"),
+            "use_tls": env.bool("EMAIL_USE_TLS", True),
+            "use_ssl": env.bool("EMAIL_USE_SSL", False),
+            "timeout": 10,
+        }
+        entry = {"BACKEND": backend, "OPTIONS": options}
+        return {"default": entry, "digests": {"BACKEND": backend, "OPTIONS": dict(options)}}
+    backend = (
+        "django.core.mail.backends.console.EmailBackend"
+        if debug
+        else "django.core.mail.backends.dummy.EmailBackend"
+    )
+    return {"default": {"BACKEND": backend}, "digests": {"BACKEND": backend}}
+
+
+def public_url_parts(url):
+    parts = urlsplit(url or "")
+    if not parts.scheme or not parts.hostname:
+        raise ImproperlyConfigured(
+            "PUBLIC_BASE_URL must include a scheme and host, e.g. https://news.example.org"
+        )
+    return f"{parts.scheme}://{parts.netloc}", parts.hostname, parts.scheme == "https"

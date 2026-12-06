@@ -1,13 +1,47 @@
-"""Minimal settings; replaced by the full environment-driven settings in Task 2."""
+"""RSSPhaser settings, configured entirely from the environment."""
 
-import os
+import secrets
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+from django.utils.csp import CSP
+
+from rssphaser.core.env import (
+    EXAMPLE_DB_PASSWORDS,
+    Env,
+    database_config,
+    mailers_config,
+    public_url_parts,
+    refuse_example,
+    validate_secret_key,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ["SECRET_KEY"]
-DEBUG = False
-ALLOWED_HOSTS = ["testserver", "localhost"]
+env = Env()
+DJANGO_BUILD = env.bool("DJANGO_BUILD", False)
+DEBUG = env.bool("DEBUG", False)
+
+if DJANGO_BUILD:
+    SECRET_KEY = secrets.token_urlsafe(50)
+else:
+    SECRET_KEY = validate_secret_key(env.secret("SECRET_KEY"))
+SECRET_KEY_FALLBACKS = env.list("SECRET_KEY_FALLBACKS", [])
+
+PUBLIC_BASE_URL = env.str("PUBLIC_BASE_URL")
+if PUBLIC_BASE_URL is None:
+    if not (DEBUG or DJANGO_BUILD):
+        raise ImproperlyConfigured("PUBLIC_BASE_URL is required")
+    PUBLIC_BASE_URL = "http://localhost:8000"
+PUBLIC_ORIGIN, PUBLIC_HOST, PUBLIC_IS_HTTPS = public_url_parts(PUBLIC_BASE_URL)
+
+ALLOWED_HOSTS = [PUBLIC_HOST, "localhost", "127.0.0.1", *env.list("ALLOWED_HOSTS_EXTRA", [])]
+CSRF_TRUSTED_ORIGINS = [PUBLIC_ORIGIN]
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = PUBLIC_IS_HTTPS
+if env.bool("TRUST_PROXY_HEADERS", True):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", 31536000 if PUBLIC_IS_HTTPS else 0)
+SESSION_COOKIE_AGE = 43200
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -16,25 +50,41 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django_htmx",
     "rssphaser.core",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    "django_htmx.middleware.HtmxMiddleware",
 ]
 
+SECURE_CSP = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF],
+    "style-src": [CSP.SELF],
+    "img-src": [CSP.SELF, "data:"],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+    "base-uri": [CSP.NONE],
+    "object-src": [CSP.NONE],
+}
+
 ROOT_URLCONF = "rssphaser.urls"
+WSGI_APPLICATION = "rssphaser.wsgi.application"
 
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "rssphaser" / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -46,16 +96,65 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = "rssphaser.wsgi.application"
-
-if os.environ.get("DB_ENGINE") == "sqlite":
-    DATABASES = {
-        "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}
-    }
+if DJANGO_BUILD:
+    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
 else:
-    raise RuntimeError("Only DB_ENGINE=sqlite is supported until Task 2")
+    DATABASES = database_config(env)
+    if not DEBUG:
+        refuse_example("DB_PASSWORD", DATABASES["default"].get("PASSWORD"), EXAMPLE_DB_PASSWORDS)
 
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "rssphaser_cache",
+    }
+}
+
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.ScryptPasswordHasher",
+    "django.contrib.auth.hashers.BCryptPasswordHasher",
+]
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+MAILERS = mailers_config(env, DEBUG)
+EMAIL_CONFIGURED = bool(env.str("EMAIL_HOST"))
+DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", "rssphaser@localhost")
+
+LANGUAGE_CODE = "en"
+TIME_ZONE = "UTC"
+USE_I18N = True
 USE_TZ = True
+LOCALE_PATHS = [BASE_DIR / "rssphaser" / "locale"]
+
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": (
+            "whitenoise.storage.CompressedManifestStaticFilesStorage"
+            if env.bool("STATIC_MANIFEST", True)
+            else "django.contrib.staticfiles.storage.StaticFilesStorage"
+        )
+    },
+}
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": env.str("LOG_LEVEL", "INFO")},
+}
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

@@ -1,0 +1,90 @@
+import pytest
+from django.core.exceptions import ImproperlyConfigured
+
+from rssphaser.core.env import (
+    EXAMPLE_SECRET_KEYS,
+    Env,
+    database_config,
+    mailers_config,
+    public_url_parts,
+    validate_secret_key,
+)
+
+
+def test_bool_accepts_common_spellings_and_rejects_others():
+    assert Env({"X": "yes"}).bool("X", False) is True
+    assert Env({"X": "0"}).bool("X", True) is False
+    assert Env({}).bool("X", True) is True
+    with pytest.raises(ImproperlyConfigured):
+        Env({"X": "maybe"}).bool("X", False)
+
+
+def test_secret_reads_file_and_strips_newline(tmp_path):
+    f = tmp_path / "s"
+    f.write_text("abc\n")
+    assert Env({"S_FILE": str(f)}).secret("S") == "abc"
+
+
+def test_secret_set_twice_is_an_error(tmp_path):
+    f = tmp_path / "s"
+    f.write_text("abc")
+    with pytest.raises(ImproperlyConfigured):
+        Env({"S": "x", "S_FILE": str(f)}).secret("S")
+
+
+@pytest.mark.parametrize("value", [None, "", "x" * 49, *sorted(EXAMPLE_SECRET_KEYS)])
+def test_validate_secret_key_rejects(value):
+    with pytest.raises(ImproperlyConfigured):
+        validate_secret_key(value)
+
+
+def test_validate_secret_key_accepts_long_value():
+    assert validate_secret_key("k" * 50) == "k" * 50
+
+
+def test_database_config_mariadb_defaults():
+    env = Env({"DB_HOST": "db", "DB_NAME": "n", "DB_USER": "u", "DB_PASSWORD": "p"})
+    cfg = database_config(env)["default"]
+    assert cfg["ENGINE"] == "django.db.backends.mysql"
+    assert cfg["OPTIONS"] == {"charset": "utf8mb4"}
+    assert cfg["PORT"] == "3306"
+    assert cfg["CONN_HEALTH_CHECKS"] is True
+
+
+def test_database_config_postgresql_port():
+    cfg = database_config(Env({"DB_ENGINE": "postgresql", "DB_NAME": "n"}))["default"]
+    assert cfg["ENGINE"] == "django.db.backends.postgresql"
+    assert cfg["PORT"] == "5432"
+
+
+def test_database_config_rejects_unknown_engine():
+    with pytest.raises(ImproperlyConfigured):
+        database_config(Env({"DB_ENGINE": "oracle"}))
+
+
+def test_mailers_without_host():
+    assert mailers_config(Env({}), debug=True)["default"]["BACKEND"].endswith(
+        "console.EmailBackend"
+    )
+    assert mailers_config(Env({}), debug=False)["digests"]["BACKEND"].endswith(
+        "dummy.EmailBackend"
+    )
+
+
+def test_mailers_with_host():
+    opts = mailers_config(Env({"EMAIL_HOST": "smtp.example.org"}), debug=False)["default"][
+        "OPTIONS"
+    ]
+    assert opts["host"] == "smtp.example.org"
+    assert opts["port"] == 587
+    assert opts["use_tls"] is True
+
+
+def test_public_url_parts():
+    assert public_url_parts("https://news.example.org/") == (
+        "https://news.example.org",
+        "news.example.org",
+        True,
+    )
+    with pytest.raises(ImproperlyConfigured):
+        public_url_parts("news.example.org")
