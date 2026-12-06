@@ -4,7 +4,9 @@ from rssphaser.accounts.models import User
 
 
 def _user(db):
-    return User.objects.create_user("erin", email="erin@example.org", password="long-test-password-1")
+    return User.objects.create_user(
+        "erin", email="erin@example.org", password="long-test-password-1"
+    )
 
 
 def test_signin_with_username_and_with_email(client, db):

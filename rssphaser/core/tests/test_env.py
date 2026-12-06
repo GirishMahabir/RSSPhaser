@@ -66,9 +66,7 @@ def test_mailers_without_host():
     assert mailers_config(Env({}), debug=True)["default"]["BACKEND"].endswith(
         "console.EmailBackend"
     )
-    assert mailers_config(Env({}), debug=False)["digests"]["BACKEND"].endswith(
-        "dummy.EmailBackend"
-    )
+    assert mailers_config(Env({}), debug=False)["digests"]["BACKEND"].endswith("dummy.EmailBackend")
 
 
 def test_mailers_with_host():
