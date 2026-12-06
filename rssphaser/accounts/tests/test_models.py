@@ -59,3 +59,15 @@ def test_keys_follow_update_fields_saves(db):
     user.save(update_fields=["email"])
     user.refresh_from_db()
     assert user.email_key == "h2@example.org"
+
+
+def test_usernames_differing_only_by_accent_coexist(db):
+    User.objects.create_user("jose")
+    User.objects.create_user("josé")
+    assert User.objects.count() == 2
+
+
+def test_emails_differing_only_by_accent_coexist(db):
+    User.objects.create_user("u1", email="jose@example.org")
+    User.objects.create_user("u2", email="josé@example.org")
+    assert User.objects.count() == 2

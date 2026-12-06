@@ -4,6 +4,9 @@ from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.utils.translation import gettext_lazy as _
+
+from rssphaser.core.fields import ExactCharField
 
 ROLE_RANK = {"member": 1, "admin": 2, "owner": 3}
 
@@ -25,12 +28,21 @@ class CaseInsensitiveUserManager(UserManager):
 class User(AbstractUser):
     objects = CaseInsensitiveUserManager()
 
+    # AbstractUser's definition, on a column the database compares exactly.
+    username = ExactCharField(
+        _("username"),
+        max_length=150,
+        unique=True,
+        help_text=_("Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only."),
+        validators=[AbstractUser.username_validator],
+        error_messages={"unique": _("A user with that username already exists.")},
+    )
     # Case-folded username: uniqueness never relies on database collation.
-    username_key = models.CharField(max_length=150, unique=True, editable=False)
+    username_key = ExactCharField(max_length=150, unique=True, editable=False)
     display_name = models.CharField(max_length=150, blank=True)
     time_zone = models.CharField(max_length=64, default="UTC", validators=[validate_time_zone])
     # Case-insensitive unique email; NULL (repeatable in a unique column) when the email is blank.
-    email_key = models.CharField(max_length=254, unique=True, null=True, editable=False)  # noqa: DJ001
+    email_key = ExactCharField(max_length=254, unique=True, null=True, editable=False)  # noqa: DJ001
 
     def save(self, *args, **kwargs):
         self.username_key = fold(self.username)
