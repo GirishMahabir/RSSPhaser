@@ -1,9 +1,11 @@
-"""Subscribing a workspace to a source, and resolving the wordlists that apply to a subscription."""
+"""Subscribing a workspace to a source, finding the subscriptions that receive items, and
+resolving the wordlists that apply to a subscription."""
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from rssphaser.accounts.models import WorkspaceMember
 from rssphaser.filtering.engine import RuleSet
 from rssphaser.filtering.models import KeywordList
 from rssphaser.filtering.services import compile_lists
@@ -34,6 +36,14 @@ def subscribe(workspace, kind: str, raw_config: dict, *, label: str = "") -> Sub
             defaults={"label": label or source.display_url},
         )
     return subscription
+
+
+def active_subscriptions() -> QuerySet[Subscription]:
+    """Enabled subscriptions in workspaces with an active owner; the others receive nothing."""
+    active_workspace_ids = WorkspaceMember.objects.filter(
+        role=WorkspaceMember.Role.OWNER, user__is_active=True
+    ).values("workspace_id")
+    return Subscription.objects.filter(enabled=True, workspace__in=active_workspace_ids)
 
 
 def lists_for(subscription: Subscription) -> list[KeywordList]:

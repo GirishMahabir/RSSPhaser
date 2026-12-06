@@ -1,0 +1,340 @@
+import random
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from django import forms
+
+from rssphaser.accounts.models import User
+from rssphaser.articles.models import EXCERPT_MAX_LENGTH, Article, InboxItem, RecentItem
+from rssphaser.core.models import Event, InstanceSettings
+from rssphaser.filtering.models import Keyword
+from rssphaser.sources import adapters
+from rssphaser.sources.adapters import register_adapter
+from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
+from rssphaser.sources.content import content_hash, url_hash
+from rssphaser.sources.errors import BlockedAddressError
+from rssphaser.sources.models import Source, Subscription
+from rssphaser.sources.pipeline import poll_source
+
+NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+FEED_URL = "https://example.com/feed"
+
+
+class ScriptedAdapter(SourceAdapter):
+    """Fetches through the given client, then returns ``result`` (or raises it)."""
+
+    kind = "scripted"
+    label = "Scripted"
+    minimum_interval_minutes = 5
+
+    def __init__(self):
+        self.result = FetchResult("ok")
+
+    def config_form_class(self):
+        return forms.Form
+
+    def canonical_config(self, raw):
+        return raw
+
+    def display_url(self, config):
+        return config["url"]
+
+    def fetch(self, source, http):
+        http.get(source.config["url"])
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+class FakeHttp:
+    def get(self, url, **kwargs):
+        return None
+
+
+class BlockingHttp:
+    def get(self, url, **kwargs):
+        raise BlockedAddressError("example.com: resolves to a private address")
+
+
+class ZeroJitter:
+    def uniform(self, low, high):
+        return 0.0
+
+
+@pytest.fixture
+def adapter(monkeypatch):
+    monkeypatch.setattr(adapters, "_registry", {})
+    monkeypatch.setattr(adapters, "_entry_points_loaded", True)
+    scripted = ScriptedAdapter()
+    register_adapter(scripted)
+    return scripted
+
+
+@pytest.fixture
+def source(db):
+    return Source.objects.create(
+        kind="scripted", config={"url": FEED_URL}, fetch_key="a" * 64, next_poll_at=NOW
+    )
+
+
+@pytest.fixture
+def alice(db):
+    return User.objects.create_user("alice").personal_workspace
+
+
+@pytest.fixture
+def bob(db):
+    return User.objects.create_user("bob").personal_workspace
+
+
+def subscribe(workspace, source, terms=(), **flags):
+    for term in terms:
+        Keyword.objects.create(keyword_list=workspace.general_list, term=term)
+    return Subscription.objects.create(workspace=workspace, source=source, label="Feed", **flags)
+
+
+def make_item(number, title="Linux kernel flaw", text="A bug in the kernel.", **fields):
+    defaults = {
+        "dedup_id": f"id-{number}",
+        "title": title,
+        "link": f"https://example.com/{number}",
+        "html": f"<p>{text}</p>",
+        "text": text,
+    }
+    return NormalizedItem(**(defaults | fields))
+
+
+def poll(source, *, now=NOW, http=None, rng=None):
+    rng = rng or random.Random(0)  # noqa: S311 - a fixed seed, for repeatable tests
+    return poll_source(source.pk, http=http or FakeHttp(), now=now, rng=rng)
+
+
+def inbox_dedup_ids(workspace):
+    items = InboxItem.objects.filter(workspace=workspace).order_by("article__dedup_id")
+    return [item.article.dedup_id for item in items]
+
+
+def test_two_workspaces_same_source_get_their_own_matches(adapter, source, alice, bob):
+    alice_subscription = subscribe(alice, source, ["linux"])
+    subscribe(bob, source, ["windows"])
+    adapter.result = FetchResult(
+        "ok",
+        items=[
+            make_item(1, title="Linux kernel flaw"),
+            make_item(2, title="Windows update", text="Patch Tuesday."),
+            make_item(3, title="Cooking", text="Soup."),
+        ],
+    )
+    outcome = poll(source)
+    assert (outcome.status, outcome.new_articles, outcome.new_inbox_items) == ("ok", 2, 2)
+    assert inbox_dedup_ids(alice) == ["id-1"]
+    assert inbox_dedup_ids(bob) == ["id-2"]
+    alice_item = InboxItem.objects.get(workspace=alice)
+    assert alice_item.matched_terms == ["linux"]
+    assert alice_item.score == 1
+    assert alice_item.subscription == alice_subscription
+    assert alice_item.matched_at == NOW
+    assert Article.objects.count() == 2
+    assert RecentItem.objects.count() == 3
+
+
+def test_keep_all_items_takes_everything(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult("ok", items=[make_item(1), make_item(2, title="Cooking")])
+    outcome = poll(source)
+    assert outcome.new_inbox_items == 2
+    assert inbox_dedup_ids(alice) == ["id-1", "id-2"]
+
+
+def test_no_include_terms_matches_nothing(adapter, source, alice):
+    subscribe(alice, source)
+    adapter.result = FetchResult("ok", items=[make_item(1)])
+    outcome = poll(source)
+    assert (outcome.status, outcome.new_articles, outcome.new_inbox_items) == ("ok", 0, 0)
+    assert not Article.objects.exists()
+    assert RecentItem.objects.count() == 1
+
+
+def test_disabled_subscription_gets_nothing(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True, enabled=False)
+    adapter.result = FetchResult("ok", items=[make_item(1)])
+    assert poll(source).new_inbox_items == 0
+
+
+def test_inactive_owner_gets_nothing(adapter, source, alice, bob):
+    subscribe(alice, source, keep_all_items=True)
+    subscribe(bob, source, keep_all_items=True)
+    User.objects.filter(username="alice").update(is_active=False)
+    adapter.result = FetchResult("ok", items=[make_item(1)])
+    outcome = poll(source)
+    assert outcome.new_inbox_items == 1
+    assert inbox_dedup_ids(alice) == []
+    assert inbox_dedup_ids(bob) == ["id-1"]
+
+
+def test_article_fields_come_from_the_item(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    published = NOW - timedelta(hours=1)
+    item = make_item(
+        1,
+        link="https://Example.com/a?utm_source=x&b=1",
+        author="Ann",
+        published=published,
+        identifiers=("CVE-2026-1234",),
+        extra={"withdrawn": True, "severity": "high"},
+    )
+    adapter.result = FetchResult("ok", items=[item])
+    poll(source)
+    article = Article.objects.get()
+    assert article.canonical_url == "https://example.com/a?b=1"
+    assert article.canonical_url_hash == url_hash("https://example.com/a?b=1")
+    assert article.content_hash == content_hash(item.title, item.link, item.text)
+    assert article.identifiers == ["CVE-2026-1234"]
+    assert (article.html, article.text, article.author) == (item.html, item.text, "Ann")
+    assert (article.published_at, article.fetched_at, article.updated_at) == (published, NOW, None)
+    assert article.withdrawn is True
+    assert article.extra == {"withdrawn": True, "severity": "high"}
+
+
+def test_changed_content_updates_article(adapter, source, alice):
+    subscribe(alice, source, ["linux"])
+    adapter.result = FetchResult("ok", items=[make_item(1, text="First version.")])
+    poll(source)
+    later = NOW + timedelta(hours=1)
+    poll(source, now=later)
+    assert Article.objects.get().updated_at is None  # same content, nothing to update
+
+    adapter.result = FetchResult("ok", items=[make_item(1, text="Patched version.")])
+    much_later = NOW + timedelta(hours=2)
+    outcome = poll(source, now=much_later)
+    article = Article.objects.get()
+    assert article.text == "Patched version."
+    assert article.updated_at == much_later
+    assert (outcome.new_articles, outcome.new_inbox_items) == (0, 0)
+    assert InboxItem.objects.count() == 1
+
+
+def test_ok_result_stores_validators_and_cursor(adapter, source, alice):
+    Source.objects.filter(pk=source.pk).update(cursor={"kept": 1}, consecutive_failures=2)
+    state = {"etag": '"v2"', "last_modified": "Tue, 01 Dec 2026", "updated_since": "2026-12-05"}
+    adapter.result = FetchResult("ok", state=state)
+    poll(source)
+    source.refresh_from_db()
+    assert (source.etag, source.last_modified) == ('"v2"', "Tue, 01 Dec 2026")
+    assert source.cursor == {"kept": 1, "updated_since": "2026-12-05"}
+    assert (source.last_status, source.consecutive_failures, source.last_error) == ("ok", 0, "")
+    assert source.last_polled_at == NOW
+    assert source.last_duration_ms is not None
+
+
+def test_not_modified_keeps_state_and_schedules_next(adapter, source):
+    Source.objects.filter(pk=source.pk).update(
+        etag='"v1"', last_modified="Mon", cursor={"page": 2}, consecutive_failures=2
+    )
+    adapter.result = FetchResult("not_modified")
+    outcome = poll(source, rng=ZeroJitter())
+    source.refresh_from_db()
+    assert outcome.status == "not_modified"
+    assert (source.etag, source.last_modified, source.cursor) == ('"v1"', "Mon", {"page": 2})
+    assert (source.last_status, source.consecutive_failures) == ("not_modified", 0)
+    assert source.next_poll_at == NOW + timedelta(minutes=15)
+
+
+def test_blocked_source_records_error_and_backs_off(adapter, source):
+    Source.objects.filter(pk=source.pk).update(interval_minutes=15)
+    outcome = poll(source, http=BlockingHttp(), rng=ZeroJitter())
+    source.refresh_from_db()
+    message = "example.com: resolves to a private address"
+    assert (outcome.status, outcome.error) == ("error", message)
+    assert (source.last_status, source.last_error) == ("error", message)
+    assert source.consecutive_failures == 1
+    assert source.next_poll_at == NOW + timedelta(minutes=30)
+
+
+def test_error_result_honours_a_longer_retry_after(adapter, source):
+    adapter.result = FetchResult("error", error="HTTP 429", retry_after_seconds=3600)
+    outcome = poll(source, rng=ZeroJitter())
+    source.refresh_from_db()
+    assert (outcome.status, outcome.error) == ("error", "HTTP 429")
+    assert source.next_poll_at == NOW + timedelta(minutes=60)
+
+
+def test_adapter_crash_is_recorded_as_an_internal_error(adapter, source, caplog):
+    adapter.result = RuntimeError("token=secret")
+    outcome = poll(source, rng=ZeroJitter())
+    source.refresh_from_db()
+    assert (outcome.status, outcome.error) == ("error", "internal error")
+    assert (source.last_error, source.consecutive_failures) == ("internal error", 1)
+    assert source.next_poll_at == NOW + timedelta(minutes=30)
+    assert caplog.records[-1].exc_info is not None  # the traceback is logged, not stored
+
+
+def test_flood_guard_caps_new_inbox_items(adapter, source, alice):
+    InstanceSettings.objects.update_or_create(pk=1, defaults={"flood_guard_per_poll": 3})
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult("ok", items=[make_item(n) for n in range(5)])
+    outcome = poll(source)
+    source.refresh_from_db()
+    assert (outcome.new_inbox_items, outcome.skipped_by_flood_guard) == (3, 2)
+    assert source.skipped_by_flood_guard == 2
+    assert inbox_dedup_ids(alice) == ["id-0", "id-1", "id-2"]
+    assert Article.objects.count() == 3
+
+
+def test_event_recorded_per_workspace(adapter, source, alice, bob):
+    subscribe(alice, source, keep_all_items=True)
+    subscribe(bob, source, ["linux"])
+    adapter.result = FetchResult("ok", items=[make_item(1), make_item(2, title="Cooking")])
+    poll(source)
+    for workspace in (alice, bob):
+        event = Event.objects.get(kind="article.matched", workspace=workspace)
+        item_ids = sorted(
+            InboxItem.objects.filter(workspace=workspace).values_list("pk", flat=True)
+        )
+        assert event.payload == {"inbox_item_ids": item_ids, "source_id": source.pk}
+
+    poll(source, now=NOW + timedelta(hours=1))
+    assert Event.objects.count() == 2  # nothing new, no new events
+
+
+def test_oversized_fields_are_bounded(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    long_link = "https://example.com/" + "a" * 2048
+    adapter.result = FetchResult(
+        "ok",
+        items=[
+            make_item(1, title="T" * 2000, author="A" * 300, link=long_link),
+            make_item(2, dedup_id="x" * 256),
+        ],
+        state={"etag": "e" * 513},
+    )
+    outcome = poll(source)
+    source.refresh_from_db()
+    article = Article.objects.get()
+    assert (len(article.title), len(article.author)) == (1024, 255)
+    assert (article.link, article.canonical_url, article.canonical_url_hash) == ("", "", "")
+    assert RecentItem.objects.get().link == ""
+    assert outcome.status == "ok"
+    assert "1 item skipped" in outcome.error
+    assert source.last_error == outcome.error
+    assert source.etag == ""
+
+
+def test_recent_items_are_upserted_with_a_bounded_excerpt(adapter, source):
+    adapter.result = FetchResult("ok", items=[make_item(1, text="x" * (EXCERPT_MAX_LENGTH + 1))])
+    poll(source)
+    assert len(RecentItem.objects.get().excerpt) == EXCERPT_MAX_LENGTH
+
+    later = NOW + timedelta(hours=1)
+    adapter.result = FetchResult("ok", items=[make_item(1, title="Renamed")])
+    poll(source, now=later)
+    recent = RecentItem.objects.get()
+    assert (recent.title, recent.fetched_at) == ("Renamed", later)
+
+
+def test_repeated_item_in_one_fetch_is_stored_once(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult("ok", items=[make_item(1), make_item(1)])
+    outcome = poll(source)
+    assert (outcome.new_articles, outcome.new_inbox_items) == (1, 1)
+    assert RecentItem.objects.count() == 1

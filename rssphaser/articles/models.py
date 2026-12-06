@@ -4,6 +4,11 @@ from django.utils import timezone
 EXCERPT_MAX_LENGTH = 4000
 
 
+def truncate_excerpt(text: str) -> str:
+    """The part of ``text`` a recent item keeps."""
+    return text[:EXCERPT_MAX_LENGTH]
+
+
 class Article(models.Model):
     """One fetched item, stored once per source and shared by every subscribing workspace."""
 
@@ -59,7 +64,7 @@ class RecentItem(models.Model):
         return self.title
 
     def save(self, *args, **kwargs):
-        self.excerpt = self.excerpt[:EXCERPT_MAX_LENGTH]
+        self.excerpt = truncate_excerpt(self.excerpt)
         super().save(*args, **kwargs)
 
 
