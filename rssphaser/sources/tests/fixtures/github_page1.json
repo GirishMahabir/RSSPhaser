@@ -1,0 +1,48 @@
+[
+  {
+    "ghsa_id": "GHSA-cfgh-2345-vwxm",
+    "cve_id": "CVE-2026-1111",
+    "url": "https://api.github.com/advisories/GHSA-cfgh-2345-vwxm",
+    "html_url": "https://github.com/advisories/GHSA-cfgh-2345-vwxm",
+    "summary": "Prototype pollution in <b>lodash</b>",
+    "description": "Merging untrusted input pollutes Object.prototype & breaks callers.",
+    "type": "reviewed",
+    "severity": "high",
+    "identifiers": [
+      {"type": "GHSA", "value": "GHSA-cfgh-2345-vwxm"},
+      {"type": "CVE", "value": "CVE-2026-1111"}
+    ],
+    "published_at": "2026-12-01T08:00:00Z",
+    "updated_at": "2026-12-05T10:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {"ecosystem": "npm", "name": "lodash"},
+        "vulnerable_version_range": "< 4.17.21",
+        "first_patched_version": "4.17.21"
+      },
+      {
+        "package": {"ecosystem": "npm", "name": "lodash-es"},
+        "vulnerable_version_range": "<= 4.17.20",
+        "first_patched_version": null
+      }
+    ],
+    "cvss": {"vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "score": 8.8}
+  },
+  {
+    "ghsa_id": "GHSA-hjmp-6789-qrvw",
+    "cve_id": null,
+    "url": "https://api.github.com/advisories/GHSA-hjmp-6789-qrvw",
+    "html_url": "https://github.com/advisories/GHSA-hjmp-6789-qrvw",
+    "summary": "Path traversal in example-pkg",
+    "description": "",
+    "type": "reviewed",
+    "severity": "medium",
+    "identifiers": [{"type": "GHSA", "value": "GHSA-hjmp-6789-qrvw"}],
+    "published_at": "2026-12-02T08:00:00Z",
+    "updated_at": "2026-12-04T09:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [],
+    "cvss": {"vector_string": null, "score": null}
+  }
+]

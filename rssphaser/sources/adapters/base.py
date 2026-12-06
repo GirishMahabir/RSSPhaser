@@ -47,6 +47,8 @@ class SourceAdapter(ABC):
     kind: str
     label: str
     minimum_interval_minutes: int
+    # A valid configuration for ``manage.py check_adapters``; None skips the adapter there.
+    sample_config: dict | None = None
 
     @abstractmethod
     def config_form_class(self) -> type[forms.Form]:

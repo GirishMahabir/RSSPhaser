@@ -10,6 +10,7 @@ from importlib.metadata import entry_points
 
 from rssphaser.core.models import InstanceSettings
 from rssphaser.sources.adapters.base import SourceAdapter
+from rssphaser.sources.adapters.github_advisories import GitHubAdvisoriesAdapter
 from rssphaser.sources.adapters.rss import RssAdapter
 
 logger = logging.getLogger(__name__)
@@ -71,3 +72,4 @@ def _load_entry_points_once() -> None:
 
 # Built-in adapters are registered here, one line each (added with the adapter itself).
 register_adapter(RssAdapter())
+register_adapter(GitHubAdvisoriesAdapter())

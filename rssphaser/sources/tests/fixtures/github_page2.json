@@ -1,0 +1,40 @@
+[
+  {
+    "ghsa_id": "GHSA-jjmm-2222-ppqq",
+    "cve_id": "CVE-2026-2222",
+    "url": "https://api.github.com/advisories/GHSA-jjmm-2222-ppqq",
+    "html_url": "https://github.com/advisories/GHSA-jjmm-2222-ppqq",
+    "summary": "Withdrawn: duplicate report",
+    "description": "This advisory was withdrawn as a duplicate.",
+    "type": "reviewed",
+    "severity": "low",
+    "identifiers": [{"type": "GHSA", "value": "GHSA-jjmm-2222-ppqq"}],
+    "published_at": "2026-11-20T08:00:00Z",
+    "updated_at": "2026-12-02T08:00:00Z",
+    "withdrawn_at": "2026-12-02T08:00:00Z",
+    "vulnerabilities": [
+      {
+        "package": {"ecosystem": "pip", "name": "example"},
+        "vulnerable_version_range": ">= 1.0, < 1.2",
+        "first_patched_version": "1.2"
+      }
+    ],
+    "cvss": null
+  },
+  {
+    "ghsa_id": "GHSA-rrvv-3333-wwxx",
+    "cve_id": null,
+    "url": "https://api.github.com/advisories/GHSA-rrvv-3333-wwxx",
+    "html_url": "https://github.com/advisories/GHSA-rrvv-3333-wwxx",
+    "summary": "Old advisory",
+    "description": "Old.",
+    "type": "reviewed",
+    "severity": "low",
+    "identifiers": [],
+    "published_at": "2026-11-01T08:00:00Z",
+    "updated_at": "2026-11-20T08:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [],
+    "cvss": null
+  }
+]

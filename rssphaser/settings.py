@@ -27,6 +27,8 @@ if DJANGO_BUILD:
 else:
     SECRET_KEY = validate_secret_key(env.secret("SECRET_KEY"))
 SECRET_KEY_FALLBACKS = env.secret_list("SECRET_KEY_FALLBACKS")
+# Optional: raises the GitHub API rate limit for the github_advisories source type.
+GITHUB_TOKEN = env.secret("GITHUB_TOKEN", "")
 
 PUBLIC_BASE_URL = env.str("PUBLIC_BASE_URL")
 if PUBLIC_BASE_URL is None:

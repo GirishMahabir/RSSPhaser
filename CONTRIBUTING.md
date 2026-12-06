@@ -33,6 +33,23 @@ ruff format --check .
 Write the test first. CI runs lint, tests on MariaDB and PostgreSQL, browser tests, an
 audit and a container smoke test.
 
+## Writing a source adapter
+
+A source type is one class that implements `SourceAdapter`
+(`rssphaser/sources/adapters/base.py`): a config form, `canonical_config`,
+`display_url` and `fetch`, which returns a `FetchResult` of `NormalizedItem`s.
+`rssphaser/sources/adapters/rss.py` and `github_advisories.py` are the examples.
+
+- Put the adapter in one module and add one `register_adapter(...)` line to
+  `rssphaser/sources/adapters/__init__.py`. An external package registers an adapter
+  instance through an entry point in the group `rssphaser.source_adapters` instead.
+- Always fetch through the `SafeHttpClient` you are given, never with another HTTP
+  library: it is the boundary that refuses private addresses.
+- Report network and HTTP failures as an error `FetchResult`, not as exceptions.
+- Set `sample_config` so `manage.py check_adapters [--live]` can check the adapter.
+- Test on recorded fixtures in `rssphaser/sources/tests/fixtures/`. Tests never use the
+  network; the weekly live-check workflow is what talks to the real service.
+
 ## Updating locked dependencies
 
 Dependencies live in `requirements/*.in` and are locked with hashes in the matching

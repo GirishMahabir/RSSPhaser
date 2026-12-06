@@ -1,0 +1,30 @@
+name: Live adapter check
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  live-check:
+    runs-on: ubuntu-latest
+    env:
+      DB_ENGINE: sqlite
+      PUBLIC_BASE_URL: https://ci.example.org
+      SECRET_KEY: ci-only-0123456789abcdef0123456789abcdef0123456789abcdef01234567 # CI only
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ADAPTER_GITHUB_ADVISORIES_LIVE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+      - name: Install build dependencies for mysqlclient
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev pkg-config
+      - run: pip install --require-hashes -r requirements/dev.txt
+      - run: python manage.py migrate
+      - run: python manage.py check_adapters --live

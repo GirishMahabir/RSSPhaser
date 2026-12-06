@@ -39,6 +39,7 @@ class RssAdapter(SourceAdapter):
     kind = "rss"
     label = "RSS or Atom feed"
     minimum_interval_minutes = 5
+    sample_config = {"url": "https://github.blog/security/feed/"}
 
     def config_form_class(self) -> type[forms.Form]:
         return RssConfigForm
@@ -73,12 +74,12 @@ class RssAdapter(SourceAdapter):
             return FetchResult(
                 "error",
                 error=f"HTTP {result.status}",
-                retry_after_seconds=_retry_after_seconds(result),
+                retry_after_seconds=retry_after_seconds(result),
             )
         return _parse_feed(result)
 
 
-def _retry_after_seconds(result: HttpResult) -> int | None:
+def retry_after_seconds(result: HttpResult) -> int | None:
     """The Retry-After delay in seconds; an HTTP date or anything else is ignored."""
     value = result.headers.get("retry-after", "").strip()
     if value.isascii() and value.isdigit():
