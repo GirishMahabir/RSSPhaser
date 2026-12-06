@@ -9,9 +9,9 @@ pytestmark = [
     ),
 ]
 
-os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
-
 if os.environ.get("RUN_BROWSER_TESTS") == "1":
+    # Playwright's sync API runs an event loop that trips Django's async-safety check.
+    os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
     # pytest-django's live_server is session-scoped and starts before any per-test setting could
     # apply, and the suite runs without collectstatic: let WhiteNoise serve straight from the
     # source tree.
