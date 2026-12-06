@@ -15,6 +15,9 @@ NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
         (15, 5, 1, None, 0.0, 30),
         (15, 5, 2, None, 0.0, 60),
         (15, 5, 10, None, 0.0, 360),  # capped at six hours
+        (720, 5, 0, None, 0.0, 720),  # success: an interval above the cap is kept
+        (1440, 5, 1, None, 0.0, 1440),  # the cap never makes a source poll sooner than usual
+        (300, 5, 1, None, 0.0, 360),
         (15, 5, 1, 7200, 0.0, 120),  # a longer Retry-After wins
         (15, 5, 1, 60, 0.0, 30),  # a shorter Retry-After is ignored
         (15, 5, 0, None, 0.1, 16.5),  # jitter stretches the delay

@@ -16,9 +16,12 @@ def next_poll_at(
 ) -> datetime:
     """The interval (at least the adapter minimum), backed off after failures, at least the
     server's Retry-After, stretched by ``jitter`` (0 to 0.1) so sources do not poll in step."""
-    minutes = max(interval_minutes, minimum_minutes)
+    base = max(interval_minutes, minimum_minutes)
+    minutes = base
     if failures:
-        minutes = min(minutes * 2**failures, MAX_BACKOFF_MINUTES)
+        # The cap limits the back-off; it never makes a source poll sooner than its interval.
+        cap = max(MAX_BACKOFF_MINUTES, base)
+        minutes = min(base * 2**failures, cap)
     if retry_after_seconds is not None:
         minutes = max(minutes, retry_after_seconds / 60)
     return now + timedelta(minutes=minutes * (1 + jitter))

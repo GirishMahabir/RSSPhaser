@@ -11,7 +11,7 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
@@ -19,7 +19,7 @@ from rssphaser.articles.models import Article, InboxItem, RecentItem, truncate_e
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.services import record_event
 from rssphaser.filtering.engine import MatchResult, RuleSet, match
-from rssphaser.sources.adapters import get_adapter
+from rssphaser.sources.adapters import UnknownAdapterError, get_adapter
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
 from rssphaser.sources.content import canonical_url, content_hash, safe_link, url_hash
 from rssphaser.sources.http import FetchError, SafeHttpClient
@@ -30,6 +30,8 @@ from rssphaser.sources.services import active_subscriptions, rule_set_for
 logger = logging.getLogger(__name__)
 
 MAX_JITTER = 0.1
+INTERNAL_ERROR = "internal error"
+UNKNOWN_SOURCE_TYPE = "unknown source type"
 DEDUP_ID_MAX_LENGTH = Article._meta.get_field("dedup_id").max_length
 TITLE_MAX_LENGTH = Article._meta.get_field("title").max_length
 AUTHOR_MAX_LENGTH = Article._meta.get_field("author").max_length
@@ -97,29 +99,45 @@ def poll_source(
     now: datetime | None = None,
     rng: random.Random | None = None,
 ) -> PollOutcome:
-    """Fetch the source once, store what it brings, record its health and schedule the next poll."""
+    """Fetch the source once, store what it brings, record its health and schedule the next poll.
+
+    Every failure ends as an ``error`` outcome with a back-off, so one source never stops the
+    scheduler or keeps its old poll time.
+    """
     now = now or timezone.now()
     http = http or SafeHttpClient()
     rng = rng or random.Random()  # noqa: S311 - jitter for scheduling, not for security
-    settings = InstanceSettings.get()
     source = Source.objects.get(pk=source_id)
-    adapter = get_adapter(source.kind)
+    adapter = _adapter_for(source)
 
     started = time.monotonic()
     result = _fetch(adapter, source, http)
     duration_ms = round((time.monotonic() - started) * 1000)
 
-    with transaction.atomic():
-        outcome = _store_result(source, result, settings, now)
-        _record_health(source, outcome, duration_ms, now)
-        source.next_poll_at = _next_poll_at(source, adapter, result, settings, now, rng)
-        source.save(update_fields=POLL_FIELDS)
-    return outcome
+    try:
+        with transaction.atomic():
+            return _save_poll(source, adapter, result, duration_ms, now, rng)
+    except Exception:
+        # The failed write was rolled back: record the failure on a fresh copy of the source.
+        logger.exception("Storing the poll of source %s failed", source_id)
+        source = Source.objects.get(pk=source_id)
+        failure = FetchResult("error", error=INTERNAL_ERROR)
+        with transaction.atomic():
+            return _save_poll(source, adapter, failure, duration_ms, now, rng)
 
 
-def _fetch(adapter: SourceAdapter, source: Source, http: SafeHttpClient) -> FetchResult:
-    """The adapter's result; a failure becomes an error result so one source cannot stop the
-    scheduler or keep its old poll time."""
+def _adapter_for(source: Source) -> SourceAdapter | None:
+    """The source's adapter, or None when its type is no longer installed."""
+    try:
+        return get_adapter(source.kind)
+    except UnknownAdapterError:
+        return None
+
+
+def _fetch(adapter: SourceAdapter | None, source: Source, http: SafeHttpClient) -> FetchResult:
+    """The adapter's result; any failure becomes an error result."""
+    if adapter is None:
+        return FetchResult("error", error=UNKNOWN_SOURCE_TYPE)
     try:
         return adapter.fetch(source, http)
     except FetchError as error:
@@ -127,7 +145,24 @@ def _fetch(adapter: SourceAdapter, source: Source, http: SafeHttpClient) -> Fetc
     except Exception:
         # The message could carry anything (a body, a token): log it, store a fixed text.
         logger.exception("The %s adapter failed on source %s", source.kind, source.pk)
-        return FetchResult("error", error="internal error")
+        return FetchResult("error", error=INTERNAL_ERROR)
+
+
+def _save_poll(
+    source: Source,
+    adapter: SourceAdapter | None,
+    result: FetchResult,
+    duration_ms: int,
+    now: datetime,
+    rng: random.Random,
+) -> PollOutcome:
+    """Store the fetch result, record the source's health and schedule its next poll."""
+    settings = InstanceSettings.get()
+    outcome = _store_result(source, result, settings, now)
+    _record_health(source, outcome, duration_ms, now)
+    source.next_poll_at = _next_poll_at(source, adapter, result, settings, now, rng)
+    source.save(update_fields=POLL_FIELDS)
+    return outcome
 
 
 def _store_result(
@@ -224,11 +259,22 @@ def _skipped_items_error(skipped: int) -> str:
 
 
 def _save_recent_items(source: Source, items: list[NormalizedItem], now: datetime) -> None:
-    """Replace this source's recent items for these dedup ids (an upsert every database runs)."""
-    dedup_ids = [item.dedup_id for item in items]
-    RecentItem.objects.filter(source=source, dedup_id__in=dedup_ids).delete()
+    """Insert the items as recent items, updating the ones this source already has."""
     recent_items = [_recent_item(source, item, now) for item in items]
-    RecentItem.objects.bulk_create(recent_items)
+    RecentItem.objects.bulk_create(
+        recent_items,
+        update_conflicts=True,
+        unique_fields=_conflict_target(["source", "dedup_id"]),
+        update_fields=["title", "excerpt", "link", "published_at", "fetched_at"],
+    )
+
+
+def _conflict_target(fields: list[str]) -> list[str] | None:
+    """``fields`` where the database names the conflicting columns of an upsert. MariaDB's
+    ON DUPLICATE KEY UPDATE takes none, and Django refuses them there."""
+    if connection.features.supports_update_conflicts_with_target:
+        return fields
+    return None
 
 
 def _recent_item(source: Source, item: NormalizedItem, now: datetime) -> RecentItem:
@@ -407,7 +453,7 @@ def _record_health(source: Source, outcome: PollOutcome, duration_ms: int, now: 
 
 def _next_poll_at(
     source: Source,
-    adapter: SourceAdapter,
+    adapter: SourceAdapter | None,
     result: FetchResult,
     settings: InstanceSettings,
     now: datetime,
@@ -416,10 +462,13 @@ def _next_poll_at(
     interval_minutes = source.interval_minutes
     if interval_minutes is None:
         interval_minutes = settings.poll_interval_minutes
+    minimum_minutes = 0  # an uninstalled type has no minimum: the interval alone applies
+    if adapter is not None:
+        minimum_minutes = adapter.minimum_interval_minutes
     return next_poll_at(
         now=now,
         interval_minutes=interval_minutes,
-        minimum_minutes=adapter.minimum_interval_minutes,
+        minimum_minutes=minimum_minutes,
         failures=source.consecutive_failures,
         retry_after_seconds=result.retry_after_seconds,
         jitter=rng.uniform(0, MAX_JITTER),

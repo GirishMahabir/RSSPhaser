@@ -8,7 +8,7 @@ from rssphaser.accounts.models import User
 from rssphaser.articles.models import EXCERPT_MAX_LENGTH, Article, InboxItem, RecentItem
 from rssphaser.core.models import Event, InstanceSettings
 from rssphaser.filtering.models import Keyword
-from rssphaser.sources import adapters
+from rssphaser.sources import adapters, pipeline
 from rssphaser.sources.adapters import register_adapter
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
 from rssphaser.sources.content import content_hash, url_hash
@@ -323,13 +323,16 @@ def test_oversized_fields_are_bounded(adapter, source, alice):
 def test_recent_items_are_upserted_with_a_bounded_excerpt(adapter, source):
     adapter.result = FetchResult("ok", items=[make_item(1, text="x" * (EXCERPT_MAX_LENGTH + 1))])
     poll(source)
-    assert len(RecentItem.objects.get().excerpt) == EXCERPT_MAX_LENGTH
+    first = RecentItem.objects.get()
+    assert len(first.excerpt) == EXCERPT_MAX_LENGTH
 
     later = NOW + timedelta(hours=1)
     adapter.result = FetchResult("ok", items=[make_item(1, title="Renamed")])
     poll(source, now=later)
     recent = RecentItem.objects.get()
+    assert recent.pk == first.pk  # updated in place
     assert (recent.title, recent.fetched_at) == ("Renamed", later)
+    assert recent.excerpt == "A bug in the kernel."
 
 
 def test_repeated_item_in_one_fetch_is_stored_once(adapter, source, alice):
@@ -338,3 +341,67 @@ def test_repeated_item_in_one_fetch_is_stored_once(adapter, source, alice):
     outcome = poll(source)
     assert (outcome.new_articles, outcome.new_inbox_items) == (1, 1)
     assert RecentItem.objects.count() == 1
+
+
+def test_two_workspaces_matching_one_item_share_one_article(adapter, source, alice, bob):
+    subscribe(alice, source, ["linux"])
+    subscribe(bob, source, ["kernel"])
+    adapter.result = FetchResult("ok", items=[make_item(1)])
+    outcome = poll(source)
+    article = Article.objects.get()
+    assert (outcome.new_articles, outcome.new_inbox_items) == (1, 2)
+    assert set(article.inbox_items.values_list("workspace", flat=True)) == {alice.pk, bob.pk}
+
+
+def test_late_subscriber_receives_an_existing_article(adapter, source, alice, bob):
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult("ok", items=[make_item(1)])
+    poll(source)
+    subscribe(bob, source, keep_all_items=True)
+    outcome = poll(source, now=NOW + timedelta(hours=1))
+    assert (outcome.new_articles, outcome.new_inbox_items) == (0, 1)
+    assert Article.objects.count() == 1
+    assert inbox_dedup_ids(bob) == ["id-1"]
+
+
+def test_dedup_ids_differing_only_in_case_are_different_items(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult(
+        "ok", items=[make_item(1, dedup_id="ABC"), make_item(2, dedup_id="abc")]
+    )
+    outcome = poll(source)
+    assert (outcome.new_articles, outcome.new_inbox_items) == (2, 2)
+    assert RecentItem.objects.count() == 2
+    assert inbox_dedup_ids(alice) == ["ABC", "abc"]
+
+
+def test_unknown_source_type_records_error_and_backs_off(adapter, alice):
+    source = Source.objects.create(
+        kind="uninstalled", config={}, fetch_key="b" * 64, interval_minutes=15, next_poll_at=NOW
+    )
+    outcome = poll(source, rng=ZeroJitter())
+    source.refresh_from_db()
+    assert (outcome.status, outcome.error) == ("error", "unknown source type")
+    assert (source.last_status, source.consecutive_failures) == ("error", 1)
+    assert source.next_poll_at == NOW + timedelta(minutes=30)
+
+
+def test_storage_failure_is_recorded_as_an_internal_error(
+    adapter, source, alice, monkeypatch, caplog
+):
+    def broken_rules(subscription):
+        raise RuntimeError("cannot compile")
+
+    monkeypatch.setattr(pipeline, "rule_set_for", broken_rules)
+    Source.objects.filter(pk=source.pk).update(etag='"v1"', interval_minutes=15)
+    subscribe(alice, source, ["linux"])
+    adapter.result = FetchResult("ok", items=[make_item(1)], state={"etag": '"v2"'})
+    outcome = poll(source, rng=ZeroJitter())
+    source.refresh_from_db()
+    assert (outcome.status, outcome.error) == ("error", "internal error")
+    assert (source.last_status, source.last_error) == ("error", "internal error")
+    assert source.consecutive_failures == 1
+    assert source.next_poll_at == NOW + timedelta(minutes=30)
+    assert source.etag == '"v1"'  # the failed write was rolled back
+    assert not RecentItem.objects.exists()
+    assert caplog.records[-1].exc_info is not None

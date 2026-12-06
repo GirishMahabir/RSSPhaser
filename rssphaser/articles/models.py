@@ -1,6 +1,8 @@
 from django.db import models
 from django.utils import timezone
 
+from rssphaser.core.fields import ExactCharField
+
 EXCERPT_MAX_LENGTH = 4000
 
 
@@ -13,7 +15,8 @@ class Article(models.Model):
     """One fetched item, stored once per source and shared by every subscribing workspace."""
 
     source = models.ForeignKey("sources.Source", on_delete=models.CASCADE, related_name="articles")
-    dedup_id = models.CharField(max_length=255)
+    # Exact so ids differing only in case stay different items on MariaDB too.
+    dedup_id = ExactCharField(max_length=255)
     canonical_url = models.CharField(max_length=2048, blank=True)
     # Hash column because MariaDB cannot index a 2048-character column.
     canonical_url_hash = models.CharField(max_length=64, blank=True, db_index=True)
@@ -46,7 +49,7 @@ class RecentItem(models.Model):
     source = models.ForeignKey(
         "sources.Source", on_delete=models.CASCADE, related_name="recent_items"
     )
-    dedup_id = models.CharField(max_length=255)
+    dedup_id = ExactCharField(max_length=255)
     title = models.CharField(max_length=1024)
     excerpt = models.TextField(blank=True)
     link = models.CharField(max_length=2048, blank=True)
