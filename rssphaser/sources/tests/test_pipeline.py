@@ -110,8 +110,9 @@ def poll(source, *, now=NOW, http=None, rng=None):
 
 
 def inbox_dedup_ids(workspace):
-    items = InboxItem.objects.filter(workspace=workspace).order_by("article__dedup_id")
-    return [item.article.dedup_id for item in items]
+    """The workspace's inbox dedup ids, sorted in Python so no database collation applies."""
+    items = InboxItem.objects.filter(workspace=workspace).select_related("article")
+    return sorted(item.article.dedup_id for item in items)
 
 
 def test_two_workspaces_same_source_get_their_own_matches(adapter, source, alice, bob):
