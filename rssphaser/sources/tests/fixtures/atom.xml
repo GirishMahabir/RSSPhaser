@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example Atom</title>
+  <id>urn:feed:1</id>
+  <updated>2026-06-03T10:00:00Z</updated>
+  <entry>
+    <title>Atom entry</title>
+    <id>urn:entry:1</id>
+    <link href="https://example.org/atom-entry"/>
+    <updated>2026-06-03T10:00:00Z</updated>
+    <author><name>Bob</name></author>
+    <content type="html">&lt;p&gt;Body with &lt;b&gt;bold&lt;/b&gt;&lt;/p&gt;</content>
+    <summary>Short summary</summary>
+  </entry>
+</feed>

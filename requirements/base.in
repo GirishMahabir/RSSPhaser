@@ -8,3 +8,5 @@ psycopg[binary]==3.3.9
 bcrypt==5.1.0
 urllib3==2.8.0
 certifi==2026.11.20
+feedparser==6.0.14
+nh3==0.3.8

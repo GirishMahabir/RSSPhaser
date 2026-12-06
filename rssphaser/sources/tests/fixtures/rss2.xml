@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example advisories</title>
+    <link>https://example.org/</link>
+    <description>Test feed</description>
+    <item>
+      <title>First advisory</title>
+      <link>https://example.org/first</link>
+      <guid>urn:test:1</guid>
+      <pubDate>Mon, 01 Jun 2026 12:00:00 GMT</pubDate>
+      <author>alice@example.org (Alice)</author>
+      <description>&lt;p&gt;Fixes CVE-2026-12345 &amp;amp; more.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Second advisory</title>
+      <link>https://example.org/second</link>
+      <guid>urn:test:2</guid>
+      <pubDate>Tue, 02 Jun 2026 08:30:00 GMT</pubDate>
+      <description>Plain text summary.</description>
+    </item>
+  </channel>
+</rss>
