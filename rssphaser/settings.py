@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "rssphaser.core",
     "rssphaser.accounts",
     "rssphaser.filtering",
+    "rssphaser.sources",
 ]
 
 MIDDLEWARE = [
