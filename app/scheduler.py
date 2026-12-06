@@ -43,7 +43,6 @@ class PollScheduler:
             id=POLL_JOB_ID,
             max_instances=1,   # never overlap
             coalesce=True,     # collapse missed runs into one
-            next_run_time=None,
             replace_existing=True,
         )
         # A lightweight watcher job keeps the interval in sync with the DB so UI
