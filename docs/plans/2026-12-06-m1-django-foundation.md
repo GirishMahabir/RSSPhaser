@@ -4,9 +4,9 @@
 
 **Goal:** A runnable v2 skeleton: environment-driven Django 6.1 settings, custom users with automatic personal workspaces, a first-boot administrator, allauth sign-in with sign-up closed, the base layout and design system under a strict Content Security Policy (CSP), health endpoints, a compose stack, CI on MariaDB and PostgreSQL, community and decision documents, and clickable mockups for the maintainer's sign-off.
 
-**Architecture:** A new package `rssphaser/` at the repository root holds the Django project and its apps (`rssphaser.core`, `rssphaser.accounts`). v1's `app/` package and root files stay untouched until M4. During development v2 runs from `compose.v2.yml` and `Dockerfile.v2`; M4 promotes them to the root names. Every view showing workspace data lives under `/w/<slug>/` and passes `workspace_role_or_404`.
+**Architecture:** A new package `rssphaser/` at the repository root holds the Django project and its apps (`rssphaser.core`, `rssphaser.accounts`). v1's `app/` package and root files stay untouched until M4. v2 runs from `compose.v2.yml` and `Dockerfile.v2`, side by side with v1, until the production switch-over; promoting them to the root names is a separate change after it (design §15, ruling 2). Every view showing workspace data lives under `/w/<slug>/` and passes `workspace_role_or_404`.
 
-**Tech Stack:** Django 6.1.4, django-allauth 65.23.1, django-htmx 1.29.0, htmx 2.0.11 (vendored), WhiteNoise 6.12.0, gunicorn 27.0.1, mysqlclient 2.3.2, psycopg[binary] 3.3.9, bcrypt 5.1.0. Development: pytest 9.2.0, pytest-django 4.14.0, ruff 0.17.6, uv 0.13.13 (lock files only), pip-audit 2.10.1, playwright 1.65.3. Image on Python 3.15; CI on Python 3.12 and 3.15.
+**Tech Stack:** Django 6.1.4, django-allauth 65.23.1, django-htmx 1.29.0, htmx 2.0.11 (vendored), WhiteNoise 6.12.0, gunicorn 27.0.1, mysqlclient 2.3.2, psycopg[binary] 3.3.9, bcrypt 5.1.0. Development: pytest 9.2.0, pytest-django 4.14.0, ruff 0.17.6, uv 0.13.13 (lock files only), pip-audit 2.10.1, playwright 1.65.3. Image on Python 3.15 (final releases 3.15.0 to 3.15.2 are listed in uv 0.13.13's catalog); CI on Python 3.12 and 3.15.
 
 **Spec:** `docs/V2_DESIGN.md` §2, §3.1–3.3, §3.7, §4, §6, §7, §9, §10 (M1).
 
@@ -527,7 +527,7 @@ def test_project_templates_have_no_inline_script_or_style():
   - Use fictional names only (for example "Example Security Wire", "Vendor Advisory Feed", "Acme Corp").
 - [ ] **Step 2:** Check with Playwright (scratch script, not committed): every page at 1280×800 and 390×844 renders, every link resolves, and `document.documentElement.scrollWidth <= window.innerWidth`. Review the screenshots.
 - [ ] **Step 3:** Commit: `git commit -m "Add clickable v2 mockups for sign-off"`.
-- [ ] **Step 4:** Share the mockups with the maintainer for sign-off (a private preview page, or opening `docs/mockups/index.html` from a checkout). M2 screen work starts only after sign-off; requested changes go back into Task 8.
+- [ ] **Step 4:** Share the mockups with the maintainer for sign-off (a private preview page, or opening `docs/mockups/index.html` from a checkout). The build continues while the maintainer reviews; requested changes are applied afterwards (design §15, ruling 3).
 
 ---
 

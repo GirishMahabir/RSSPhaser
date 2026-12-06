@@ -387,3 +387,16 @@ Draft review
 - allauth setting names for confirmed email changes; how `django-tasks-db` runs its worker (only needed if the job queue is ever built).
 - Reference-host performance budgets (targets until the load test measures them).
 - Whether production polling is currently paused (improvement plan item 0.1).
+
+## 15. Full v2 build (maintainer instruction, 2026-12-06)
+
+- **Scope:** milestones M1 to M7 (v2.0 to v2.3). The "Later" roadmap stays out. Steps that need the maintainer's infrastructure or rights are prepared, not executed: staging trial, production switch-over, SMTP account and DNS records, merging into `main`, tags, repository settings.
+- **Method:** each milestone gets a step-by-step plan in `docs/plans/`. Each task is implemented test-first and independently reviewed before the next starts, and each milestone ends with a whole-milestone review. Work is pushed after every task.
+- **Rulings forced by building now:**
+  1. v2 builds on top of the M0 commits without waiting for them to reach `main`. M0 alone can still go to `main` from commit `d4bdf33`.
+  2. v1 and v2 stay side by side through v2.0.0: v2 uses `compose.v2.yml` and `Dockerfile.v2`, and v1's root files stay untouched. Promoting v2 to the root names (and removing v1) happens only after the production switch-over, as its own small change, so **merging the v2 branch never changes what production runs**.
+  3. The mockups are published for review at the end of M1; the build continues meanwhile, and requested changes are applied afterwards.
+  4. Image Python 3.15 (uv 0.13.13's catalog lists final releases 3.15.0 to 3.15.2); CI tests 3.12 and 3.15.
+  5. Adapter field names come from client libraries on PyPI (official documentation was unreachable while building); a manually triggered CI workflow checks the live endpoints.
+  6. Local tests run against real MariaDB and PostgreSQL servers; the image build and compose smoke test run in CI.
+- **Done when:** every M1 to M7 task is complete with green CI (lint; tests on MariaDB and PostgreSQL; browser; audit; compose smoke), documentation and CHANGELOG are current, and the branch is pushed. The result is a release candidate for the maintainer's staging trial and go/no-go checklist (section 8).
