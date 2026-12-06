@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Digest editor - RSSPhaser mockup</title>
+  <link rel="stylesheet" href="../../rssphaser/static/css/app.css">
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="mockbar"><div class="mockbar-inner"><strong>Mockup pages</strong> <a href="index.html">Index</a> <a href="inbox.html">Inbox</a> <a href="source.html">Source detail</a> <a href="wordlist-test.html">Wordlist test</a> <a href="collection.html">Collection</a> <a href="digest-editor.html" aria-current="page">Digest editor</a> <a href="draft-review.html">Draft review</a></div></div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <span class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="6.5" cy="17.5" r="1.7" fill="currentColor" stroke="none"/><path d="M6.5 12.5a5 5 0 0 1 5 5"/><path d="M6.5 7.5a10 10 0 0 1 10 10"/></svg></span>
+      <span class="name">RSS<b>Phaser</b></span>
+    </a>
+    <div class="nav-wide"><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html">Inbox</a><a href="source.html">Sources</a><a href="wordlist-test.html">Wordlists</a><a href="collection.html">Collections</a><a href="digest-editor.html" class="active" aria-current="page">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></div>
+    <details class="menu"><summary>Menu</summary><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html">Inbox</a><a href="source.html">Sources</a><a href="wordlist-test.html">Wordlists</a><a href="collection.html">Collections</a><a href="digest-editor.html" class="active" aria-current="page">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></details>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+<div class="page-head"><p class="eyebrow">Digests</p><h1>Acme weekly</h1><p>Sent to client contacts from the collection "Acme weekly". <a href="draft-review.html">Draft waiting for review</a></p></div>
+<div class="split"><div class="stack">
+<div class="panel"><div class="panel-head"><h2>Content</h2></div>
+<fieldset><legend>Collections</legend><label class="check"><input type="checkbox" checked> Acme weekly</label><label class="check"><input type="checkbox"> Board briefing</label></fieldset></div>
+<div class="panel"><div class="panel-head"><h2>Schedule</h2></div>
+<div class="form-grid"><label class="field"><span class="eyebrow">Frequency</span><select><option>Weekly</option><option>Manual</option><option>Daily</option><option>Monthly</option></select></label>
+<label class="field"><span class="eyebrow">Day</span><select><option>Monday</option><option>Friday</option></select></label>
+<label class="field"><span class="eyebrow">Time</span><input type="text" value="08:30"></label>
+<label class="field"><span class="eyebrow">Time zone</span><select><option>Europe/London</option><option>UTC</option></select></label></div>
+<p class="result"><span>Every Monday at 08:30 (Europe/London). Next send: <b>Mon 7 Dec, 08:30</b>.</span></p></div>
+<div class="panel"><div class="panel-head"><h2>Contacts</h2><a href="#">Address book</a></div>
+<fieldset><legend>Recipients (3)</legend><label class="check"><input type="checkbox" checked> Jordan Client (jordan@example.org)</label>
+<label class="check"><input type="checkbox" checked> Riley Sample (riley@example.org)</label><label class="check"><input type="checkbox" checked> Casey Placeholder (casey@example.org)</label>
+<label class="check"><input type="checkbox" disabled> Morgan Example (unsubscribed)</label></fieldset></div>
+<div class="panel"><div class="panel-head"><h2>Mode</h2></div>
+<fieldset><legend>How runs are sent</legend><label class="check"><input type="radio" name="mode" checked><span>Review first (default)<small>A draft is frozen at the scheduled time and you are notified; reminder after 48 hours. You approve or skip the period.</small></span></label>
+<label class="check"><input type="radio" name="mode"><span>Automatic<small>The run is approved and queued at once.</small></span></label></fieldset></div>
+<div class="panel"><div class="panel-head"><h2>Message</h2></div>
+<div class="stack"><label class="field"><span class="eyebrow">Subject</span><input type="text" value="Security news for {contact_name}, {period}"></label>
+<label class="field"><span class="eyebrow">Intro</span><textarea rows="3">Hello {contact_name}, here are the {count} items that matter to your estate for {period}.</textarea></label>
+<p class="hint">Placeholders: <code class="inline">{contact_name}</code> <code class="inline">{period}</code> <code class="inline">{count}</code>. Upstream summaries are off by default.</p></div></div>
+<div class="actions"><button type="button">Save digest</button><button type="button" class="ghost">Send a test to me</button><button type="button" class="ghost">Send now</button><button type="button" class="link-danger push">Delete digest</button></div>
+</div>
+<aside aria-labelledby="pv-h"><div class="panel"><div class="panel-head"><h2 id="pv-h">Email preview</h2><span class="eyebrow">Updates as you type</span></div>
+<div class="mail"><p class="mail-head"><b>From:</b> Acme Corp via RSSPhaser<br><b>Reply-To:</b> priya@example.org<br><b>Subject:</b> Security news for Jordan Client, 30 Nov - 6 Dec</p>
+<div class="mail-body"><h2>Hello Jordan Client, here are the 12 items that matter to your estate for 30 Nov - 6 Dec.</h2>
+<h3>Acme weekly</h3><p class="mail-item"><a href="#">Mail relay flaw CVE-2026-12345 actively exploited</a><br><span class="meta">Example Security Wire, 3 Dec</span><br>Patch mail relays today.</p>
+<p class="mail-item"><a href="#">Kernel update fixes privilege escalation</a><br><span class="meta">Vendor Advisory Feed, 2 Dec</span><br>Fixed packages are available for all supported releases.</p>
+<p class="mail-foot">Acme Corp security team. <a href="#">Unsubscribe</a></p></div></div>
+<p class="hint">Rendered in a sandboxed frame with scripts disabled. HTML and plain-text versions are sent.</p>
+<label class="field"><span class="eyebrow">Preview as contact</span><select><option>Jordan Client</option><option>Riley Sample</option></select></label></div></aside></div>
+<section aria-labelledby="hist-h" class="panel"><div class="panel-head"><h2 id="hist-h">Delivery history</h2></div>
+<table><thead><tr><th scope="col">Period</th><th scope="col">Recipient</th><th scope="col">Status</th><th scope="col">Sent</th></tr></thead><tbody>
+<tr><td>23 - 29 Nov</td><td>Jordan Client</td><td><span class="dot ok">sent</span></td><td class="mono">30 Nov 08:31</td></tr>
+<tr><td>23 - 29 Nov</td><td>Riley Sample</td><td><span class="dot ok">sent</span></td><td class="mono">30 Nov 08:31</td></tr>
+<tr><td>23 - 29 Nov</td><td>Casey Placeholder</td><td><span class="dot err">failed, retry 2 of 3</span></td><td class="mono">30 Nov 08:32</td></tr>
+<tr><td>16 - 22 Nov</td><td>All 3 recipients</td><td><span class="dot skip">skipped by owner</span></td><td class="mono">-</td></tr></tbody></table></section>
+</main>
+</body>
+</html>

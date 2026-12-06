@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Draft review - RSSPhaser mockup</title>
+  <link rel="stylesheet" href="../../rssphaser/static/css/app.css">
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="mockbar"><div class="mockbar-inner"><strong>Mockup pages</strong> <a href="index.html">Index</a> <a href="inbox.html">Inbox</a> <a href="source.html">Source detail</a> <a href="wordlist-test.html">Wordlist test</a> <a href="collection.html">Collection</a> <a href="digest-editor.html">Digest editor</a> <a href="draft-review.html" aria-current="page">Draft review</a></div></div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <span class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="6.5" cy="17.5" r="1.7" fill="currentColor" stroke="none"/><path d="M6.5 12.5a5 5 0 0 1 5 5"/><path d="M6.5 7.5a10 10 0 0 1 10 10"/></svg></span>
+      <span class="name">RSS<b>Phaser</b></span>
+    </a>
+    <div class="nav-wide"><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html">Inbox</a><a href="source.html">Sources</a><a href="wordlist-test.html">Wordlists</a><a href="collection.html">Collections</a><a href="digest-editor.html" class="active" aria-current="page">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></div>
+    <details class="menu"><summary>Menu</summary><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html">Inbox</a><a href="source.html">Sources</a><a href="wordlist-test.html">Wordlists</a><a href="collection.html">Collections</a><a href="digest-editor.html" class="active" aria-current="page">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></details>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+<div class="page-head"><p class="eyebrow">Digests</p><h1>Acme weekly, draft 30 Nov - 6 Dec</h1><p>12 items<span class="meta"><span class="sep">.</span>3 recipients<span class="sep">.</span>frozen Mon 7 Dec 08:30<span class="sep">.</span><a href="digest-editor.html">Edit digest settings</a></span></p></div>
+<p class="flash warning" role="status">Waiting for your approval. A reminder is sent after 48 hours. A later scheduled run merges into this draft.</p>
+<div class="panel"><label class="field"><span class="eyebrow">Intro (placeholders: {contact_name}, {period}, {count})</span><textarea rows="5">This week, two actively exploited flaws affect your Linux estate. Hello {contact_name}, here are the {count} items for {period}.</textarea></label></div>
+<section aria-labelledby="di-h"><h2 id="di-h" class="h2-small">Items</h2><p class="mocknote">Tick items to include; use Up and Down to reorder.</p>
+<ul class="items"><li class="item"><input type="checkbox" id="d1" checked>
+<div class="item-body"><h3 class="item-title"><label for="d1">Mail relay flaw CVE-2026-12345 actively exploited</label></h3><p class="item-meta"><span>Example Security Wire, 3 Dec</span></p><p class="note"><b>Client note</b>Patch mail relays today.</p><div class="item-actions"><button type="button" class="ghost" aria-label="Move up: Mail relay flaw CVE-2026-12345 actively exploited">Up</button><button type="button" class="ghost" aria-label="Move down: Mail relay flaw CVE-2026-12345 actively exploited">Down</button></div></div></li><li class="item"><input type="checkbox" id="d2" checked>
+<div class="item-body"><h3 class="item-title"><label for="d2">Kernel update fixes privilege escalation</label></h3><p class="item-meta"><span>Vendor Advisory Feed, 2 Dec</span></p><p class="note"><b>Client note</b>Fixed packages are available.</p><div class="item-actions"><button type="button" class="ghost" aria-label="Move up: Kernel update fixes privilege escalation">Up</button><button type="button" class="ghost" aria-label="Move down: Kernel update fixes privilege escalation">Down</button></div></div></li><li class="item off"><input type="checkbox" id="d3">
+<div class="item-body"><h3 class="item-title"><label for="d3">Vendor webinar recap</label></h3><p class="item-meta"><span>Vendor Advisory Feed, 2 Dec</span></p><p class="meta">Unticked: left out of this send.</p><div class="item-actions"><button type="button" class="ghost" aria-label="Move up: Vendor webinar recap">Up</button><button type="button" class="ghost" aria-label="Move down: Vendor webinar recap">Down</button></div></div></li><li class="item"><input type="checkbox" id="d4" checked>
+<div class="item-body"><h3 class="item-title"><label for="d4">Ransomware crew leaks supplier data</label></h3><p class="item-meta"><span>Northbridge Threat Digest, 1 Dec</span></p><p class="note"><b>Client note</b>Check whether any Acme supplier is named.</p><div class="item-actions"><button type="button" class="ghost" aria-label="Move up: Ransomware crew leaks supplier data">Up</button><button type="button" class="ghost" aria-label="Move down: Ransomware crew leaks supplier data">Down</button></div></div></li></ul>
+</section>
+<div class="panel"><div class="panel-head"><h2>Preview</h2></div>
+<div class="mail"><p class="mail-head"><b>Subject:</b> Security news for Jordan Client, 30 Nov - 6 Dec</p>
+<div class="mail-body"><h2>This week, two actively exploited flaws affect your Linux estate.</h2><p class="mail-item"><a href="#">Mail relay flaw CVE-2026-12345 actively exploited</a><br>Patch mail relays today.</p><p class="mail-item"><a href="#">Kernel update fixes privilege escalation</a></p><p class="mail-foot">3 items shown here of 4 in the draft; 1 left out.</p></div></div></div>
+<div class="actions"><button type="button" class="ghost">Preview email</button><button type="button" class="ghost">Send test to me</button>
+<button type="button" class="ghost push">Skip this period</button><button type="button" class="btn-primary">Approve, send</button></div>
+<p class="hint">Approve is idempotent: a double click never emails a client twice.</p>
+<section class="panel" aria-labelledby="dh-h"><div class="panel-head"><h2 id="dh-h">Delivery history</h2></div><p class="hint">Previous periods are listed in the <a href="digest-editor.html">digest editor</a>.</p></section>
+</main>
+</body>
+</html>

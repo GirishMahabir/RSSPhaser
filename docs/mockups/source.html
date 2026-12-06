@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Source detail - RSSPhaser mockup</title>
+  <link rel="stylesheet" href="../../rssphaser/static/css/app.css">
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="mockbar"><div class="mockbar-inner"><strong>Mockup pages</strong> <a href="index.html">Index</a> <a href="inbox.html">Inbox</a> <a href="source.html" aria-current="page">Source detail</a> <a href="wordlist-test.html">Wordlist test</a> <a href="collection.html">Collection</a> <a href="digest-editor.html">Digest editor</a> <a href="draft-review.html">Draft review</a></div></div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <span class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="6.5" cy="17.5" r="1.7" fill="currentColor" stroke="none"/><path d="M6.5 12.5a5 5 0 0 1 5 5"/><path d="M6.5 7.5a10 10 0 0 1 10 10"/></svg></span>
+      <span class="name">RSS<b>Phaser</b></span>
+    </a>
+    <div class="nav-wide"><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html">Inbox</a><a href="source.html" class="active" aria-current="page">Sources</a><a href="wordlist-test.html">Wordlists</a><a href="collection.html">Collections</a><a href="digest-editor.html">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></div>
+    <details class="menu"><summary>Menu</summary><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html">Inbox</a><a href="source.html" class="active" aria-current="page">Sources</a><a href="wordlist-test.html">Wordlists</a><a href="collection.html">Collections</a><a href="digest-editor.html">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></details>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+<div class="page-head"><p class="eyebrow">Sources</p><h1>Example Security Wire</h1>
+<p><span class="dot ok">ok</span> <span class="meta"><span class="sep">.</span>RSS<span class="sep">.</span>polled 3 minutes ago<span class="sep">.</span>every 30 minutes</span></p></div>
+<div class="panel"><div class="panel-head"><h2>Address</h2><span class="badge">RSS</span></div>
+<div class="form-grid"><label class="field"><span class="eyebrow">Feed address</span><input type="url" class="mono" value="https://feeds.example.org/security-wire.xml"></label>
+<label class="field"><span class="eyebrow">Name</span><input type="text" value="Example Security Wire"></label></div>
+<p class="hint">Live preview: 20 items found, newest "Mail relay flaw CVE-2026-12345 actively exploited".</p></div>
+<div class="panel"><div class="panel-head"><h2>Which articles to keep</h2><span class="eyebrow">Wordlists</span></div>
+<p class="eyebrow">Attached wordlists</p>
+<ul class="chips" aria-label="Attached wordlists"><li class="chip list"><a href="wordlist-test.html">Linux stack</a><button type="button" aria-label="Detach Linux stack">&times;</button></li><li class="chip list"><a href="wordlist-test.html">Ransomware</a><button type="button" aria-label="Detach Ransomware">&times;</button></li></ul>
+<div class="form-grid"><label class="field"><span class="eyebrow">Attach another wordlist</span><select><option>Choose...</option><option>Supply chain</option><option>Cloud incidents</option></select></label><div><button type="button" class="ghost">Attach</button></div></div>
+
+<div class="stack">
+<label class="check"><input type="checkbox" checked><span>Also apply my general list<small>On by default. Off means only the lists attached above are used.</small></span></label>
+<label class="check"><input type="checkbox"><span>Keep every item<small>Skips filtering, for catalogs such as a government vulnerability list. Off by default.</small></span></label>
+</div>
+<p class="hint">A list keeps an item when one of its include terms matches and none of its own exclude terms does. An exclude term never cancels another list's match.</p></div>
+<div class="panel"><div class="panel-head"><h2>Test against the last 7 days</h2></div>
+<div class="actions"><button type="button">Test against last 7 days</button><span class="hint">Nothing is saved by a test.</span></div>
+
+<div class="result" role="status"><span class="big">14</span><span>of 96 articles would match</span><span class="meta">Linux stack: 9, Ransomware: 4, General list: 3 (some match twice)</span></div>
+<ul class="samples"><li><a href="#">Mail relay flaw CVE-2026-12345 actively exploited</a><br><span class="chips"><span class="chip">exim</span><span class="chip">rce</span></span></li>
+<li><a href="#">Kernel update fixes privilege escalation</a><br><span class="chips"><span class="chip">linux kernel</span></span></li>
+<li><a href="#">Ransomware crew leaks supplier data</a><br><span class="chips"><span class="chip">ransomware</span></span></li></ul></div>
+<div class="panel"><div class="panel-head"><h2>Switches and health</h2></div>
+<div class="stack"><label class="toggle-field"><span class="toggle"><input type="checkbox" checked><span class="track"></span></span>Polling enabled</label>
+<p class="dot ok">Last 20 polls succeeded, median 0.8 s</p>
+<div class="actions"><button type="button" class="ghost">Poll now</button><button type="button" class="link-danger">Delete source</button></div></div></div>
+<p class="actions"><button type="button">Save source</button><a class="btn ghost" href="inbox.html">Back to inbox</a></p>
+</main>
+</body>
+</html>

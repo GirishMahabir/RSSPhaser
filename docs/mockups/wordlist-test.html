@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Wordlist test - RSSPhaser mockup</title>
+  <link rel="stylesheet" href="../../rssphaser/static/css/app.css">
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="mockbar"><div class="mockbar-inner"><strong>Mockup pages</strong> <a href="index.html">Index</a> <a href="inbox.html">Inbox</a> <a href="source.html">Source detail</a> <a href="wordlist-test.html" aria-current="page">Wordlist test</a> <a href="collection.html">Collection</a> <a href="digest-editor.html">Digest editor</a> <a href="draft-review.html">Draft review</a></div></div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <span class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="6.5" cy="17.5" r="1.7" fill="currentColor" stroke="none"/><path d="M6.5 12.5a5 5 0 0 1 5 5"/><path d="M6.5 7.5a10 10 0 0 1 10 10"/></svg></span>
+      <span class="name">RSS<b>Phaser</b></span>
+    </a>
+    <div class="nav-wide"><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html">Inbox</a><a href="source.html">Sources</a><a href="wordlist-test.html" class="active" aria-current="page">Wordlists</a><a href="collection.html">Collections</a><a href="digest-editor.html">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></div>
+    <details class="menu"><summary>Menu</summary><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html">Inbox</a><a href="source.html">Sources</a><a href="wordlist-test.html" class="active" aria-current="page">Wordlists</a><a href="collection.html">Collections</a><a href="digest-editor.html">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></details>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+<div class="page-head"><p class="eyebrow">Wordlists</p><h1>Linux stack</h1><p>A named list owned by Acme Corp. <span class="badge off">Not the general list</span></p></div>
+<div class="cols-2"><div>
+<div class="panel"><div class="panel-head"><h2>Include terms</h2><span class="eyebrow">Any one matches</span></div><table class="terms"><caption class="sr">Include terms</caption><thead><tr><th scope="col">Term</th><th scope="col">Mode</th><th scope="col">Weight</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody><tr><td><label class="sr" for="t1">Term</label><input type="text" id="t1" value="exim"></td>
+<td><label class="sr" for="m1">Mode</label><select id="m1"><option selected>word</option><option>contains</option></select></td>
+<td><label class="sr" for="w1">Weight</label><input type="number" class="w-input" id="w1" value="3" min="1"></td>
+<td class="row-actions"><button type="button" class="link-danger">Remove</button></td></tr><tr><td><label class="sr" for="t2">Term</label><input type="text" id="t2" value="rce"></td>
+<td><label class="sr" for="m2">Mode</label><select id="m2"><option selected>word</option><option>contains</option></select></td>
+<td><label class="sr" for="w2">Weight</label><input type="number" class="w-input" id="w2" value="2" min="1"></td>
+<td class="row-actions"><button type="button" class="link-danger">Remove</button></td></tr><tr><td><label class="sr" for="t3">Term</label><input type="text" id="t3" value="linux kernel"></td>
+<td><label class="sr" for="m3">Mode</label><select id="m3"><option>word</option><option selected>contains</option></select></td>
+<td><label class="sr" for="w3">Weight</label><input type="number" class="w-input" id="w3" value="1" min="1"></td>
+<td class="row-actions"><button type="button" class="link-danger">Remove</button></td></tr><tr><td><label class="sr" for="t4">Term</label><input type="text" id="t4" value="privilege escalation"></td>
+<td><label class="sr" for="m4">Mode</label><select id="m4"><option>word</option><option selected>contains</option></select></td>
+<td><label class="sr" for="w4">Weight</label><input type="number" class="w-input" id="w4" value="2" min="1"></td>
+<td class="row-actions"><button type="button" class="link-danger">Remove</button></td></tr><tr><td><label class="sr" for="t5">Term</label><input type="text" id="t5" value="sudo"></td>
+<td><label class="sr" for="m5">Mode</label><select id="m5"><option selected>word</option><option>contains</option></select></td>
+<td><label class="sr" for="w5">Weight</label><input type="number" class="w-input" id="w5" value="1" min="1"></td>
+<td class="row-actions"><button type="button" class="link-danger">Remove</button></td></tr></tbody></table>
+<p><button type="button" class="ghost">Add term</button></p></div>
+<div class="panel"><div class="panel-head"><h2>Exclude terms</h2><span class="eyebrow">Only for this list</span></div><table class="terms"><caption class="sr">Exclude terms</caption><thead><tr><th scope="col">Term</th><th scope="col">Mode</th><th scope="col">Weight</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody><tr><td><label class="sr" for="t11">Term</label><input type="text" id="t11" value="webinar"></td>
+<td><label class="sr" for="m11">Mode</label><select id="m11"><option selected>word</option><option>contains</option></select></td>
+<td><label class="sr" for="w11">Weight</label><input type="number" class="w-input" id="w11" value="1" min="1"></td>
+<td class="row-actions"><button type="button" class="link-danger">Remove</button></td></tr><tr><td><label class="sr" for="t12">Term</label><input type="text" id="t12" value="sponsored"></td>
+<td><label class="sr" for="m12">Mode</label><select id="m12"><option>word</option><option selected>contains</option></select></td>
+<td><label class="sr" for="w12">Weight</label><input type="number" class="w-input" id="w12" value="1" min="1"></td>
+<td class="row-actions"><button type="button" class="link-danger">Remove</button></td></tr></tbody></table>
+<p><button type="button" class="ghost">Add term</button></p>
+<p class="hint">Exclude terms only cancel a match of this list. Another list can still keep the article.</p></div>
+<div class="panel"><div class="panel-head"><h2>Bulk paste</h2></div>
+<label class="field"><span class="eyebrow">One term per line, optional ":weight"</span><textarea rows="4">openssh:2
+glibc
+systemd</textarea></label><p><button type="button" class="ghost">Add pasted terms</button></p></div></div>
+<div>
+<div class="panel"><div class="panel-head"><h2>Test against the last 7 days</h2></div>
+<div class="form-grid"><label class="field"><span class="eyebrow">Source</span><select><option>All sources</option><option>Example Security Wire</option><option>Vendor Advisory Feed</option></select></label><div><button type="button">Run test</button></div></div>
+<div class="result" role="status"><span class="big">31</span><span>of 212 articles would match</span><span class="meta">6 excluded by this list's exclude terms</span></div>
+<ul class="samples"><li><a href="#">Mail relay flaw <mark>CVE-2026-12345</mark> actively exploited</a><br><span class="chips"><span class="chip">exim <span class="w">3</span></span><span class="chip">rce <span class="w">2</span></span></span></li>
+<li><a href="#">Kernel update fixes <mark>privilege escalation</mark> (GHSA-4fgh-6pqr-7vwx)</a><br><span class="chips"><span class="chip">linux kernel <span class="w">1</span></span><span class="chip">privilege escalation <span class="w">2</span></span></span></li>
+<li><a href="#">Sudo bug lets local users read files</a><br><span class="chips"><span class="chip">sudo <span class="w">1</span></span></span></li>
+<li class="meta">Left out: "Webinar: hardening your Linux fleet" (exclude term <span class="chip exclude">webinar</span>)</li></ul>
+<p class="hint">Matching uses text extracted from the article, not raw HTML.</p></div>
+<div class="panel"><div class="panel-head"><h2>Used by</h2></div>
+<ul class="checklist"><li>Source <a href="source.html">Example Security Wire</a></li><li>Source <a href="source.html">Vendor Advisory Feed</a></li><li>Auto-save rule <a href="collection.html#rules">Linux items to Acme weekly</a></li></ul>
+<p class="hint">Deleting this list first shows these places; they are detached, never left broken.</p></div></div></div>
+<p class="actions"><button type="button">Save wordlist</button><button type="button" class="link-danger">Delete wordlist</button></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Collection - RSSPhaser mockup</title>
+  <link rel="stylesheet" href="../../rssphaser/static/css/app.css">
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="mockbar"><div class="mockbar-inner"><strong>Mockup pages</strong> <a href="index.html">Index</a> <a href="inbox.html">Inbox</a> <a href="source.html">Source detail</a> <a href="wordlist-test.html">Wordlist test</a> <a href="collection.html" aria-current="page">Collection</a> <a href="digest-editor.html">Digest editor</a> <a href="draft-review.html">Draft review</a></div></div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <span class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="6.5" cy="17.5" r="1.7" fill="currentColor" stroke="none"/><path d="M6.5 12.5a5 5 0 0 1 5 5"/><path d="M6.5 7.5a10 10 0 0 1 10 10"/></svg></span>
+      <span class="name">RSS<b>Phaser</b></span>
+    </a>
+    <div class="nav-wide"><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html">Inbox</a><a href="source.html">Sources</a><a href="wordlist-test.html">Wordlists</a><a href="collection.html" class="active" aria-current="page">Collections</a><a href="digest-editor.html">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></div>
+    <details class="menu"><summary>Menu</summary><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html">Inbox</a><a href="source.html">Sources</a><a href="wordlist-test.html">Wordlists</a><a href="collection.html" class="active" aria-current="page">Collections</a><a href="digest-editor.html">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></details>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+<div class="page-head"><p class="eyebrow">Collections</p><h1>Acme weekly</h1><p>12 items<span class="meta"><span class="sep">.</span>owner Priya Example<span class="sep">.</span>shared with 2 people</span></p></div>
+<ul class="tabs" aria-label="Collection sections"><li><a href="#items" aria-current="true">Items</a></li><li><a href="#share">Share</a></li><li><a href="#rules">Auto-save rules</a></li></ul>
+<section id="items" aria-labelledby="items-h"><h2 id="items-h" class="h2-small">Items</h2>
+<div class="panel"><form action="collection.html"><div class="form-grid"><label class="field"><span class="eyebrow">Add an article by link</span><input type="url" placeholder="https://example.org/advisory/2026-0042"></label>
+<label class="field"><span class="eyebrow">Client note (optional)</span><input type="text"></label><div><button type="button">Fetch and add</button></div></div></form>
+<p class="hint">The page is fetched through the safe HTTP client. The client note may appear in digests; comments are team discussion and are never emailed.</p></div>
+<p class="flash info" role="status">Removed "Webinar recap" from Acme weekly. <a href="#">Undo</a></p>
+<ul class="items"><li class="item"><div class="order"><button type="button" class="ghost" aria-label="Move up: Mail relay flaw CVE-2026-12345 actively exploited">Up</button><button type="button" class="ghost" aria-label="Move down: Mail relay flaw CVE-2026-12345 actively exploited">Down</button></div>
+<div class="item-body"><h3 class="item-title"><a href="#">Mail relay flaw CVE-2026-12345 actively exploited</a></h3><p class="item-meta"><span>Example Security Wire</span><span>3 Dec</span></p><p class="note"><b>Client note (may go in digests)</b>Patch mail relays today.</p><p class="comment"><b>Internal comment (never emailed)</b>Ask Sam whether the staging relay is also affected.</p>
+<div class="item-actions"><button type="button" class="ghost">Edit note</button><button type="button" class="ghost">Comment</button><button type="button" class="ghost">Move to...</button><button type="button" class="link-danger">Remove</button></div></div></li><li class="item"><div class="order"><button type="button" class="ghost" aria-label="Move up: Kernel update fixes privilege escalation">Up</button><button type="button" class="ghost" aria-label="Move down: Kernel update fixes privilege escalation">Down</button></div>
+<div class="item-body"><h3 class="item-title"><a href="#">Kernel update fixes privilege escalation</a></h3><p class="item-meta"><span>Vendor Advisory Feed</span><span>2 Dec</span></p><p class="note"><b>Client note (may go in digests)</b>Fixed packages are available for all supported releases.</p>
+<div class="item-actions"><button type="button" class="ghost">Edit note</button><button type="button" class="ghost">Comment</button><button type="button" class="ghost">Move to...</button><button type="button" class="link-danger">Remove</button></div></div></li><li class="item"><div class="order"><button type="button" class="ghost" aria-label="Move up: Ransomware crew leaks supplier data">Up</button><button type="button" class="ghost" aria-label="Move down: Ransomware crew leaks supplier data">Down</button></div>
+<div class="item-body"><h3 class="item-title"><a href="#">Ransomware crew leaks supplier data</a></h3><p class="item-meta"><span>Northbridge Threat Digest</span><span>1 Dec</span></p><p class="comment"><b>Internal comment (never emailed)</b>Not for the client, too speculative yet.</p>
+<div class="item-actions"><button type="button" class="ghost">Edit note</button><button type="button" class="ghost">Comment</button><button type="button" class="ghost">Move to...</button><button type="button" class="link-danger">Remove</button></div></div></li></ul></section>
+<section id="share" aria-labelledby="share-h"><h2 id="share-h" class="h2-small">Share</h2>
+<div class="backdrop"><div class="dialog" role="dialog" aria-labelledby="dlg-h"><h2 id="dlg-h">Share "Acme weekly"</h2><p class="meta">Only the owner manages shares, auto-save rules and digests.</p>
+<ul class="shares"><li><span>Priya Example <span class="badge accent">Owner</span></span></li>
+<li><span>Sam Sample</span><label class="sr" for="r1">Role for Sam Sample</label><select id="r1"><option>Viewer</option><option selected>Editor</option></select></li>
+<li><span>Lee Placeholder</span><label class="sr" for="r2">Role for Lee Placeholder</label><select id="r2"><option selected>Viewer</option><option>Editor</option></select></li></ul>
+<div class="form-grid"><label class="field"><span class="eyebrow">Add person</span><input type="email" placeholder="name@example.org"></label>
+<label class="field"><span class="eyebrow">Role</span><select><option>Viewer</option><option>Editor</option></select></label></div>
+<p class="hint">A viewer reads. An editor adds and removes articles, notes and comments by hand.</p>
+<div class="actions-end"><button type="button" class="ghost">Close</button><button type="button">Add</button></div></div></div></section>
+<section id="rules" aria-labelledby="rules-h"><h2 id="rules-h" class="h2-small">Auto-save rules</h2>
+<div class="panel"><table><thead><tr><th scope="col">Rule</th><th scope="col">Wordlists</th><th scope="col">Scope</th><th scope="col">Match in</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+<tbody><tr><td>Linux items to Acme weekly</td><td><a href="wordlist-test.html">Linux stack</a></td><td>All sources</td><td>Title or body</td><td class="row-actions"><button type="button" class="ghost">Apply to last 7 days</button></td></tr>
+<tr><td>Vendor advisories</td><td>Linux stack, Ransomware</td><td>Vendor Advisory Feed</td><td>Title only</td><td class="row-actions"><button type="button" class="ghost">Apply to last 7 days</button></td></tr></tbody></table>
+<p class="hint">Each saved item records the rule and the terms that saved it.</p></div>
+<div class="panel"><div class="panel-head"><h3 class="h3-small">New rule</h3></div>
+<div class="form-grid"><label class="field"><span class="eyebrow">Wordlist</span><select><option>Linux stack</option><option>Ransomware</option></select></label>
+<label class="field"><span class="eyebrow">Source scope (optional)</span><select><option>All sources</option><option>Example Security Wire</option></select></label>
+<label class="field"><span class="eyebrow">Match in</span><select><option>Title or body</option><option>Title only</option></select></label><div><button type="button">Add rule</button></div></div></div></section>
+</main>
+</body>
+</html>

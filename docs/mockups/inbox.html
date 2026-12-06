@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Inbox - RSSPhaser mockup</title>
+  <link rel="stylesheet" href="../../rssphaser/static/css/app.css">
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="mockbar"><div class="mockbar-inner"><strong>Mockup pages</strong> <a href="index.html">Index</a> <a href="inbox.html" aria-current="page">Inbox</a> <a href="source.html">Source detail</a> <a href="wordlist-test.html">Wordlist test</a> <a href="collection.html">Collection</a> <a href="digest-editor.html">Digest editor</a> <a href="draft-review.html">Draft review</a></div></div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <span class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="6.5" cy="17.5" r="1.7" fill="currentColor" stroke="none"/><path d="M6.5 12.5a5 5 0 0 1 5 5"/><path d="M6.5 7.5a10 10 0 0 1 10 10"/></svg></span>
+      <span class="name">RSS<b>Phaser</b></span>
+    </a>
+    <div class="nav-wide"><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html" class="active" aria-current="page">Inbox</a><a href="source.html">Sources</a><a href="wordlist-test.html">Wordlists</a><a href="collection.html">Collections</a><a href="digest-editor.html">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></div>
+    <details class="menu"><summary>Menu</summary><div class="menu-body"><nav class="main" aria-label="Main"><a href="inbox.html" class="active" aria-current="page">Inbox</a><a href="source.html">Sources</a><a href="wordlist-test.html">Wordlists</a><a href="collection.html">Collections</a><a href="digest-editor.html">Digests</a></nav><ul class="switcher" aria-label="Workspaces"><li><a href="index.html">Acme Corp</a></li></ul><span class="badge accent">2 drafts waiting</span><form class="signout-form" method="post" action="index.html"><button type="button" class="ghost">Account</button></form></div></details>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+<div class="page-head"><p class="eyebrow">Acme Corp</p><h1>Inbox <span class="badge accent">23 new</span></h1>
+<p>Articles that match your wordlists, newest first.</p></div>
+<form class="filters" role="search" aria-label="Filter the inbox" action="inbox.html">
+ <label class="field wide"><span class="eyebrow">Search</span><input type="text" name="q" placeholder="Title or text"></label>
+ <label class="field"><span class="eyebrow">Source</span><select name="source"><option>All sources</option><option>Example Security Wire</option><option>Vendor Advisory Feed</option><option>Northbridge Threat Digest</option></select></label>
+ <label class="field"><span class="eyebrow">Wordlist</span><select name="wordlist"><option>All wordlists</option><option>Linux stack</option><option>Ransomware</option></select></label>
+ <label class="field"><span class="eyebrow">Date</span><select name="date"><option>Last 7 days</option><option>Today</option><option>Last 30 days</option></select></label>
+ <button type="button">Apply</button>
+ <label class="check"><input type="checkbox" name="unread" checked> Unread only</label>
+ <label class="check"><input type="checkbox" name="saved"> Saved only</label>
+</form>
+<div class="bulkbar" role="group" aria-label="Bulk actions"><span><b>1 selected</b></span>
+ <label for="bulk-col" class="sr">Save selected to collection</label>
+ <select id="bulk-col"><option>Save to: Acme weekly</option><option>Save to: Board briefing</option></select>
+ <button type="button">Save selected</button><button type="button" class="ghost">Mark read</button><button type="button" class="ghost">Dismiss</button></div>
+<div class="split">
+<section aria-labelledby="list-h"><h2 id="list-h" class="sr">Articles</h2>
+<ul class="items"><li class="item unread selected"><input type="checkbox" id="pick-4122" aria-label="Select: Mail relay flaw CVE-2026-12345 actively exploited" checked>
+<div class="item-body"><h3 class="item-title"><a href="#preview">Mail relay flaw CVE-2026-12345 actively exploited</a></h3>
+<p class="item-meta"><span>Example Security Wire</span><span>2 h</span><span>score <span class="score">9.5</span></span><span class="badge kev">KEV</span></p>
+<ul class="chips" aria-label="Matched terms"><li class="chip">exim</li><li class="chip">rce</li></ul>
+<div class="item-actions"><button type="button" class="ghost">Save to...</button><a class="btn ghost" href="#preview">Open original</a><button type="button" class="ghost">Dismiss</button></div></div></li><li class="item unread"><input type="checkbox" id="pick-6433" aria-label="Select: Vendor Advisory Feed: kernel privilege escalation (GHSA-4fgh-6pqr-7vwx)">
+<div class="item-body"><h3 class="item-title"><a href="#preview">Vendor Advisory Feed: kernel privilege escalation (GHSA-4fgh-6pqr-7vwx)</a></h3>
+<p class="item-meta"><span>Vendor Advisory Feed</span><span>3 h</span><span>score <span class="score">8.0</span></span></p>
+<ul class="chips" aria-label="Matched terms"><li class="chip">linux kernel</li><li class="chip">privilege escalation</li></ul>
+<div class="item-actions"><button type="button" class="ghost">Save to...</button><a class="btn ghost" href="#preview">Open original</a><button type="button" class="ghost">Dismiss</button></div></div></li><li class="item unread"><input type="checkbox" id="pick-3147" aria-label="Select: Monthly patch roundup for admins">
+<div class="item-body"><h3 class="item-title"><a href="#preview">Monthly patch roundup for admins</a></h3>
+<p class="item-meta"><span>Example Security Wire</span><span>5 h</span><span>score <span class="score">4.0</span></span></p>
+<ul class="chips" aria-label="Matched terms"><li class="chip">patch</li></ul>
+<div class="item-actions"><button type="button" class="ghost">Save to...</button><a class="btn ghost" href="#preview">Open original</a><button type="button" class="ghost">Dismiss</button></div></div></li><li class="item "><input type="checkbox" id="pick-4280" aria-label="Select: Ransomware crew leaks Acme Corp supplier data">
+<div class="item-body"><h3 class="item-title"><a href="#preview">Ransomware crew leaks Acme Corp supplier data</a></h3>
+<p class="item-meta"><span>Northbridge Threat Digest</span><span>9 h</span><span>score <span class="score">7.0</span></span></p>
+<ul class="chips" aria-label="Matched terms"><li class="chip">ransomware</li><li class="chip">leak</li></ul>
+<div class="item-actions"><button type="button" class="ghost">Save to...</button><a class="btn ghost" href="#preview">Open original</a><button type="button" class="ghost">Dismiss</button></div></div></li><li class="item "><input type="checkbox" id="pick-2814" aria-label="Select: Webinar: modernising your SIEM">
+<div class="item-body"><h3 class="item-title"><a href="#preview">Webinar: modernising your SIEM</a></h3>
+<p class="item-meta"><span>Vendor Advisory Feed</span><span>1 d</span><span>score <span class="score">1.0</span></span></p>
+<ul class="chips" aria-label="Matched terms"><li class="chip">siem</li></ul>
+<div class="item-actions"><button type="button" class="ghost">Save to...</button><a class="btn ghost" href="#preview">Open original</a><button type="button" class="ghost">Dismiss</button></div></div></li></ul>
+<nav class="pager" aria-label="Pages"><a href="#">Previous</a><span aria-current="page">1</span><a href="#">2</a><a href="#">3</a><a href="#">Next</a></nav></section>
+<aside class="drawer" id="preview" aria-labelledby="drawer-h"><div class="drawer-head"><div><p class="eyebrow">Preview</p><h2 id="drawer-h">Mail relay flaw CVE-2026-12345 actively exploited</h2></div><button type="button" class="ghost">Close</button></div>
+<div class="drawer-body"><p class="meta">Example Security Wire<span class="sep">.</span>2 h ago<span class="sep">.</span>score 9.5</p>
+<ul class="chips" aria-label="Matched terms"><li class="chip">exim</li><li class="chip">rce</li></ul>
+<p>Attackers are exploiting a remote code execution flaw in a widely deployed mail relay. Maintainers have released fixed packages; administrators are urged to update and review logs for unexpected child processes.</p>
+<p class="hint">Matched by the "Linux stack" list (terms: exim, rce). Text shown is extracted from the article, not raw HTML.</p>
+<div class="actions"><button type="button">Save to Acme weekly</button><a class="btn ghost" href="#preview">Open original</a><button type="button" class="ghost">Dismiss</button></div></div></aside>
+</div>
+</main>
+</body>
+</html>
