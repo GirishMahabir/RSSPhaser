@@ -23,3 +23,7 @@ class WorkspaceAdmin(admin.ModelAdmin):
     list_display = ("name", "slug", "kind", "personal_owner")
     readonly_fields = ("kind", "personal_owner")
     inlines = [WorkspaceMemberInline]
+
+    def has_add_permission(self, request):
+        # Workspaces are created automatically; kind and owner are read-only here.
+        return False

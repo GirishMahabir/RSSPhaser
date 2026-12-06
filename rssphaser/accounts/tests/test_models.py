@@ -37,3 +37,25 @@ def test_username_is_case_insensitive_unique(db):
 def test_natural_key_lookup_ignores_case(db):
     user = User.objects.create_user("alice")
     assert User.objects.get_by_natural_key("ALICE") == user
+
+
+def test_keys_follow_username_and_email_changes(db):
+    user = User.objects.create_user("Gina", email="Gina@Example.org")
+    assert (user.username_key, user.email_key) == ("gina", "gina@example.org")
+    user.username = "Gina2"
+    user.email = "G2@Example.org"
+    user.save()
+    user.refresh_from_db()
+    assert (user.username_key, user.email_key) == ("gina2", "g2@example.org")
+
+
+def test_keys_follow_update_fields_saves(db):
+    user = User.objects.create_user("Hal", email="Hal@Example.org")
+    user.username = "Hal2"
+    user.save(update_fields=["username"])
+    user.refresh_from_db()
+    assert user.username_key == "hal2"
+    user.email = "H2@Example.org"
+    user.save(update_fields=["email"])
+    user.refresh_from_db()
+    assert user.email_key == "h2@example.org"
