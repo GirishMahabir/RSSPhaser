@@ -31,6 +31,7 @@ jobs:
         image: mariadb:11.4
         env:
           MARIADB_ROOT_PASSWORD: ci-root # CI only
+          MARIADB_DATABASE: rssphaser
         ports:
           - 3306:3306
         options: >-
@@ -40,6 +41,7 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_PASSWORD: ci-root # CI only
+          POSTGRES_DB: rssphaser
         ports:
           - 5432:5432
         options: >-
@@ -51,6 +53,9 @@ jobs:
       DB_NAME: rssphaser
       DB_USER: ${{ matrix.db == 'mariadb' && 'root' || 'postgres' }}
       DB_PASSWORD: ci-root # CI only
+      EMAIL_HOST: smtp.example.org
+      PUBLIC_BASE_URL: https://ci.example.org
+      SECRET_KEY: ci-only-0123456789abcdef0123456789abcdef0123456789abcdef01234567 # CI only
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -62,9 +67,6 @@ jobs:
       - run: pip install --require-hashes -r requirements/dev.txt
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py check --deploy --fail-level ERROR
-        env:
-          PUBLIC_BASE_URL: https://ci.example.org
-          SECRET_KEY: ci-only-0123456789abcdef0123456789abcdef0123456789abcdef01234567 # CI only
       - run: pytest
 
   browser:
