@@ -221,6 +221,7 @@ ADMIN_PASSWORD_HASH='$2b$12$....'
   dashboard but never crashes the poll cycle or the app; conditional requests
   (`ETag`/`If-Modified-Since`) make polling cheap, and `304 Not Modified` is a
   no-op.
+- **Backups, restore and production checks:** see [docs/OPERATIONS_V1.md](docs/OPERATIONS_V1.md).
 
 ---
 
