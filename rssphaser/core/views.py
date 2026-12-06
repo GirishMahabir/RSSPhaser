@@ -1,35 +1,40 @@
+import logging
+
 from django.contrib.auth.decorators import login_required
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_safe
 
 from rssphaser.accounts.permissions import workspace_role_or_404
 from rssphaser.accounts.services import ensure_personal_workspace
 
+logger = logging.getLogger("rssphaser.core")
+
 PLAIN = "text/plain; charset=utf-8"
 
 
-@require_GET
+@require_safe
 def healthz(request):
     return HttpResponse("ok", content_type=PLAIN)
 
 
-@require_GET
+@require_safe
 def readyz(request):
     try:
         connection.ensure_connection()
         executor = MigrationExecutor(connection)
         pending = executor.migration_plan(executor.loader.graph.leaf_nodes())
-    except Exception:  # noqa: BLE001 - details must never reach the response
+    except Exception as exc:  # noqa: BLE001 - details must never reach the response
+        logger.warning("Readiness check failed: %s", type(exc).__name__)
         pending = True
     if pending:
         return HttpResponse("not ready", status=503, content_type=PLAIN)
     return HttpResponse("ready", content_type=PLAIN)
 
 
-@require_GET
+@require_safe
 def robots_txt(request):
     return HttpResponse("User-agent: *\nDisallow: /\n", content_type=PLAIN)
 
