@@ -160,6 +160,11 @@ def test_html_page_instead_of_a_feed_is_an_error():
     assert result.error.startswith("malformed feed: ")
 
 
+def test_truncated_feed_does_not_produce_an_empty_item():
+    result = adapter.fetch(FakeSource(), FakeHttp(response(b"<rss><channel><item>")))
+    assert result.items == []
+
+
 def test_network_failure_becomes_an_error_result():
     http = FakeHttp(error=FetchTimeoutError("example.org: timed out"))
     result = adapter.fetch(FakeSource(), http)

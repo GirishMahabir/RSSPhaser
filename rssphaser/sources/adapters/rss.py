@@ -96,8 +96,14 @@ def _parse_feed(result: HttpResult) -> FetchResult:
         "etag": result.headers.get("etag", ""),
         "last_modified": result.headers.get("last-modified", ""),
     }
-    items = [normalize_entry(entry) for entry in parsed.entries]
+    normalized = [normalize_entry(entry) for entry in parsed.entries]
+    items = [item for item in normalized if _has_content(item)]
     return FetchResult("ok", items=items, state=state)
+
+
+def _has_content(item: NormalizedItem) -> bool:
+    """False for an entry that carries nothing, such as one cut short by a truncated feed."""
+    return bool(item.title or item.link or item.text)
 
 
 def normalize_entry(entry) -> NormalizedItem:

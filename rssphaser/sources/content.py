@@ -5,7 +5,6 @@ only through ``safe_link``.
 """
 
 import hashlib
-import html as html_module
 import re
 from html.parser import HTMLParser
 from urllib.parse import SplitResult, parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
@@ -47,10 +46,37 @@ def sanitize_html(html: str) -> str:
     )
 
 
+class _TextCollector(HTMLParser):
+    """Collects the text of a page, with a space at every tag so words never run together."""
+
+    SKIPPED_TAGS = frozenset({"script", "style"})
+
+    def __init__(self):
+        super().__init__()  # convert_charrefs is on, so entities arrive decoded
+        self.pieces: list[str] = []
+        self.skipped_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        self.pieces.append(" ")
+        if tag in self.SKIPPED_TAGS:
+            self.skipped_depth += 1
+
+    def handle_endtag(self, tag):
+        self.pieces.append(" ")
+        if tag in self.SKIPPED_TAGS and self.skipped_depth > 0:
+            self.skipped_depth -= 1
+
+    def handle_data(self, data):
+        if self.skipped_depth == 0:
+            self.pieces.append(data)
+
+
 def html_to_text(html: str) -> str:
     """Return the text of ``html`` with entities decoded and whitespace collapsed."""
-    without_tags = nh3.clean(html, tags=set())
-    return " ".join(html_module.unescape(without_tags).split())
+    collector = _TextCollector()
+    collector.feed(html)
+    collector.close()
+    return " ".join("".join(collector.pieces).split())
 
 
 def safe_link(url: str) -> str:

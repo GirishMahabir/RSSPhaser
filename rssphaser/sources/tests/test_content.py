@@ -36,6 +36,17 @@ def test_html_to_text_unescapes_and_collapses_whitespace():
     assert html_to_text("<p>a\n\n   b</p><script>x()</script>") == "a b"
 
 
+def test_html_to_text_separates_words_at_tag_boundaries():
+    assert html_to_text("<p>exim</p><p>rce</p>") == "exim rce"
+    assert html_to_text("a<br>b") == "a b"
+    assert html_to_text("ex<b>im</b>") == "ex im"
+
+
+def test_html_to_text_leaves_out_script_and_style_content():
+    html = "<style>p { color: red }</style><p>a</p><script>var x = 1;</script>b"
+    assert html_to_text(html) == "a b"
+
+
 def test_safe_link_accepts_only_http_and_https():
     assert safe_link("javascript:alert(1)") == ""
     assert safe_link("data:text/html,x") == ""
