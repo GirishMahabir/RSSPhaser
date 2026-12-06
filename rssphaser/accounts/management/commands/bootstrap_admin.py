@@ -2,7 +2,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.management.base import BaseCommand, CommandError
 
-from rssphaser.accounts.models import User
+from rssphaser.accounts.models import User, fold
 from rssphaser.core.env import Env
 
 BCRYPT_PREFIXES = ("$2a$", "$2b$", "$2y$")
@@ -16,13 +16,13 @@ class Command(BaseCommand):
         if User.objects.filter(is_superuser=True).exists():
             self.stdout.write("Administrator already exists; nothing changed.")
             return
-        username = env.str("ADMIN_USER")
-        if username is None:
+        username = (env.str("ADMIN_USER") or "").strip()
+        if not username:
             self.stdout.write("ADMIN_USER not set; no administrator created.")
             return
-        email = env.str("ADMIN_EMAIL", "")
-        hashed = env.str("ADMIN_PASSWORD_HASH")
+        email = (env.str("ADMIN_EMAIL") or "").strip()
         try:
+            hashed = (env.secret("ADMIN_PASSWORD_HASH") or "").strip() or None
             password = env.secret("ADMIN_PASSWORD")
         except ImproperlyConfigured as exc:
             raise CommandError(str(exc)) from exc
@@ -30,17 +30,24 @@ class Command(BaseCommand):
             raise CommandError(
                 "Set exactly one of ADMIN_PASSWORD_HASH and ADMIN_PASSWORD / ADMIN_PASSWORD_FILE"
             )
+        user = User(username=username, email=email, is_staff=True, is_superuser=True)
         if hashed is not None:
             if not hashed.startswith(BCRYPT_PREFIXES):
                 raise CommandError("ADMIN_PASSWORD_HASH must be a bcrypt hash ($2a$, $2b$ or $2y$)")
-            user = User(username=username, email=email, is_staff=True, is_superuser=True)
             user.password = "bcrypt$" + hashed
         else:
-            user = User(username=username, email=email, is_staff=True, is_superuser=True)
             try:
                 validate_password(password, user)
             except ValidationError as exc:
                 raise CommandError("Invalid ADMIN_PASSWORD: " + " ".join(exc.messages)) from exc
             user.set_password(password)
+        clash = User.objects.filter(username_key=fold(username))
+        if email:
+            clash = clash | User.objects.filter(email_key=fold(email))
+        if clash.exists():
+            raise CommandError(
+                f"A user with username {username!r} or email {email!r} already exists; "
+                "choose different ADMIN_USER / ADMIN_EMAIL values"
+            )
         user.save()
         self.stdout.write(f"Administrator {username} created.")

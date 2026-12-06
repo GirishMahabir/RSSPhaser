@@ -50,24 +50,77 @@ def test_second_run_changes_nothing(db, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(
-    "env",
+    ("env", "message"),
     [
-        {
-            "ADMIN_USER": "a",
-            "ADMIN_PASSWORD": "long-enough-password",
-            "ADMIN_PASSWORD_HASH": "$2b$04$x",
-        },
-        {"ADMIN_USER": "a"},
-        {"ADMIN_USER": "a", "ADMIN_PASSWORD_HASH": "plain-text"},
-        {"ADMIN_USER": "a", "ADMIN_PASSWORD": "short"},
+        (
+            {
+                "ADMIN_USER": "a",
+                "ADMIN_PASSWORD": "long-enough-password",
+                "ADMIN_PASSWORD_HASH": "$2b$04$x",
+            },
+            "Set exactly one of",
+        ),
+        ({"ADMIN_USER": "a"}, "Set exactly one of"),
+        ({"ADMIN_USER": "a", "ADMIN_PASSWORD_HASH": "plain-text"}, "must be a bcrypt hash"),
+        ({"ADMIN_USER": "a", "ADMIN_PASSWORD": "short"}, "Invalid ADMIN_PASSWORD"),
+        (
+            {
+                "ADMIN_USER": "a",
+                "ADMIN_PASSWORD": "long-enough-password",
+                "ADMIN_PASSWORD_FILE": "/x",
+            },
+            "Set only one of ADMIN_PASSWORD and ADMIN_PASSWORD_FILE",
+        ),
+        (
+            {"ADMIN_USER": "a", "ADMIN_PASSWORD_FILE": "/nonexistent/admin-password"},
+            "Cannot read ADMIN_PASSWORD_FILE",
+        ),
     ],
 )
-def test_rejects_bad_configuration(db, monkeypatch, env):
+def test_rejects_bad_configuration(db, monkeypatch, env, message):
     for key, value in env.items():
         monkeypatch.setenv(key, value)
-    with pytest.raises(CommandError):
+    with pytest.raises(CommandError, match=message):
         call_command("bootstrap_admin")
     assert not User.objects.exists()
+
+
+def test_creates_admin_from_hash_file(db, monkeypatch, tmp_path):
+    hashed = _bcrypt("hash-file-password-1")
+    secret = tmp_path / "admin-hash"
+    secret.write_text(hashed + "\n")
+    monkeypatch.setenv("ADMIN_USER", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH_FILE", str(secret))
+    call_command("bootstrap_admin")
+    assert authenticate(username="admin", password="hash-file-password-1") is not None
+
+
+def test_hash_with_trailing_newline_is_stored_stripped(db, monkeypatch):
+    hashed = _bcrypt("newline-password-1")
+    monkeypatch.setenv("ADMIN_USER", "  admin  ")
+    monkeypatch.setenv("ADMIN_EMAIL", " admin@example.org ")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH", f"  {hashed}\n")
+    call_command("bootstrap_admin")
+    user = User.objects.get(username="admin")
+    assert user.password == "bcrypt$" + hashed
+    assert user.email == "admin@example.org"
+    assert authenticate(username="admin", password="newline-password-1") == user
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"ADMIN_USER": "Taken", "ADMIN_EMAIL": "new@example.org"},
+        {"ADMIN_USER": "fresh", "ADMIN_EMAIL": "TAKEN@example.org"},
+    ],
+)
+def test_existing_non_superuser_gives_clear_error(db, monkeypatch, env):
+    User.objects.create_user("taken", email="taken@example.org", password="some-long-password-1")
+    for key, value in {**env, "ADMIN_PASSWORD": "long-enough-password"}.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(CommandError, match="already exists"):
+        call_command("bootstrap_admin")
+    assert User.objects.count() == 1
 
 
 def test_password_error_lists_validator_messages(db, monkeypatch):
