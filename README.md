@@ -276,7 +276,15 @@ docker compose --env-file .env.v2 -f compose.v2.yml up -d --build
 ```
 
 The first administrator is created from `ADMIN_USER` plus `ADMIN_PASSWORD` (or
-`ADMIN_PASSWORD_FILE`), or from a v1 `ADMIN_PASSWORD_HASH`.
+`ADMIN_PASSWORD_FILE`), or from a v1 bcrypt `ADMIN_PASSWORD_HASH` (`$2b$...`). Important notes
+for `.env.v2`:
+
+- A value containing `$` (a bcrypt hash) must be single-quoted, or Docker Compose expands it.
+- The web port is published on `127.0.0.1:8000` (`WEB_BIND`, `WEB_PORT`). v1 binds
+  `0.0.0.0:8000`, so to run both stacks on one host, change `WEB_PORT`.
+- The first start initializes the MariaDB volume with the `DB_PASSWORD` it sees. Changing it
+  later does not change the database; on a fresh install, `docker compose --env-file .env.v2
+  -f compose.v2.yml down -v` resets the volume, and deletes all data in it.
 
 Tests and lint:
 
