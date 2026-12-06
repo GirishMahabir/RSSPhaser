@@ -179,3 +179,20 @@ def test_admin_change_form_allows_keeping_or_recasing_own_values(admin_client, d
         "editme",
         "editme@example.org",
     )
+
+
+def test_admin_deletes_user_whose_workspace_has_events(admin_client, django_user_model):
+    from rssphaser.core.models import Event
+    from rssphaser.core.services import record_event
+
+    user = django_user_model.objects.create_user("eventful")
+    workspace = Workspace.objects.get(personal_owner_id=user.pk)
+    record_event("article.matched", workspace=workspace)
+    url = reverse("admin:accounts_user_delete", args=[user.pk])
+    page = admin_client.get(url)
+    assert page.status_code == 200
+    assert "Cannot delete" not in page.content.decode()
+    assert admin_client.post(url, {"post": "yes"}).status_code == 302
+    assert not User.objects.filter(pk=user.pk).exists()
+    assert not Workspace.objects.filter(pk=workspace.pk).exists()
+    assert not Event.objects.exists()
