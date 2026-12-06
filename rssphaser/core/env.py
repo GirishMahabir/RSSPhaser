@@ -12,6 +12,7 @@ EXAMPLE_SECRET_KEYS = frozenset(
         "replace-me-with-python-secrets-token-urlsafe-50",
     }
 )
+EXAMPLE_ADMIN_PASSWORDS = frozenset({"replace-me-with-a-long-password"})
 EXAMPLE_DB_PASSWORDS = frozenset({"rssphaser_password", "change-this-database-password"})
 
 MIN_SECRET_KEY_LENGTH = 50

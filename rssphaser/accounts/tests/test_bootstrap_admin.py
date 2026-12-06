@@ -158,3 +158,18 @@ def test_invalid_user_fields_are_a_command_error(db, monkeypatch, env, message):
     with pytest.raises(CommandError, match=message):
         call_command("bootstrap_admin")
     assert not User.objects.exists()
+
+
+def test_example_admin_password_is_refused(db, monkeypatch, tmp_path):
+    example = "replace-me-with-a-long-password"  # the value shipped in .env.v2.example
+    monkeypatch.setenv("ADMIN_USER", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", example)
+    with pytest.raises(CommandError, match="ADMIN_PASSWORD is still the example value"):
+        call_command("bootstrap_admin")
+    monkeypatch.delenv("ADMIN_PASSWORD")
+    secret = tmp_path / "admin-password"
+    secret.write_text(example + "\n")
+    monkeypatch.setenv("ADMIN_PASSWORD_FILE", str(secret))
+    with pytest.raises(CommandError, match="ADMIN_PASSWORD is still the example value"):
+        call_command("bootstrap_admin")
+    assert not User.objects.exists()
