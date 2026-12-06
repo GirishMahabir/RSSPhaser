@@ -6,13 +6,14 @@ import signal
 import socket
 
 from apscheduler.executors.pool import ThreadPoolExecutor
+from apscheduler.schedulers.base import SchedulerNotRunningError
 from apscheduler.schedulers.blocking import BlockingScheduler
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 
 from rssphaser.core.env import Env
 from rssphaser.sources import retention
-from rssphaser.sources.scheduler import Runner
+from rssphaser.sources.scheduler import Runner, with_fresh_connections
 
 logger = logging.getLogger(__name__)
 
@@ -36,8 +37,16 @@ class Command(BaseCommand):
 def build_scheduler(runner: Runner) -> BlockingScheduler:
     """The APScheduler with the tick, heartbeat and retention jobs."""
     scheduler = BlockingScheduler(timezone="UTC", executors={"default": ThreadPoolExecutor(4)})
-    scheduler.add_job(runner.tick, "interval", seconds=30, id="tick", **JOB_OPTIONS)
-    scheduler.add_job(runner.heartbeat, "interval", seconds=60, id="heartbeat", **JOB_OPTIONS)
+    scheduler.add_job(
+        with_fresh_connections(runner.tick), "interval", seconds=30, id="tick", **JOB_OPTIONS
+    )
+    scheduler.add_job(
+        with_fresh_connections(runner.heartbeat),
+        "interval",
+        seconds=60,
+        id="heartbeat",
+        **JOB_OPTIONS,
+    )
     scheduler.add_job(run_retention, "cron", hour=3, minute=15, id="retention", **JOB_OPTIONS)
     return scheduler
 
@@ -50,11 +59,25 @@ def run_retention() -> None:
 
 def stop_on_signal(scheduler: BlockingScheduler, runner: Runner) -> None:
     """Make SIGTERM and SIGINT finish running jobs, release the lease and end the process."""
-
-    def handle(signum, _frame):
-        logger.info("Received signal %s; shutting down", signum)
-        scheduler.shutdown(wait=True)
-        runner.shutdown()
-
+    handle = make_stop_handler(scheduler, runner)
     signal.signal(signal.SIGTERM, handle)
     signal.signal(signal.SIGINT, handle)
+
+
+def make_stop_handler(scheduler: BlockingScheduler, runner: Runner):
+    """A signal handler that stops once; later signals, or one before start(), are harmless."""
+    stopping = False
+
+    def handle(signum, _frame):
+        nonlocal stopping
+        if stopping:
+            return
+        stopping = True
+        logger.info("Received signal %s; shutting down", signum)
+        try:
+            scheduler.shutdown(wait=True)
+        except SchedulerNotRunningError:
+            pass
+        runner.shutdown()
+
+    return handle

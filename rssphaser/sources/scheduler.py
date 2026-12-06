@@ -1,12 +1,13 @@
 """The polling runner: renews the scheduler lease and hands due sources to a thread pool."""
 
+import functools
 import logging
 import threading
 from concurrent.futures import Executor, ThreadPoolExecutor
 from datetime import datetime
 
-from django.db import close_old_connections
-from django.db.models import Q
+from django.db import close_old_connections, connections
+from django.db.models import F, Q
 from django.utils import timezone
 
 from rssphaser.core.models import InstanceSettings
@@ -18,6 +19,25 @@ logger = logging.getLogger(__name__)
 
 LEASE_NAME = "scheduler"
 LEASE_TTL_SECONDS = 90
+
+
+def close_connections() -> None:
+    """Close this thread's database connections; pool threads should not hold them idle."""
+    connections.close_all()
+
+
+def with_fresh_connections(job):
+    """Wrap a scheduled job so it never reuses a connection the database has dropped."""
+
+    @functools.wraps(job)
+    def wrapper(*args, **kwargs):
+        close_old_connections()
+        try:
+            return job(*args, **kwargs)
+        finally:
+            close_old_connections()
+
+    return wrapper
 
 
 class Runner:
@@ -59,7 +79,7 @@ class Runner:
         ids = (
             Source.objects.filter(due, has_enabled_subscription)
             .exclude(id__in=self._in_flight_snapshot())
-            .order_by("next_poll_at")
+            .order_by(F("next_poll_at").asc(nulls_first=True))
             .values_list("id", flat=True)
             .distinct()
         )
@@ -72,7 +92,15 @@ class Runner:
     def _submit(self, source_id: int) -> None:
         with self._in_flight_lock:
             self._in_flight.add(source_id)
-        self._executor.submit(self._poll, source_id)
+        try:
+            self._executor.submit(self._poll, source_id)
+        except Exception:
+            self._leave_flight(source_id)
+            raise
+
+    def _leave_flight(self, source_id: int) -> None:
+        with self._in_flight_lock:
+            self._in_flight.discard(source_id)
 
     def _poll(self, source_id: int) -> None:
         # Pool threads outlive requests, so drop connections the database has closed.
@@ -82,8 +110,8 @@ class Runner:
         except Exception:
             logger.exception("Polling source %s failed", source_id)
         finally:
-            with self._in_flight_lock:
-                self._in_flight.discard(source_id)
+            self._leave_flight(source_id)
+            close_connections()
 
     def _log_lease_change(self, acquired: bool) -> None:
         if acquired and not self._holds_lease:

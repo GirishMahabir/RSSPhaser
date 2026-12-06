@@ -21,6 +21,8 @@ class RecordingExecutor:
         self.is_shut_down = False
 
     def submit(self, function, *args):
+        if self.is_shut_down:
+            raise RuntimeError("cannot schedule new futures after shutdown")
         self.submitted.append((function, args))
 
     def shutdown(self, wait=True):
@@ -51,6 +53,7 @@ def make_source(suffix, *, next_poll_at, subscribed=True, enabled=True):
 @pytest.fixture(autouse=True)
 def _keep_test_connection(monkeypatch):
     monkeypatch.setattr(scheduler, "close_old_connections", lambda: None)
+    monkeypatch.setattr(scheduler, "close_connections", lambda: None)
 
 
 @pytest.mark.django_db
@@ -62,7 +65,7 @@ def test_second_runner_does_not_poll_while_lease_held():
     assert first.tick(NOW) == 1
     assert second.tick(NOW + timedelta(seconds=30)) == 0
     assert second_executor.submitted == []
-    assert first_executor.source_ids != []
+    assert first_executor.source_ids == [Source.objects.get().id]
 
 
 @pytest.mark.django_db
@@ -169,3 +172,91 @@ def test_retention_job_also_clears_expired_sessions():
     run_scheduler.run_retention()
 
     assert list(Session.objects.values_list("session_key", flat=True)) == ["valid"]
+
+
+@pytest.mark.django_db
+def test_runner_that_lost_the_lease_submits_nothing():
+    make_source("a", next_poll_at=NOW - timedelta(minutes=1))
+    first, first_executor = make_runner("host-a:1")
+    second, _second_executor = make_runner("host-b:2")
+    first.tick(NOW)
+    after_expiry = NOW + timedelta(seconds=scheduler.LEASE_TTL_SECONDS + 1)
+    second.tick(after_expiry)
+    submitted_before = len(first_executor.submitted)
+
+    assert first.tick(after_expiry + timedelta(seconds=30)) == 0
+    assert len(first_executor.submitted) == submitted_before
+
+
+@pytest.mark.django_db
+def test_never_polled_sources_come_first():
+    never_polled = make_source("a", next_poll_at=None)
+    make_source("b", next_poll_at=NOW - timedelta(minutes=10))
+    runner, executor = make_runner()
+
+    runner.tick(NOW)
+
+    assert executor.source_ids[0] == never_polled.id
+
+
+@pytest.mark.django_db
+def test_failed_submit_does_not_leave_source_in_flight():
+    make_source("a", next_poll_at=NOW - timedelta(minutes=1))
+    runner, executor = make_runner()
+    executor.is_shut_down = True
+
+    with pytest.raises(RuntimeError):
+        runner.tick(NOW)
+    executor.is_shut_down = False
+
+    assert runner.tick(NOW + timedelta(seconds=30)) == 1
+
+
+def test_wrapped_job_refreshes_connections_before_and_after(monkeypatch):
+    calls = []
+    monkeypatch.setattr(scheduler, "close_old_connections", lambda: calls.append("close"))
+
+    def job():
+        calls.append("job")
+
+    scheduler.with_fresh_connections(job)()
+
+    assert calls == ["close", "job", "close"]
+
+
+def test_wrapped_job_refreshes_connections_even_when_it_fails(monkeypatch):
+    calls = []
+    monkeypatch.setattr(scheduler, "close_old_connections", lambda: calls.append("close"))
+
+    def job():
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError):
+        scheduler.with_fresh_connections(job)()
+
+    assert calls == ["close", "close"]
+
+
+@pytest.mark.django_db
+def test_poll_closes_its_connections_afterwards(monkeypatch):
+    make_source("a", next_poll_at=NOW - timedelta(minutes=1))
+    closed = []
+    monkeypatch.setattr(scheduler, "poll_source", lambda source_id: None)
+    monkeypatch.setattr(scheduler, "close_connections", lambda: closed.append(True))
+    runner, executor = make_runner()
+    runner.tick(NOW)
+
+    function, args = executor.submitted[0]
+    function(*args)
+
+    assert closed == [True]
+
+
+@pytest.mark.django_db
+def test_stop_handler_is_safe_before_start_and_when_repeated():
+    runner, executor = make_runner()
+    unstarted = run_scheduler.build_scheduler(runner)
+    handle = run_scheduler.make_stop_handler(unstarted, runner)
+
+    handle(15, None)
+    handle(2, None)
