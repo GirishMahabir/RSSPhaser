@@ -1,20 +1,13 @@
 """The one way RSSPhaser fetches remote content: an HTTP client that refuses private addresses.
 
 Members type the addresses the server fetches, so this module is the Server-Side Request
-Forgery boundary. A request:
-
-- accepts only ``http`` and ``https`` URLs with a valid host;
-- looks the host up once per attempt and refuses it unless every address is globally routable,
-  IPv4 addresses carried inside IPv6 transition forms included; then connects to an address it
-  checked, never looking the name up again, while TLS (SNI and certificate) uses the name;
-- follows at most ``max_redirects`` redirects itself, checking every hop the same way, and drops
-  credentials when a redirect leaves the origin;
-- reads at most ``max_bytes`` decoded bytes, and gives every blocking socket call the smaller of
-  its own timeout and the time left before the whole-request deadline;
-- ignores proxy settings from the environment: urllib3 connection pools never read them.
+Forgery boundary. For every hop of a request the client accepts only http and https, looks the
+host up once per attempt and refuses it unless every address is public (see ``addresses``),
+connects to a checked address with TLS bound to the host name (see ``connections``), and checks
+each redirect like the first URL. Bodies are capped after decoding, one deadline covers the whole
+request, and proxy settings from the environment are ignored (urllib3 pools never read them).
 """
 
-import ipaddress
 import logging
 import socket
 import ssl
@@ -24,10 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
 
-import certifi
-import urllib3
 from urllib3 import HTTPHeaderDict
-from urllib3.connection import HTTPConnection, HTTPSConnection
 from urllib3.exceptions import (
     ConnectTimeoutError,
     DecodeError,
@@ -36,14 +26,14 @@ from urllib3.exceptions import (
     ReadTimeoutError,
     SSLError,
 )
-from urllib3.util.ssl_ import create_urllib3_context
 from urllib3.util.ssl_match_hostname import CertificateError
+
+from rssphaser.sources.addresses import is_public_address, parse_address
+from rssphaser.sources.connections import Deadline, open_pool
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "RSSPhaser/2.0 (+https://github.com/GirishMahabir/RSSPhaser)"
-CONNECT_TIMEOUT = 10
-READ_TIMEOUT = 20
 TOTAL_TIMEOUT = 60
 RETRY_DELAYS = (1, 2)  # seconds of back-off before the second and the third attempt
 READ_SIZE = 65536
@@ -51,19 +41,11 @@ READ_SIZE = 65536
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _CREDENTIAL_HEADERS = ("Authorization", "Cookie", "Proxy-Authorization")
+_HOST_LABEL_CHARACTERS = frozenset(string.ascii_lowercase + string.digits + "-_")
 # getaddrinfo answers meaning the name does not exist, which another attempt cannot change.
 _NAME_DOES_NOT_EXIST = {socket.EAI_NONAME}
 if hasattr(socket, "EAI_NODATA"):  # glibc's answer for a name without addresses
     _NAME_DOES_NOT_EXIST.add(socket.EAI_NODATA)
-_HOST_LABEL_CHARACTERS = frozenset(string.ascii_lowercase + string.digits + "-_")
-# IPv6 prefixes whose last 32 bits are an IPv4 address: NAT64 (RFC 6052 and RFC 8215), the
-# IPv4-translated form (RFC 6145) and the deprecated IPv4-compatible form (RFC 4291).
-_IPV4_IN_LAST_32_BITS = (
-    ipaddress.IPv6Network("64:ff9b::/96"),
-    ipaddress.IPv6Network("64:ff9b:1::/48"),
-    ipaddress.IPv6Network("::ffff:0:0:0/96"),
-    ipaddress.IPv6Network("::/96"),
-)
 
 
 @dataclass(frozen=True)
@@ -108,38 +90,6 @@ class FetchConnectionError(FetchError):
     """The name did not resolve, or the connection or TLS failed or broke."""
 
 
-# --- Address policy -----------------------------------------------------------------------------
-
-
-def _is_public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """True for a globally routable unicast address whose embedded IPv4 address, if any, is too."""
-    if not address.is_global or address.is_multicast:
-        return False
-    if address.version == 4:
-        return True
-    if address.is_site_local:  # deprecated by RFC 3879, yet Python counts it as global
-        return False
-    return all(_is_public(embedded) for embedded in _embedded_ipv4(address))
-
-
-def _embedded_ipv4(address: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
-    """The IPv4 addresses an IPv6 transition form carries: mapped, 6to4, Teredo, NAT64..."""
-    embedded = [address.ipv4_mapped, address.sixtofour, *(address.teredo or ())]
-    if any(address in prefix for prefix in _IPV4_IN_LAST_32_BITS):
-        embedded.append(ipaddress.IPv4Address(int(address) & 0xFFFFFFFF))
-    return [ipv4 for ipv4 in embedded if ipv4 is not None]
-
-
-def _parse_address(raw: object) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
-    """The address in a resolver answer, without an IPv6 zone; None when it is not one."""
-    if not isinstance(raw, str):
-        return None
-    try:
-        return ipaddress.ip_address(raw.split("%", 1)[0])
-    except ValueError:
-        return None
-
-
 # --- URLs ---------------------------------------------------------------------------------------
 
 
@@ -155,12 +105,16 @@ class _Target:
     @property
     def authority(self) -> str:
         """The Host header: the name, bracketed for IPv6, with the port unless it is the default."""
-        host = f"[{self.host}]" if ":" in self.host else self.host
-        return host if self.port == _DEFAULT_PORTS[self.scheme] else f"{host}:{self.port}"
+        host = self.host
+        if ":" in host:
+            host = f"[{host}]"
+        if self.port == _DEFAULT_PORTS[self.scheme]:
+            return host
+        return f"{host}:{self.port}"
 
     @property
     def url(self) -> str:
-        """The URL without credentials or fragment."""
+        """The URL without credentials or fragment, which are never sent."""
         return f"{self.scheme}://{self.authority}{self.path}"
 
     @property
@@ -169,168 +123,90 @@ class _Target:
 
 
 def _parse_url(url: str) -> _Target:
-    """Checks a URL. Credentials and the fragment are dropped: they are never sent."""
+    """Checks a URL and returns what the client sends for it."""
     try:
         parts = urlsplit(url)
     except ValueError:
         raise BlockedUrlError("the URL cannot be parsed") from None
     if parts.scheme not in _DEFAULT_PORTS:
         raise BlockedUrlError("only http and https URLs are fetched")
-    host = _check_host(parts.hostname)
-    try:
-        port = parts.port
-    except ValueError:
-        port = 0
-    if port == 0:
-        raise BlockedUrlError(f"{host}: the URL has no valid port")
-    path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
-    return _Target(parts.scheme, host, port or _DEFAULT_PORTS[parts.scheme], path)
+    host = _checked_host(parts.hostname)
+    port = _checked_port(parts, host)
+    path = parts.path or "/"
+    if parts.query:
+        path = f"{path}?{parts.query}"
+    return _Target(parts.scheme, host, port, path)
 
 
-def _check_host(hostname: str | None) -> str:
-    """The host as resolved and sent: an IDNA ASCII name, or a bare IPv6 literal."""
-    if hostname and ":" in hostname:  # an IPv6 literal; urlsplit removed the brackets
-        try:
-            return str(ipaddress.IPv6Address(hostname.split("%", 1)[0]))
-        except ValueError:
-            raise BlockedUrlError("the URL has no valid host") from None
+def _checked_host(hostname: str | None) -> str:
+    """The host as looked up and sent: an IDNA ASCII name, or a bare IPv6 literal."""
+    if hostname and ":" in hostname:  # urlsplit has removed the brackets of an IPv6 literal
+        address = parse_address(hostname)
+        if address is None or address.version != 6:
+            raise BlockedUrlError("the URL has no valid host")
+        return str(address)
     try:
         name = (hostname or "").rstrip(".").encode("idna").decode("ascii")
     except UnicodeError:
         raise BlockedUrlError("the URL has no valid host") from None
-    labels = name.split(".")
-    if len(name) > 253 or not all(
-        0 < len(label) <= 63 and set(label) <= _HOST_LABEL_CHARACTERS for label in labels
-    ):
+    if len(name) > 253 or not all(_is_valid_label(label) for label in name.split(".")):
         raise BlockedUrlError("the URL has no valid host")
     return name
 
 
-def _follow(target: _Target, location: str) -> _Target:
-    """The target of a redirect, resolved against the current URL and checked like the first."""
+def _is_valid_label(label: str) -> bool:
+    return 0 < len(label) <= 63 and set(label) <= _HOST_LABEL_CHARACTERS
+
+
+def _checked_port(parts, host: str) -> int:
+    """The URL's port, or the scheme's default when it names none."""
+    try:
+        port = parts.port
+    except ValueError:  # not a number, or above 65535
+        port = 0
+    if port is None:
+        return _DEFAULT_PORTS[parts.scheme]
+    if port == 0:
+        raise BlockedUrlError(f"{host}: the URL has no valid port")
+    return port
+
+
+def _redirect_location(status: int, headers: dict[str, str]) -> str | None:
+    """Where a redirect points, or None when the response is not one to follow."""
+    if status not in _REDIRECT_STATUSES:
+        return None
+    return headers.get("location") or None
+
+
+def _redirect_target(target: _Target, location: str) -> _Target:
+    """The redirect's URL, resolved against the current one and checked like the first."""
     try:
         return _parse_url(urljoin(target.url, location))
     except (BlockedUrlError, ValueError) as error:
         raise BlockedUrlError(f"{target.host} redirected to a refused URL: {error}") from None
 
 
-# --- Connections pinned to checked addresses, bounded by the deadline ---------------------------
+# --- Request headers and errors -----------------------------------------------------------------
 
 
-class _Deadline:
-    """The end of the whole request, on the client's clock."""
-
-    def __init__(self, clock: Callable[[], float], seconds: float):
-        self._clock = clock
-        self._end = clock() + seconds
-
-    def remaining(self) -> float:
-        return self._end - self._clock()
-
-
-class _DeadlineSocketMixin:
-    """Gives each blocking call the smaller of its own timeout and the time the request has left.
-
-    A socket timeout bounds one call, so without this a server sending one byte every few
-    seconds could hold a request open for as long as it liked.
-    """
-
-    deadline: _Deadline | None = None
-    _call_timeout: float | None = None
-
-    def settimeout(self, value):
-        self._call_timeout = value
-        super().settimeout(value)
-
-    def _arm(self):
-        if self.deadline is None:
-            return
-        remaining = self.deadline.remaining()
-        if remaining <= 0:
-            raise TimeoutError("the request deadline has passed")
-        timeout = self._call_timeout
-        super().settimeout(remaining if timeout is None else min(timeout, remaining))
-
-    def connect(self, address):
-        self._arm()
-        return super().connect(address)
-
-    def recv(self, *args, **kwargs):
-        self._arm()
-        return super().recv(*args, **kwargs)
-
-    def recv_into(self, *args, **kwargs):
-        self._arm()
-        return super().recv_into(*args, **kwargs)
-
-    def send(self, *args, **kwargs):
-        self._arm()
-        return super().send(*args, **kwargs)
-
-    def sendall(self, *args, **kwargs):
-        self._arm()
-        return super().sendall(*args, **kwargs)
-
-
-class _DeadlineSocket(_DeadlineSocketMixin, socket.socket):
-    pass
-
-
-class _DeadlineSSLSocket(_DeadlineSocketMixin, ssl.SSLSocket):
-    pass
-
-
-def _connect(address: str, port: int, timeout: float | None, deadline: _Deadline) -> socket.socket:
-    """Opens a TCP connection to an address the client checked. No name is looked up here."""
-    family = socket.AF_INET6 if ":" in address else socket.AF_INET
-    sock = _DeadlineSocket(family, socket.SOCK_STREAM)
-    try:
-        sock.deadline = deadline
-        sock.settimeout(timeout)
-        sock.connect((address, port))
-        sock._arm()  # a TLS handshake that follows gets what is left of both limits
-    except BaseException:
-        sock.close()
-        raise
-    return sock
-
-
-class _PinnedConnectionMixin:
-    """Connects to the pool's host, which is always an address the client checked."""
-
-    def __init__(self, *args, deadline: _Deadline, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._deadline = deadline
-
-    def _new_conn(self) -> socket.socket:
-        try:
-            return _connect(self.host, self.port, self.timeout, self._deadline)
-        except TimeoutError as error:
-            raise ConnectTimeoutError(self, f"connecting to {self.host} timed out") from error
-        except OSError as error:
-            raise NewConnectionError(self, f"could not connect to {self.host}: {error}") from error
-
-
-class _PinnedHTTPConnection(_PinnedConnectionMixin, HTTPConnection):
-    pass
-
-
-class _PinnedHTTPSConnection(_PinnedConnectionMixin, HTTPSConnection):
-    def connect(self) -> None:
-        super().connect()
-        self.sock.deadline = self._deadline  # the TLS socket has replaced the TCP one
-
-
-class _PinnedHTTPConnectionPool(urllib3.HTTPConnectionPool):
-    ConnectionCls = _PinnedHTTPConnection
-
-
-class _PinnedHTTPSConnectionPool(urllib3.HTTPSConnectionPool):
-    ConnectionCls = _PinnedHTTPSConnection
+def _request_headers(
+    etag: str | None, last_modified: str | None, extra: dict | None
+) -> HTTPHeaderDict:
+    """The headers every hop sends except Host, checked before anything is sent."""
+    headers = HTTPHeaderDict(extra or {})
+    headers["User-Agent"] = USER_AGENT
+    headers["Accept-Encoding"] = "gzip, deflate"
+    if etag:
+        headers["If-None-Match"] = etag
+    if last_modified:
+        headers["If-Modified-Since"] = last_modified
+    for name, value in headers.items():
+        _check_header(name, value)
+    return headers
 
 
 def _check_header(name: str, value: str) -> None:
-    """Refuses a header http.client would reject; the message never repeats the value."""
+    """Refuses a header http.client cannot send; the message never repeats the value."""
     if "\r" in name + value or "\n" in name + value:
         raise InvalidRequestError(f"the request header {name} contains a line break")
     try:
@@ -339,19 +215,9 @@ def _check_header(name: str, value: str) -> None:
         raise InvalidRequestError(f"the request header {name} is not Latin-1 text") from None
 
 
-def _is_permanent(error: FetchError) -> bool:
-    """True when another attempt cannot help: the name does not exist or the certificate is bad."""
-    cause = error.__cause__
-    if isinstance(cause, socket.gaierror):
-        return cause.errno in _NAME_DOES_NOT_EXIST
-    if isinstance(cause, SSLError) and cause.args:
-        return isinstance(cause.args[0], ssl.CertificateError | CertificateError)
-    return False
-
-
-def _fetch_error(error: HTTPError, host: str, deadline: _Deadline) -> FetchError:
+def _fetch_error(error: HTTPError, host: str, deadline: Deadline) -> FetchError:
     """The FetchError for a urllib3 error; once the deadline has passed it is a timeout."""
-    if deadline.remaining() <= 0:
+    if deadline.has_passed():
         return FetchTimeoutError(f"{host}: no complete response within {TOTAL_TIMEOUT} seconds")
     if isinstance(error, NewConnectionError):
         return FetchConnectionError(f"{host}: could not connect")
@@ -364,7 +230,17 @@ def _fetch_error(error: HTTPError, host: str, deadline: _Deadline) -> FetchError
     return FetchConnectionError(f"{host}: the connection broke")
 
 
-# --- The client ----------------------------------------------------------------------------------
+def _is_permanent(error: FetchError) -> bool:
+    """True when another attempt cannot help: the name does not exist or the certificate is bad."""
+    cause = error.__cause__
+    if isinstance(cause, socket.gaierror):
+        return cause.errno in _NAME_DOES_NOT_EXIST
+    if isinstance(cause, SSLError) and cause.args:
+        return isinstance(cause.args[0], ssl.CertificateError | CertificateError)
+    return False
+
+
+# --- The client ---------------------------------------------------------------------------------
 
 
 class SafeHttpClient:
@@ -401,38 +277,28 @@ class SafeHttpClient:
         headers: dict | None = None,
     ) -> HttpResult:
         """GETs ``url``. HTTP error statuses are returned; everything else raises a FetchError."""
-        deadline = _Deadline(self._clock, TOTAL_TIMEOUT)
+        deadline = Deadline(self._clock, TOTAL_TIMEOUT)
         target = _parse_url(url)
-        request_headers = HTTPHeaderDict(headers or {})
-        request_headers["User-Agent"] = USER_AGENT
-        request_headers["Accept-Encoding"] = "gzip, deflate"
-        if etag:
-            request_headers["If-None-Match"] = etag
-        if last_modified:
-            request_headers["If-Modified-Since"] = last_modified
-        for name, value in request_headers.items():
-            _check_header(name, value)
-        followed = 0
+        request_headers = _request_headers(etag, last_modified, headers)
+        redirects = 0
         while True:
             result = self._send(target, request_headers, deadline)
-            location = result.headers.get("location")
-            if result.status not in _REDIRECT_STATUSES or not location:
+            location = _redirect_location(result.status, result.headers)
+            if location is None:
                 return result
-            if followed == self._max_redirects:
-                raise TooManyRedirectsError(
-                    f"{target.host}: more than {self._max_redirects} redirects"
-                )
-            followed += 1
-            next_target = _follow(target, location)
+            if redirects == self._max_redirects:
+                raise TooManyRedirectsError(f"{target.host}: more than {redirects} redirects")
+            redirects += 1
+            next_target = _redirect_target(target, location)
             if next_target.origin != target.origin:
                 for name in _CREDENTIAL_HEADERS:
                     request_headers.discard(name)
             target = next_target
 
-    def _send(self, target: _Target, headers: HTTPHeaderDict, deadline: _Deadline) -> HttpResult:
+    def _send(self, target: _Target, headers: HTTPHeaderDict, deadline: Deadline) -> HttpResult:
         """One hop: up to three attempts while the connection fails or times out."""
         for delay in (*RETRY_DELAYS, None):
-            if deadline.remaining() <= 0:
+            if deadline.has_passed():
                 raise FetchTimeoutError(
                     f"{target.host}: the request took more than {TOTAL_TIMEOUT} seconds"
                 )
@@ -444,16 +310,16 @@ class SafeHttpClient:
                     raise
                 self._sleep(delay)
 
-    def _attempt(self, target: _Target, headers: HTTPHeaderDict, deadline: _Deadline) -> HttpResult:
-        """Resolves and checks the host, then asks the first checked address that connects."""
+    def _attempt(self, target: _Target, headers: HTTPHeaderDict, deadline: Deadline) -> HttpResult:
+        """Looks the host up, checks it, and asks the first checked address that connects."""
         addresses = self._resolve(target)
         try:
-            for address in addresses[:-1]:
+            for address in addresses:
                 try:
                     return self._exchange(target, address, headers, deadline)
-                except ConnectTimeoutError:  # also NewConnectionError: try the next address
-                    continue
-            return self._exchange(target, addresses[-1], headers, deadline)
+                except ConnectTimeoutError:  # also refused or unreachable: try the next address
+                    if address == addresses[-1]:
+                        raise
         except HTTPError as error:
             raise _fetch_error(error, target.host, deadline) from error
 
@@ -465,10 +331,10 @@ class SafeHttpClient:
             raise FetchConnectionError(f"{target.host}: the name could not be resolved") from error
         addresses = []
         for answer in answers:
-            address = _parse_address(answer[4][0])
+            address = parse_address(answer[4][0])
             if address is None:
                 raise BlockedAddressError(f"{target.host} resolves to something not an IP address")
-            if not (self._allow_private_networks or _is_public(address)):
+            if not self._allow_private_networks and not is_public_address(address):
                 logger.warning("Refused %s: it resolves to non-public %s", target.host, address)
                 raise BlockedAddressError(f"{target.host} resolves to a non-public address")
             if str(address) not in addresses:
@@ -478,12 +344,12 @@ class SafeHttpClient:
         return addresses
 
     def _exchange(
-        self, target: _Target, address: str, headers: HTTPHeaderDict, deadline: _Deadline
+        self, target: _Target, address: str, headers: HTTPHeaderDict, deadline: Deadline
     ) -> HttpResult:
         """Sends the request to one checked address and reads the response."""
         hop_headers = headers.copy()
         hop_headers["Host"] = target.authority
-        with self._pool(target, address, deadline) as pool:
+        with open_pool(target.scheme, target.host, address, target.port, deadline) as pool:
             response = pool.urlopen(
                 "GET",
                 target.path,
@@ -495,50 +361,29 @@ class SafeHttpClient:
                 decode_content=True,
             )
             try:
-                result_headers = {name.lower(): response.headers[name] for name in response.headers}
-                if response.status in _REDIRECT_STATUSES and result_headers.get("location"):
-                    body = b""  # not read: the client follows the redirect instead
-                else:
+                response_headers = {
+                    name.lower(): response.headers[name] for name in response.headers
+                }
+                body = b""  # a redirect's body is not read: the client follows it instead
+                if _redirect_location(response.status, response_headers) is None:
                     body = self._read_body(response, target.host)
-                return HttpResult(response.status, result_headers, body, target.url)
+                return HttpResult(response.status, response_headers, body, target.url)
             finally:
                 response.close()
 
-    def _pool(self, target: _Target, address: str, deadline: _Deadline):
-        """A pool for one request whose connections only reach ``address``, already checked."""
-        options = {
-            "timeout": urllib3.Timeout(connect=CONNECT_TIMEOUT, read=READ_TIMEOUT),
-            "retries": False,
-            "deadline": deadline,
-        }
-        if target.scheme == "http":
-            return _PinnedHTTPConnectionPool(address, target.port, **options)
-        context = create_urllib3_context()
-        context.sslsocket_class = _DeadlineSSLSocket
-        return _PinnedHTTPSConnectionPool(
-            address,
-            target.port,
-            server_hostname=target.host,
-            assert_hostname=target.host,
-            cert_reqs="CERT_REQUIRED",
-            ca_certs=certifi.where(),
-            ssl_context=context,
-            **options,
-        )
-
     def _read_body(self, response, host: str) -> bytes:
         """Reads the decoded body, refusing it as soon as it passes ``max_bytes``."""
+        too_large = ResponseTooLargeError(
+            f"{host}: the body is larger than {self._max_bytes} bytes"
+        )
         declared = response.length_remaining
         if declared is not None and declared > self._max_bytes:
-            raise ResponseTooLargeError(
-                f"{host}: the response is larger than {self._max_bytes} bytes"
-            )
-        chunks, size = [], 0
+            raise too_large
+        chunks = []
+        size = 0
         for chunk in response.stream(READ_SIZE, decode_content=True):
             size += len(chunk)
             if size > self._max_bytes:
-                raise ResponseTooLargeError(
-                    f"{host}: the response is larger than {self._max_bytes} bytes"
-                )
+                raise too_large
             chunks.append(chunk)
         return b"".join(chunks)

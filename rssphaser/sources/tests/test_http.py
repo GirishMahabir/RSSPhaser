@@ -2,12 +2,11 @@
 
 Functional cases talk to a stdlib server on 127.0.0.1 with ``allow_private_networks=True``.
 Address checks use fake resolvers; when a case needs a public address to reach that server, the
-``dial`` fixture sends the client's TCP connection (``http._connect``) there instead. Nothing here
-uses the outside network.
+``dial`` fixture sends the client's TCP connection (``connections.open_socket``) there instead.
+Nothing here uses the outside network. The address policy itself is tested in test_addresses.
 """
 
 import gzip
-import ipaddress
 import shutil
 import socket
 import ssl
@@ -21,7 +20,7 @@ from types import SimpleNamespace
 import certifi
 import pytest
 
-from rssphaser.sources import http
+from rssphaser.sources import connections
 from rssphaser.sources.http import (
     BlockedAddressError,
     BlockedUrlError,
@@ -174,22 +173,24 @@ class FakeResolver:
 
     def __call__(self, host, port, *args, **kwargs):
         self.calls.append(host)
-        return [
-            (
-                socket.AF_INET6 if ":" in address else socket.AF_INET,
-                socket.SOCK_STREAM,
-                socket.IPPROTO_TCP,
-                "",
-                (address, port),
-            )
-            for address in self.table.get(host, [host])
-        ]
+        addresses = self.table.get(host, [host])
+        return [getaddrinfo_answer(address, port) for address in addresses]
+
+
+def getaddrinfo_answer(address, port):
+    """One entry of a getaddrinfo answer: (family, type, protocol, canonical name, sockaddr)."""
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
+    return (family, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (address, port))
+
+
+def no_sleep(seconds):
+    pass
 
 
 def local_client(**options):
     """A client for the local test server: private networks allowed, back-off not slept."""
     options.setdefault("allow_private_networks", True)
-    options.setdefault("sleep", [].append)
+    options.setdefault("sleep", no_sleep)
     return SafeHttpClient(**options)
 
 
@@ -203,17 +204,17 @@ def server():
 @pytest.fixture
 def dial(monkeypatch):
     """Records the client's TCP connections; with ``dial.to`` set they reach that local port."""
-    real_connect = http._connect
+    real_open_socket = connections.open_socket
     spy = SimpleNamespace(calls=[], to=None, refuse=set())
 
-    def connect(address, port, timeout, deadline):
+    def open_socket(address, port, timeout, deadline):
         spy.calls.append((address, port))
         if address in spy.refuse:
             raise ConnectionRefusedError("refused by the test")
         assert spy.to is not None, f"the client tried to connect to {address}"
-        return real_connect("127.0.0.1", spy.to, timeout, deadline)
+        return real_open_socket("127.0.0.1", spy.to, timeout, deadline)
 
-    monkeypatch.setattr(http, "_connect", connect)
+    monkeypatch.setattr(connections, "open_socket", open_socket)
     return spy
 
 
@@ -268,16 +269,8 @@ def test_rejects_urls_without_a_valid_host_or_port(url):
         "0.0.0.0",  # noqa: S104 (an address the client must refuse, not one it binds)
         "::1",
         "fd00::1",
-        "::ffff:127.0.0.1",  # IPv4-mapped loopback
-        "64:ff9b::a00:1",  # NAT64 form of 10.0.0.1, which Python calls global
-        "::7f00:1",  # IPv4-compatible form of 127.0.0.1, which Python calls global
-        "::ffff:0:a00:1",  # IPv4-translated (SIIT) form of 10.0.0.1, which Python calls global
-        "2002:a00:1::1",  # 6to4 form of 10.0.0.1
-        "2001:0:4136:e378:8000:63bf:3fff:fdd2",  # Teredo
-        "fe80::1%eth0",  # link-local with a zone
-        "fec0::1",  # deprecated site-local, which Python calls global
-        "224.0.0.1",  # multicast
-        "ff0e::1",  # global-scope multicast
+        "::ffff:127.0.0.1",
+        "64:ff9b::a00:1",
     ],
 )
 def test_blocks_private_addresses(address, dial):
@@ -297,7 +290,7 @@ def test_blocks_when_any_address_is_private(dial):
     assert dial.calls == []
 
 
-@pytest.mark.parametrize("answer", ["not-an-address", "", "10.0.0.1.5"])
+@pytest.mark.parametrize("answer", ["not-an-address", ""])  # "" would mean every local address
 def test_blocks_answers_that_are_not_addresses(answer, dial):
     client = SafeHttpClient(resolver=FakeResolver({"feed.example": [answer]}))
     with pytest.raises(BlockedAddressError):
@@ -307,12 +300,7 @@ def test_blocks_answers_that_are_not_addresses(answer, dial):
 
 @pytest.mark.parametrize(
     "address",
-    [
-        PUBLIC,
-        "2606:4700::1111",
-        "::ffff:93.184.216.34",  # IPv4-mapped public address
-        "64:ff9b::5db8:d822",  # NAT64 form of 93.184.216.34
-    ],
+    [PUBLIC, "2606:4700::1111"],
 )
 def test_connects_to_the_checked_address_and_sends_the_host_name(address, server, dial):
     server.routes["/feed"] = reply(200, b"<rss/>")
@@ -321,7 +309,7 @@ def test_connects_to_the_checked_address_and_sends_the_host_name(address, server
     result = SafeHttpClient(resolver=resolver).get("http://feed.example/feed")
     assert (result.status, result.body) == (200, b"<rss/>")
     assert resolver.calls == ["feed.example"]  # one lookup: the connection uses the checked address
-    assert dial.calls == [(str(ipaddress.ip_address(address)), 80)]
+    assert dial.calls == [(address, 80)]
     assert server.requests[0].headers["Host"] == "feed.example"
 
 
@@ -649,6 +637,16 @@ def test_deadline_spans_redirects(server):
 
 # --- HTTPS --------------------------------------------------------------------------------------
 
+CA_EXTENSIONS = """\
+[req]
+distinguished_name = name
+[name]
+[ca]
+basicConstraints=critical,CA:TRUE
+keyUsage=critical,keyCertSign,cRLSign
+subjectKeyIdentifier=hash
+"""
+
 LEAF_EXTENSIONS = """\
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature
@@ -667,18 +665,18 @@ def certificates(tmp_path_factory):
         pytest.skip("the openssl command is needed to make test certificates")
     folder = tmp_path_factory.mktemp("tls")
     (folder / "leaf.cnf").write_text(LEAF_EXTENSIONS)
-    curve = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
+    (folder / "ca.cnf").write_text(CA_EXTENSIONS)
+    new_key = "-newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes"
     commands = [
-        ["req", "-x509", *curve, "-days", "2", "-subj", "/CN=Test CA", "-keyout", "ca.key"]
-        + ["-out", "ca.pem", "-addext", "basicConstraints=critical,CA:TRUE"]
-        + ["-addext", "keyUsage=critical,keyCertSign,cRLSign"]
-        + ["-addext", "subjectKeyIdentifier=hash"],
-        ["req", *curve, "-subj", "/CN=feed.test", "-keyout", "leaf.key", "-out", "leaf.csr"],
-        ["x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-set_serial", "2"]
-        + ["-days", "2", "-extfile", "leaf.cnf", "-out", "leaf.pem"],
+        f"req -x509 {new_key} -days 2 -subj /CN=TestCA -keyout ca.key -out ca.pem"
+        " -config ca.cnf -extensions ca",
+        f"req {new_key} -subj /CN=feed.test -keyout leaf.key -out leaf.csr",
+        "x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -set_serial 2 -days 2"
+        " -extfile leaf.cnf -out leaf.pem",
     ]
     for command in commands:
-        subprocess.run([openssl, *command], cwd=folder, check=True, capture_output=True)  # noqa: S603
+        arguments = [openssl, *command.split()]
+        subprocess.run(arguments, cwd=folder, check=True, capture_output=True)  # noqa: S603
     return SimpleNamespace(
         ca=str(folder / "ca.pem"), cert=str(folder / "leaf.pem"), key=str(folder / "leaf.key")
     )
