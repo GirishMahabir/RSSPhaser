@@ -250,6 +250,40 @@ python scheduler_main.py                    # scheduler (separate terminal)
 
 ---
 
+## v2 development
+
+RSSPhaser v2 (multi-user, Django) is under development next to v1; v1 stays documented
+above and is unaffected. See the [design](docs/V2_DESIGN.md), the
+[decision records](docs/adr/) and the
+[threat model](docs/security/threat-model.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Run locally with SQLite:
+
+```bash
+pip install --require-hashes -r requirements/dev.txt
+DEBUG=1 DB_ENGINE=sqlite python manage.py migrate
+DEBUG=1 DB_ENGINE=sqlite python manage.py runserver
+```
+
+Run in containers with `compose.v2.yml`:
+
+```bash
+cp .env.v2.example .env.v2   # edit the values; the example SECRET_KEY and DB_PASSWORD are refused at start-up
+docker compose --env-file .env.v2 -f compose.v2.yml up -d --build
+```
+
+The first administrator is created from `ADMIN_USER` plus `ADMIN_PASSWORD` (or
+`ADMIN_PASSWORD_FILE`), or from a v1 `ADMIN_PASSWORD_HASH`.
+
+Tests and lint:
+
+```bash
+pytest
+RUN_BROWSER_TESTS=1 pytest -m browser
+ruff check .
+ruff format --check .
+```
+
 ## Roadmap
 
 RSSPhaser v2 (multi-user, Django) is designed in [docs/V2_DESIGN.md](docs/V2_DESIGN.md).
