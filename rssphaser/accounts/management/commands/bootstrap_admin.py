@@ -54,5 +54,10 @@ class Command(BaseCommand):
                 f"A user with username {username!r} or email {email!r} already exists; "
                 "choose different ADMIN_USER / ADMIN_EMAIL values"
             )
+        try:
+            # The password is an already-computed hash.
+            user.full_clean(exclude=["password"])
+        except ValidationError as exc:
+            raise CommandError("Invalid administrator: " + " ".join(exc.messages)) from exc
         user.save()
         self.stdout.write(f"Administrator {username} created.")

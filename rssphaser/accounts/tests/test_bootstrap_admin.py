@@ -143,3 +143,18 @@ def test_skips_without_admin_user(db, capsys):
     call_command("bootstrap_admin")
     assert "ADMIN_USER not set; no administrator created." in capsys.readouterr().out
     assert not User.objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        ({"ADMIN_USER": "two words"}, "username"),
+        ({"ADMIN_USER": "fine", "ADMIN_EMAIL": "not-an-email"}, "email"),
+    ],
+)
+def test_invalid_user_fields_are_a_command_error(db, monkeypatch, env, message):
+    for key, value in {**env, "ADMIN_PASSWORD": "long-enough-password"}.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(CommandError, match=message):
+        call_command("bootstrap_admin")
+    assert not User.objects.exists()
