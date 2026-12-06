@@ -20,6 +20,16 @@ def poll_scheduler(monkeypatch):
     monkeypatch.setattr(scheduler_module, "run_poll_cycle", fake_cycle)
     ps = PollScheduler(config=object())
     yield ps, calls, first_call
+    # APScheduler's memory job store deletes every job on shutdown. Wait until the
+    # one-off "initial-poll" job has been processed, so shutdown does not race the
+    # scheduler thread removing it (which raises JobLookupError in that thread).
+    deadline = time.monotonic() + 5
+    while (
+        ps.scheduler.running
+        and ps.scheduler.get_job("initial-poll") is not None
+        and time.monotonic() < deadline
+    ):
+        time.sleep(0.01)
     ps.shutdown()
 
 
