@@ -27,3 +27,14 @@ def test_slug_fallback_and_collisions(db):
     assert User.objects.create_user("annlee").personal_workspace.slug == "annlee-2"
     assert User.objects.create_user("!!!").personal_workspace.slug == "workspace"
     assert User.objects.create_user("???").personal_workspace.slug == "workspace-2"
+
+
+def test_deleting_a_user_deletes_the_personal_workspace_on_every_database(db):
+    user = User.objects.create_user("goodbye")
+    other = User.objects.create_user("stays")
+    user.delete()
+    assert not Workspace.objects.filter(name="goodbye").exists()
+    assert not WorkspaceMember.objects.filter(user_id=user.pk).exists()
+    assert other.personal_workspace.memberships.count() == 1
+    User.objects.filter(pk=other.pk).delete()
+    assert not Workspace.objects.exists()

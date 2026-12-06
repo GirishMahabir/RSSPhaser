@@ -1,3 +1,9 @@
+import pytest
+from django.urls import reverse
+
+from rssphaser.accounts.models import User, Workspace, WorkspaceMember
+
+
 def test_admin_lists_users_and_workspaces(admin_client):
     assert admin_client.get("/admin/accounts/user/").status_code == 200
     assert admin_client.get("/admin/accounts/workspace/").status_code == 200
@@ -5,3 +11,171 @@ def test_admin_lists_users_and_workspaces(admin_client):
 
 def test_workspace_add_page_is_not_available(admin_client):
     assert admin_client.get("/admin/accounts/workspace/add/").status_code == 403
+
+
+def _user_form(**overrides):
+    data = {
+        "username": "newbie",
+        "email": "",
+        "password1": "a-long-admin-password-1",
+        "password2": "a-long-admin-password-1",
+        "usable_password": "true",
+    }
+    return {**data, **overrides}
+
+
+def _change_form(user, **overrides):
+    data = {
+        "username": user.username,
+        "email": user.email,
+        "password": user.password,
+        "is_active": "on",
+        "date_joined_0": "2026-01-01",
+        "date_joined_1": "00:00:00",
+        "display_name": "",
+        "time_zone": "UTC",
+    }
+    return {**data, **overrides}
+
+
+def _team_workspace(slug="team"):
+    return Workspace.objects.create(kind="team", name=slug, slug=slug)
+
+
+def _membership_post(workspace, membership, new_user):
+    """A change-form POST that deletes `membership` and adds `new_user` as a member."""
+    prefix = "memberships"
+    return {
+        "name": workspace.name,
+        "slug": workspace.slug,
+        f"{prefix}-TOTAL_FORMS": "2",
+        f"{prefix}-INITIAL_FORMS": "1",
+        f"{prefix}-MIN_NUM_FORMS": "0",
+        f"{prefix}-MAX_NUM_FORMS": "1000",
+        f"{prefix}-0-id": str(membership.pk),
+        f"{prefix}-0-workspace": str(workspace.pk),
+        f"{prefix}-0-user": str(membership.user_id),
+        f"{prefix}-0-role": membership.role,
+        f"{prefix}-0-DELETE": "on",
+        f"{prefix}-1-workspace": str(workspace.pk),
+        f"{prefix}-1-user": str(new_user.pk),
+        f"{prefix}-1-role": "member",
+    }
+
+
+def test_membership_inline_is_read_only_for_personal_workspaces(admin_client, django_user_model):
+    owner = django_user_model.objects.create_user("owner1")
+    other = django_user_model.objects.create_user("other1")
+    workspace = owner.personal_workspace
+    url = reverse("admin:accounts_workspace_change", args=[workspace.pk])
+    data = _membership_post(workspace, workspace.memberships.get(), other)
+    admin_client.post(url, data)
+    assert list(workspace.memberships.values_list("user_id", "role")) == [(owner.pk, "owner")]
+    html = admin_client.get(url).content.decode()
+    assert 'name="memberships-0-DELETE"' not in html
+    assert 'name="memberships-1-user"' not in html
+
+
+def test_membership_inline_stays_editable_for_team_workspaces(admin_client, django_user_model):
+    member = django_user_model.objects.create_user("member1")
+    newcomer = django_user_model.objects.create_user("newcomer")
+    workspace = _team_workspace()
+    membership = WorkspaceMember.objects.create(workspace=workspace, user=member)
+    url = reverse("admin:accounts_workspace_change", args=[workspace.pk])
+    assert 'name="memberships-0-DELETE"' in admin_client.get(url).content.decode()
+    admin_client.post(url, _membership_post(workspace, membership, newcomer))
+    assert list(workspace.memberships.values_list("user_id", flat=True)) == [newcomer.pk]
+
+
+def test_admin_cannot_delete_personal_workspace(admin_client, django_user_model):
+    user = django_user_model.objects.create_user("owner2")
+    url = reverse("admin:accounts_workspace_delete", args=[user.personal_workspace.pk])
+    assert admin_client.get(url).status_code == 403
+    assert admin_client.post(url, {"post": "yes"}).status_code == 403
+    assert Workspace.objects.filter(personal_owner=user).exists()
+
+
+def test_admin_can_delete_team_workspace(admin_client):
+    workspace = _team_workspace()
+    url = reverse("admin:accounts_workspace_delete", args=[workspace.pk])
+    assert admin_client.post(url, {"post": "yes"}).status_code == 302
+    assert not Workspace.objects.filter(pk=workspace.pk).exists()
+
+
+def test_workspace_admin_has_no_bulk_delete(admin_client):
+    team = _team_workspace()
+    html = admin_client.get(reverse("admin:accounts_workspace_changelist")).content.decode()
+    assert str(team) in html
+    assert 'value="delete_selected"' not in html
+    # The user list keeps Django's bulk delete: the control above is not a global change.
+    users = admin_client.get(reverse("admin:accounts_user_changelist")).content.decode()
+    assert 'value="delete_selected"' in users
+
+
+def test_admin_deletes_user_together_with_personal_workspace(admin_client, django_user_model):
+    user = django_user_model.objects.create_user("goner")
+    url = reverse("admin:accounts_user_delete", args=[user.pk])
+    assert admin_client.post(url, {"post": "yes"}).status_code == 302
+    assert not User.objects.filter(pk=user.pk).exists()
+    assert not Workspace.objects.filter(personal_owner_id=user.pk).exists()
+
+
+def test_admin_add_user_creates_one_workspace_and_owner_membership(admin_client):
+    r = admin_client.post(reverse("admin:accounts_user_add"), _user_form())
+    assert r.status_code == 302
+    user = User.objects.get(username="newbie")
+    assert Workspace.objects.filter(personal_owner=user).count() == 1
+    memberships = WorkspaceMember.objects.filter(user=user)
+    assert [(m.workspace_id, m.role) for m in memberships] == [
+        (user.personal_workspace.pk, "owner")
+    ]
+
+
+@pytest.mark.parametrize("clash", ["Taken", "taken", "TAKEN"])
+def test_admin_add_form_rejects_username_clash_by_key(admin_client, django_user_model, clash):
+    django_user_model.objects.create_user("Taken")
+    r = admin_client.post(reverse("admin:accounts_user_add"), _user_form(username=clash))
+    assert r.status_code == 200
+    assert "already exists" in r.content.decode()
+    assert User.objects.filter(username_key="taken").count() == 1
+
+
+def test_admin_add_form_rejects_email_clash_by_key(admin_client, django_user_model):
+    django_user_model.objects.create_user("holder", email="Held@Example.org")
+    r = admin_client.post(reverse("admin:accounts_user_add"), _user_form(email="HELD@example.org"))
+    assert r.status_code == 200
+    assert "already exists" in r.content.decode()
+    assert not User.objects.filter(username="newbie").exists()
+
+
+def test_admin_change_form_rejects_email_clash_by_key(admin_client, django_user_model):
+    django_user_model.objects.create_user("holder", email="held@example.org")
+    user = django_user_model.objects.create_user("editme", email="editme@example.org")
+    url = reverse("admin:accounts_user_change", args=[user.pk])
+    r = admin_client.post(url, _change_form(user, email="Held@EXAMPLE.org"))
+    assert r.status_code == 200
+    assert "already exists" in r.content.decode()
+    user.refresh_from_db()
+    assert user.email == "editme@example.org"
+
+
+def test_admin_change_form_rejects_username_clash_by_key(admin_client, django_user_model):
+    django_user_model.objects.create_user("Holder")
+    user = django_user_model.objects.create_user("editme")
+    url = reverse("admin:accounts_user_change", args=[user.pk])
+    r = admin_client.post(url, _change_form(user, username="HOLDER"))
+    assert r.status_code == 200
+    assert "already exists" in r.content.decode()
+
+
+def test_admin_change_form_allows_keeping_or_recasing_own_values(admin_client, django_user_model):
+    user = django_user_model.objects.create_user("Editme", email="editme@example.org")
+    url = reverse("admin:accounts_user_change", args=[user.pk])
+    r = admin_client.post(url, _change_form(user, username="EDITME", email="Editme@Example.org"))
+    assert r.status_code == 302
+    user.refresh_from_db()
+    assert (user.username, user.username_key, user.email_key) == (
+        "EDITME",
+        "editme",
+        "editme@example.org",
+    )

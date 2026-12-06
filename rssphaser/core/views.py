@@ -6,6 +6,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET
 
 from rssphaser.accounts.permissions import workspace_role_or_404
+from rssphaser.accounts.services import ensure_personal_workspace
 
 PLAIN = "text/plain; charset=utf-8"
 
@@ -36,7 +37,8 @@ def robots_txt(request):
 def home(request):
     if not request.user.is_authenticated:
         return redirect("account_login")
-    return redirect("workspace_dashboard", slug=request.user.personal_workspace.slug)
+    workspace = ensure_personal_workspace(request.user)
+    return redirect("workspace_dashboard", slug=workspace.slug)
 
 
 @login_required

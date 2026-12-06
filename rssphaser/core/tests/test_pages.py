@@ -19,6 +19,15 @@ def test_home_redirects(client, db, django_user_model):
     assert client.get("/").url == f"/w/{user.personal_workspace.slug}/"
 
 
+def test_home_recreates_missing_personal_workspace(client, db, django_user_model):
+    user = django_user_model.objects.create_user("mia", password="a-long-password-4")
+    user.personal_workspace.delete()
+    client.force_login(user)
+    r = client.get("/")
+    assert r.status_code == 302
+    assert r.url == f"/w/{django_user_model.objects.get(pk=user.pk).personal_workspace.slug}/"
+
+
 def test_dashboard_and_isolation(client, db, django_user_model):
     me = django_user_model.objects.create_user("jo")
     other = django_user_model.objects.create_user("kim")

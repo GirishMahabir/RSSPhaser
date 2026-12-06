@@ -1,0 +1,39 @@
+from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
+from django.core.exceptions import ValidationError
+
+from rssphaser.accounts.models import User, fold
+
+
+class KeyUniquenessMixin:
+    """Check username and email against the folded key columns.
+
+    The key columns are editable=False, so Django's form validation skips them and a clash
+    would surface as an IntegrityError at save time. Compare by key here instead.
+    """
+
+    def _clean_unique_by_key(self, field, key_field):
+        value = self.cleaned_data.get(field)
+        if value:
+            clash = User.objects.filter(**{key_field: fold(value)})
+            if self.instance.pk is not None:
+                clash = clash.exclude(pk=self.instance.pk)
+            if clash.exists():
+                raise ValidationError(self.instance.unique_error_message(User, [field]))
+        return value
+
+    def clean_username(self):
+        # Django's creation form already reports case-insensitive clashes (and returns None).
+        parent = getattr(super(), "clean_username", None)
+        username = parent() if parent else self.cleaned_data.get("username")
+        return self._clean_unique_by_key("username", "username_key") if username else username
+
+    def clean_email(self):
+        return self._clean_unique_by_key("email", "email_key")
+
+
+class AdminUserAddForm(KeyUniquenessMixin, AdminUserCreationForm):
+    pass
+
+
+class AdminUserChangeForm(KeyUniquenessMixin, UserChangeForm):
+    pass
