@@ -36,3 +36,23 @@ def test_logout_requires_post(client, db):
 
 def test_login_page_uses_project_layout(client, db):
     assert b"/static/css/app.css" in client.get(reverse("account_login")).content
+
+
+def test_admin_login_redirects_to_the_allauth_sign_in(client, db):
+    response = client.get("/admin/login/?next=/admin/accounts/user/")
+    assert response.status_code == 302
+    assert response["Location"] == reverse("account_login") + "?next=%2Fadmin%2Faccounts%2Fuser%2F"
+
+
+def test_admin_login_refuses_signed_in_non_staff(client, db):
+    user = _user(db)
+    client.force_login(user)
+    assert client.get("/admin/login/").status_code == 403
+
+
+def test_admin_login_form_cannot_be_posted_to_around_allauth(client, db):
+    User.objects.create_superuser("boss", password="long-test-password-2")
+    response = client.post(
+        "/admin/login/", {"username": "boss", "password": "long-test-password-2"}
+    )
+    assert response.status_code == 302 and "_auth_user_id" not in client.session
