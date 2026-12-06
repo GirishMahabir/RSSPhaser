@@ -23,7 +23,7 @@ def test_ensure_personal_workspace_is_idempotent(db):
 
 
 def test_slug_fallback_and_collisions(db):
-    assert User.objects.create_user("Ann").personal_workspace.slug == "ann"
-    assert User.objects.create_user("ann").personal_workspace.slug == "ann-2"
+    assert User.objects.create_user("ann.lee").personal_workspace.slug == "annlee"
+    assert User.objects.create_user("annlee").personal_workspace.slug == "annlee-2"
     assert User.objects.create_user("!!!").personal_workspace.slug == "workspace"
     assert User.objects.create_user("???").personal_workspace.slug == "workspace-2"

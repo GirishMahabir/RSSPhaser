@@ -1,6 +1,6 @@
 import zoneinfo
 
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
@@ -13,17 +13,36 @@ def validate_time_zone(value: str) -> None:
         raise ValidationError(f"{value!r} is not a valid time zone.", code="invalid_time_zone")
 
 
+def fold(value: str) -> str:
+    return value.strip().casefold()
+
+
+class CaseInsensitiveUserManager(UserManager):
+    def get_by_natural_key(self, username):
+        return self.get(username_key=fold(username))
+
+
 class User(AbstractUser):
+    objects = CaseInsensitiveUserManager()
+
+    # Case-folded username: uniqueness never relies on database collation.
+    username_key = models.CharField(max_length=150, unique=True, editable=False)
     display_name = models.CharField(max_length=150, blank=True)
     time_zone = models.CharField(max_length=64, default="UTC", validators=[validate_time_zone])
     # Case-insensitive unique email; NULL (repeatable in a unique column) when the email is blank.
     email_key = models.CharField(max_length=254, unique=True, null=True, editable=False)  # noqa: DJ001
 
     def save(self, *args, **kwargs):
-        self.email_key = self.email.strip().casefold() or None
+        self.username_key = fold(self.username)
+        self.email_key = fold(self.email) or None
         update_fields = kwargs.get("update_fields")
-        if update_fields is not None and "email" in update_fields:
-            kwargs["update_fields"] = {*update_fields, "email_key"}
+        if update_fields is not None:
+            extra = {
+                k
+                for f, k in (("username", "username_key"), ("email", "email_key"))
+                if f in update_fields
+            }
+            kwargs["update_fields"] = {*update_fields, *extra}
         super().save(*args, **kwargs)
 
 
