@@ -495,6 +495,25 @@ def test_refuses_header_values_it_cannot_send(server, request_headers):
     assert server.requests == []
 
 
+@pytest.mark.parametrize(
+    "name_or_value",
+    [
+        {"X Secret": "v"},  # a space
+        {"X:Secret": "v"},  # a colon
+        {"X-Secret\r\nInjected": "v"},  # a line break
+        {"": "v"},
+        {5: "v"},  # not text
+        {"X-Count": 5},  # a value that is not text
+    ],
+)
+def test_refuses_header_names_it_cannot_send(server, name_or_value):
+    server.routes["/feed"] = reply(200)
+    with pytest.raises(InvalidRequestError) as caught:
+        local_client().get(server.url("/feed"), headers=name_or_value)
+    assert "Secret" not in str(caught.value)  # an invalid name is not repeated
+    assert server.requests == []
+
+
 # --- Redirects ----------------------------------------------------------------------------------
 
 

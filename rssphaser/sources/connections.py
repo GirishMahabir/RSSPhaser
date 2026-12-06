@@ -12,6 +12,7 @@ from urllib3.util.ssl_ import create_urllib3_context
 
 CONNECT_TIMEOUT = 10
 READ_TIMEOUT = 20
+TOTAL_TIMEOUT = 60  # the whole request: every hop, attempt, read and back-off
 
 
 class Deadline:
