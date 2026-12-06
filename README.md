@@ -246,3 +246,10 @@ export $(grep -v '^#' .env | xargs)   # or set vars manually
 gunicorn --bind 0.0.0.0:8000 wsgi:app       # web
 python scheduler_main.py                    # scheduler (separate terminal)
 ```
+
+---
+
+## Roadmap
+
+RSSPhaser v2 (multi-user, Django) is designed in [docs/V2_DESIGN.md](docs/V2_DESIGN.md).
+Milestone plans live in [docs/plans/](docs/plans/). v1 stays supported until v2.0.0 ships.
