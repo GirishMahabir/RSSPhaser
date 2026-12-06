@@ -73,6 +73,13 @@ class Workspace(models.Model):
         on_delete=models.CASCADE,
         related_name="personal_workspace",
     )
+    general_list = models.OneToOneField(
+        "filtering.KeywordList",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

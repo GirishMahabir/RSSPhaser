@@ -2,6 +2,7 @@ from django.db import transaction
 from django.utils.text import slugify
 
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
+from rssphaser.filtering.services import ensure_general_list
 
 
 def unique_workspace_slug(base: str) -> str:
@@ -27,4 +28,5 @@ def ensure_personal_workspace(user: User) -> Workspace:
         WorkspaceMember.objects.get_or_create(
             workspace=workspace, user=user, defaults={"role": WorkspaceMember.Role.OWNER}
         )
+        ensure_general_list(workspace)
         return workspace
