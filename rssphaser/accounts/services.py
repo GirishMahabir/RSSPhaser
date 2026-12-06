@@ -1,0 +1,30 @@
+from django.db import transaction
+from django.utils.text import slugify
+
+from rssphaser.accounts.models import User, Workspace, WorkspaceMember
+
+
+def unique_workspace_slug(base: str) -> str:
+    slug = slugify(base)[:50] or "workspace"
+    candidate, n = slug, 1
+    while Workspace.objects.filter(slug=candidate).exists():
+        n += 1
+        candidate = f"{slug}-{n}"
+    return candidate
+
+
+def ensure_personal_workspace(user: User) -> Workspace:
+    with transaction.atomic():
+        workspace = Workspace.objects.filter(personal_owner=user).first()
+        if workspace is None:
+            name = user.display_name or user.username
+            workspace = Workspace.objects.create(
+                kind=Workspace.Kind.PERSONAL,
+                name=name,
+                slug=unique_workspace_slug(name),
+                personal_owner=user,
+            )
+        WorkspaceMember.objects.get_or_create(
+            workspace=workspace, user=user, defaults={"role": WorkspaceMember.Role.OWNER}
+        )
+        return workspace
