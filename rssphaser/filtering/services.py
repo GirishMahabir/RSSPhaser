@@ -2,6 +2,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
+from django.db.models import Count, OuterRef, QuerySet, Subquery
+from django.db.models.functions import Coalesce
 
 from rssphaser.filtering.engine import ListRule, RuleSet, Term, normalized_key
 from rssphaser.filtering.models import Keyword, KeywordList, validate_list_name
@@ -59,6 +61,33 @@ def rename_list(keyword_list: KeywordList, name: str) -> None:
     validate_list_name(name)
     keyword_list.name = name.strip()
     keyword_list.save(update_fields=["name"])
+
+
+def lists_with_counts(workspace) -> QuerySet[KeywordList]:
+    """The workspace's lists by name, each with ``term_count`` and ``used_by_count`` (the
+    subscriptions it is attached to)."""
+    attachments = KeywordList.subscriptions.through.objects.all()
+    return (
+        KeywordList.objects.filter(workspace=workspace)
+        .annotate(
+            term_count=_count_per_list(Keyword.objects.all(), "keyword_list"),
+            used_by_count=_count_per_list(attachments, "keywordlist"),
+        )
+        .order_by("name_key")
+    )
+
+
+def _count_per_list(rows: QuerySet, list_field: str) -> Coalesce:
+    """A subquery counting the ``rows`` whose ``list_field`` is the outer list. A subquery per
+    count, because joining terms and subscriptions together would multiply the rows."""
+    counts = (
+        rows.filter(**{list_field: OuterRef("pk")})
+        .order_by()
+        .values(list_field)
+        .annotate(count=Count("pk"))
+        .values("count")
+    )
+    return Coalesce(Subquery(counts), 0)
 
 
 def subscriptions_using(keyword_list: KeywordList):

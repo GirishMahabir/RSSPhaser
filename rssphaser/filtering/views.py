@@ -1,7 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.messages.utils import get_level_tags
-from django.db.models import Count
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
@@ -50,11 +49,15 @@ def _render_detail(request, keyword_list, **extra):
     return render(request, "filtering/detail.html", context)
 
 
-def _terms_response(request, keyword_list, level, text):
-    """Show a term change's outcome: the terms partial for htmx, else redirect with a message."""
+def _terms_response(request, keyword_list, level, text, *, new_term=None):
+    """Show a term change's outcome: the terms partial for htmx, else redirect with a message.
+    ``new_term`` holds the add row's values to show again after a refused add."""
     if request.htmx:
         context = _detail_context(
-            keyword_list, feedback_class=get_level_tags()[level], feedback_text=text
+            keyword_list,
+            feedback_class=get_level_tags()[level],
+            feedback_text=text,
+            new_term=new_term,
         )
         return render(request, "filtering/_terms.html", context)
     messages.add_message(request, level, text)
@@ -69,17 +72,9 @@ def wordlist_list(request, slug):
         keyword_list = services.create_list(workspace, form.cleaned_data["name"])
         messages.success(request, _("Wordlist created."))
         return redirect("wordlist_detail", slug=slug, pk=keyword_list.pk)
-    wordlists = (
-        KeywordList.objects.filter(workspace=workspace)
-        .annotate(
-            term_count=Count("keywords", distinct=True),
-            used_by_count=Count("subscriptions", distinct=True),
-        )
-        .order_by("name_key")
-    )
     context = {
         "workspace": workspace,
-        "wordlists": wordlists,
+        "wordlists": services.lists_with_counts(workspace),
         "form": form,
         "nav_section": NAV_SECTION,
     }
@@ -134,11 +129,18 @@ def wordlist_term_add(request, slug, pk):
     keyword_list = _load_list(request, slug, pk)
     form = KeywordForm(request.POST)
     if not form.is_valid():
-        return _terms_response(request, keyword_list, messages.ERROR, error_text(form))
+        return _terms_response(
+            request, keyword_list, messages.ERROR, error_text(form), new_term=_typed_term(form)
+        )
     keyword = form.save(commit=False)
     keyword.keyword_list = keyword_list
     keyword.save()
     return _terms_response(request, keyword_list, messages.SUCCESS, _("Term added."))
+
+
+def _typed_term(form: KeywordForm) -> dict:
+    """The term fields as the member typed them, for the add row."""
+    return {name: form.data.get(name, "") for name in KeywordForm.Meta.fields}
 
 
 def _describe_bulk_result(result: services.BulkResult) -> str:
@@ -148,10 +150,11 @@ def _describe_bulk_result(result: services.BulkResult) -> str:
     if not result.rejected:
         return text
     lines = [f"{item.line} ({item.reason})" for item in result.rejected[:MAX_REJECTED_SHOWN]]
-    skipped = _("Skipped %(count)d lines: %(lines)s") % {
-        "count": len(result.rejected),
-        "lines": "; ".join(lines),
-    }
+    skipped = ngettext(
+        "Skipped %(count)d line: %(lines)s",
+        "Skipped %(count)d lines: %(lines)s",
+        len(result.rejected),
+    ) % {"count": len(result.rejected), "lines": "; ".join(lines)}
     return f"{text} {skipped}"
 
 

@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 import pytest
@@ -41,15 +42,18 @@ def url(name, workspace, *args):
 def test_list_page_shows_term_and_usage_counts(logged_in, workspace, wordlist):
     Keyword.objects.create(keyword_list=wordlist, term="exim")
     Keyword.objects.create(keyword_list=wordlist, term="sudo")
-    source = Source.objects.create(kind="rss", config={}, fetch_key="a" * 64)
-    subscription = Subscription.objects.create(workspace=workspace, source=source, label="Wire")
-    subscription.keyword_lists.add(wordlist)
+    for key in ("a", "b"):
+        source = Source.objects.create(kind="rss", config={}, fetch_key=key * 64)
+        subscription = Subscription.objects.create(workspace=workspace, source=source, label="W")
+        subscription.keyword_lists.add(wordlist)
+    empty = KeywordList.objects.create(workspace=workspace, name="Empty")
 
     response = logged_in.get(url("wordlist_list", workspace))
 
     assert response.status_code == 200
-    (row,) = [r for r in response.context["wordlists"] if r.pk == wordlist.pk]
-    assert (row.term_count, row.used_by_count) == (2, 1)
+    counts = {r.pk: (r.term_count, r.used_by_count) for r in response.context["wordlists"]}
+    assert counts[wordlist.pk] == (2, 2)
+    assert counts[empty.pk] == (0, 0)
 
 
 def test_create_list(logged_in, workspace):
@@ -142,6 +146,19 @@ def test_add_invalid_term_saves_nothing_and_reports(logged_in, workspace, wordli
     assert not wordlist.keywords.exists()
 
 
+def test_failed_htmx_add_keeps_what_was_typed(logged_in, workspace, wordlist):
+    data = {"term": "!!!", "mode": "contains", "kind": "exclude", "weight": "4"}
+
+    response = logged_in.post(url("wordlist_term_add", workspace, wordlist.pk), data, **HTMX)
+
+    html = response.content.decode()
+    add_row = html[html.index('id="term-new-term"') :]
+    assert add_row.startswith('id="term-new-term" name="term" form="form-new" value="!!!"')
+    assert re.search(r'id="term-new-mode".*?<option value="contains" selected>', add_row, re.S)
+    assert re.search(r'id="term-new-kind".*?<option value="exclude" selected>', add_row, re.S)
+    assert 'id="term-new-weight" name="weight" form="form-new" value="4"' in add_row
+
+
 def test_htmx_add_returns_only_the_terms_partial(logged_in, workspace, wordlist):
     data = {"term": "exim", "mode": "word", "kind": "include", "weight": "1"}
 
@@ -224,6 +241,18 @@ def test_bulk_paste_saves_valid_lines_and_reports_rejected(logged_in, workspace,
     assert saved == {("openssh", 2), ("glibc", 1)}
     assert "!!!" in html and "systemd:99" in html
     assert "Saved 2 terms" in html
+
+
+@pytest.mark.parametrize(
+    ("pasted", "expected"),
+    [("glibc\n!!!", "Skipped 1 line: !!!"), ("!!!\n???", "Skipped 2 lines: !!!")],
+)
+def test_bulk_paste_counts_skipped_lines_in_words(logged_in, workspace, wordlist, pasted, expected):
+    data = {"lines": pasted, "mode": "word", "kind": "include"}
+
+    response = logged_in.post(url("wordlist_term_bulk", workspace, wordlist.pk), data, **HTMX)
+
+    assert expected in response.content.decode()
 
 
 def test_bulk_paste_without_htmx_redirects_with_a_message(logged_in, workspace, wordlist):
