@@ -86,6 +86,21 @@ def test_rename_keeps_own_name_in_other_case(logged_in, workspace, wordlist):
     assert wordlist.name == "LINUX"
 
 
+# "ﷺ" is one character that NFKC expands to eighteen, so six of them make a 108-character key.
+EXPANDING_NAME = "ﷺ" * 6
+
+
+def test_name_whose_key_is_too_long_is_a_form_error(logged_in, workspace, wordlist):
+    created = logged_in.post(url("wordlist_list", workspace), {"name": EXPANDING_NAME})
+    renamed = logged_in.post(
+        url("wordlist_rename", workspace, wordlist.pk), {"name": EXPANDING_NAME}
+    )
+
+    assert "name" in created.context["form"].errors
+    assert "name" in renamed.context["rename_form"].errors
+    assert set(KeywordList.objects.values_list("name", flat=True)) == {"General", "Linux"}
+
+
 def test_general_list_cannot_be_renamed_or_deleted(logged_in, workspace):
     general = ensure_general_list(workspace)
 

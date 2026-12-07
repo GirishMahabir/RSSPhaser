@@ -1,7 +1,15 @@
+import pytest
+from django.core.exceptions import ValidationError
+
 from rssphaser.accounts.models import User
 from rssphaser.accounts.services import ensure_personal_workspace
 from rssphaser.filtering.models import Keyword, KeywordList
-from rssphaser.filtering.services import compile_lists, ensure_general_list
+from rssphaser.filtering.services import (
+    compile_lists,
+    create_list,
+    ensure_general_list,
+    rename_list,
+)
 
 
 def test_ensure_general_list_is_idempotent(db):
@@ -44,3 +52,15 @@ def test_compile_query_count(db, django_assert_max_num_queries):
     with django_assert_max_num_queries(2):
         rules = compile_lists(lists)
     assert len(rules.lists) == 4  # three lists plus General
+
+
+def test_list_services_refuse_a_name_whose_key_is_too_long(db):
+    workspace = User.objects.create_user("alice").personal_workspace
+    expanding_name = "ﷺ" * 6  # NFKC expands each character to eighteen
+    with pytest.raises(ValidationError):
+        create_list(workspace, expanding_name)
+    keyword_list = create_list(workspace, "Linux")
+    with pytest.raises(ValidationError):
+        rename_list(keyword_list, expanding_name)
+    keyword_list.refresh_from_db()
+    assert keyword_list.name == "Linux"

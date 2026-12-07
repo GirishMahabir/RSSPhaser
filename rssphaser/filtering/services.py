@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from rssphaser.articles.models import RecentItem
 from rssphaser.filtering.engine import ListRule, RuleSet, Term, match, normalized_key
-from rssphaser.filtering.models import Keyword, KeywordList
+from rssphaser.filtering.models import Keyword, KeywordList, validate_list_name
 from rssphaser.sources.content import safe_link
 from rssphaser.sources.models import Subscription
 
@@ -53,12 +53,15 @@ def is_general_list(keyword_list: KeywordList) -> bool:
 
 
 def create_list(workspace, name: str) -> KeywordList:
+    """Create a list; raises ValidationError when the name's key does not fit."""
+    validate_list_name(name)
     return KeywordList.objects.create(workspace=workspace, name=name.strip())
 
 
 def rename_list(keyword_list: KeywordList, name: str) -> None:
     if is_general_list(keyword_list):
         raise ProtectedListError
+    validate_list_name(name)
     keyword_list.name = name.strip()
     keyword_list.save(update_fields=["name"])
 

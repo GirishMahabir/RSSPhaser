@@ -35,6 +35,16 @@ class KeywordList(models.Model):
         super().save(*args, **kwargs)
 
 
+def validate_list_name(name: str) -> None:
+    """Refuse a name whose normalized key does not fit its column: NFKC can lengthen text."""
+    max_length = KeywordList._meta.get_field("name_key").max_length
+    if len(normalized_key(name)) > max_length:
+        raise ValidationError(
+            _("This name is too long once normalized. Choose a shorter name."),
+            code="name_key_too_long",
+        )
+
+
 class Keyword(models.Model):
     class Mode(models.TextChoices):
         WORD = "word"
