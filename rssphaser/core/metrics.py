@@ -11,15 +11,15 @@ from datetime import datetime
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.http import Http404, HttpResponse
-from django.views.decorators.http import require_safe
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed
+from django.views.decorators.csrf import csrf_exempt
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
 from prometheus_client.core import GaugeMetricFamily
 
 from rssphaser.articles.models import InboxItem
 from rssphaser.core.health import HealthReport, instance_health
 
-BEARER_PREFIX = "Bearer "
+BEARER_SCHEME = "bearer"
 
 
 class InstanceCollector:
@@ -46,26 +46,26 @@ class InstanceCollector:
 
 
 def _age_gauges(report: HealthReport) -> Iterator[GaugeMetricFamily]:
-    if report.heartbeat_age_seconds is not None:
-        yield _gauge(
+    ages = (
+        (
             "rssphaser_scheduler_heartbeat_age_seconds",
             "Seconds since the scheduler last reported in.",
             report.heartbeat_age_seconds,
-        )
-    last_poll_age = _age_seconds(report.checked_at, report.last_poll_at)
-    if last_poll_age is not None:
-        yield _gauge(
+        ),
+        (
             "rssphaser_last_poll_age_seconds",
             "Seconds since any source was last polled.",
-            last_poll_age,
-        )
-    backup_age = _age_seconds(report.checked_at, report.backup.last_success_at)
-    if backup_age is not None:
-        yield _gauge(
+            _age_seconds(report.checked_at, report.last_poll_at),
+        ),
+        (
             "rssphaser_backup_last_success_age_seconds",
             "Seconds since the last successful backup.",
-            backup_age,
-        )
+            _age_seconds(report.checked_at, report.backup.last_success_at),
+        ),
+    )
+    for name, documentation, age in ages:
+        if age is not None:
+            yield _gauge(name, documentation, age)
 
 
 def _age_seconds(now: datetime, then: datetime | None) -> int | None:
@@ -80,18 +80,22 @@ def _gauge(name: str, documentation: str, value: float) -> GaugeMetricFamily:
 
 def _token_is_valid(request) -> bool:
     expected = settings.METRICS_TOKEN
-    header = request.headers.get("Authorization", "")
-    if not expected or not header.startswith(BEARER_PREFIX):
+    scheme, _, given = request.headers.get("Authorization", "").partition(" ")
+    if not expected or scheme.lower() != BEARER_SCHEME:
         return False
-    given = header.removeprefix(BEARER_PREFIX)
     return secrets.compare_digest(given.encode(), expected.encode())
 
 
-@require_safe
+# Read-only and authenticated by the token alone (no cookies), so there is no CSRF state to
+# protect; with the check on, a POST probe would get a 403 and reveal that the route exists.
+@csrf_exempt
 def metrics(request):
-    # Every refusal is the ordinary not-found page, so a probe cannot tell that /metrics exists.
+    # Every refusal, for every method, is the ordinary not-found page, so a probe cannot tell
+    # that /metrics exists. Only a caller with the token learns which methods are allowed.
     if not _token_is_valid(request):
         raise Http404
+    if request.method not in ("GET", "HEAD"):
+        return HttpResponseNotAllowed(["GET", "HEAD"])
     registry = CollectorRegistry()
     registry.register(InstanceCollector())
     return HttpResponse(generate_latest(registry), content_type=CONTENT_TYPE_LATEST)

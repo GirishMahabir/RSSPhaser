@@ -2,6 +2,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from django.test import Client
 from prometheus_client import CONTENT_TYPE_LATEST
 from prometheus_client.parser import text_string_to_metric_families
 
@@ -106,7 +107,26 @@ def test_metrics_content_type(client, db, metrics_token):
     assert response["Content-Type"] == CONTENT_TYPE_LATEST
 
 
-def test_metrics_accepts_only_safe_methods(client, db, metrics_token):
+def test_metrics_scheme_is_case_insensitive(client, db, metrics_token):
+    response = client.get("/metrics", headers={"Authorization": f"bearer {TOKEN}"})
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("method", ["post", "put"])
+def test_metrics_unsafe_methods_without_token_look_like_an_unknown_page(db, metrics_token, method):
+    client = Client(enforce_csrf_checks=True)
+    unknown = getattr(client, method)("/no-such-page")
+
+    response = getattr(client, method)("/metrics")
+
+    assert response.status_code == unknown.status_code == 404
+    assert response.content == unknown.content
+
+
+def test_metrics_refuses_unsafe_methods_with_the_token(db, metrics_token):
+    client = Client(enforce_csrf_checks=True)
+
     response = client.post("/metrics", headers={"Authorization": f"Bearer {TOKEN}"})
 
     assert response.status_code == 405
