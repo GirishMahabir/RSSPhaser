@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 import pytest
-from django.contrib.auth import authenticate
+from django.core.exceptions import ValidationError
 from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
@@ -40,9 +40,8 @@ def test_sign_in_and_failure_recorded(client, alice):
         assert "wrong-password-xyz" not in repr(vars(entry))
 
 
-def test_failed_sign_in_target_is_truncated(db):
-    authenticate(username="x" * 400, password="secret-pw")
-    assert len(only_entry(AuditAction.SIGN_IN_FAILED).target) == 255
+def test_record_truncates_a_long_target(db):
+    assert len(record(AuditAction.SIGN_IN, target="x" * 400).target) == 255
 
 
 def test_sign_out_recorded(client, alice):
@@ -92,7 +91,7 @@ def test_audit_admin_is_read_only(admin_client):
     assert admin_client.get("/admin/core/auditentry/add/").status_code == 403
     assert admin_client.post(f"/admin/core/auditentry/{entry.pk}/delete/").status_code == 403
     change = admin_client.post(f"/admin/core/auditentry/{entry.pk}/change/", {"target": "x"})
-    assert change.status_code in (200, 403)
+    assert change.status_code == 403
     entry.refresh_from_db()
     assert entry.target == ""
 
@@ -149,3 +148,64 @@ def test_prune_audit_and_events(db):
     assert list(AuditEntry.objects.all()) == [recent]
     assert list(Event.objects.all()) == [kept]
     assert (counts["audit_entries"], counts["events"]) == (1, 1)
+
+
+def test_failed_sign_in_for_an_unknown_login_stores_no_target(client, db):
+    secret = "Tr0ub4dor&3-typed-in-the-wrong-box"
+    client.post(reverse("account_login"), {"login": secret, "password": "whatever-pass-1"})
+    entry = only_entry(AuditAction.SIGN_IN_FAILED)
+    assert entry.target == ""
+    assert secret not in repr(vars(entry))
+
+
+def test_failed_sign_in_by_email_in_other_case_names_the_account(client, alice):
+    client.post(reverse("account_login"), {"login": " Alice@Example.com", "password": "wrong-1-pw"})
+    assert only_entry(AuditAction.SIGN_IN_FAILED).target == "alice"
+
+
+def test_a_failing_recorder_does_not_break_sign_in_or_out(client, alice, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("audit store down")
+
+    monkeypatch.setattr("rssphaser.core.audit_recorders.record", broken)
+    login = client.post(reverse("account_login"), {"login": "alice", "password": PASSWORD})
+    assert login.status_code == 302
+    logout = client.post(reverse("account_logout"))
+    assert logout.status_code == 302
+    assert AuditEntry.objects.count() == 0
+
+
+def test_client_ip_handles_ipv6(settings, db):
+    settings.TRUST_PROXY_HEADERS = True
+    request = RequestFactory().get(
+        "/", REMOTE_ADDR="::1", HTTP_X_FORWARDED_FOR="6.6.6.6, 2001:db8::9"
+    )
+    assert client_ip(request) == "2001:db8::9"
+    settings.TRUST_PROXY_HEADERS = False
+    assert client_ip(request) == "::1"
+    assert record(AuditAction.SIGN_IN, request=request).ip == "::1"
+
+
+def test_audit_admin_blocks_the_bulk_delete_action(admin_client):
+    entry = record(AuditAction.SIGN_IN)
+    response = admin_client.post(
+        "/admin/core/auditentry/",
+        {"action": "delete_selected", "_selected_action": [entry.pk], "post": "yes"},
+    )
+    assert response.status_code in (200, 302)
+    assert AuditEntry.objects.filter(pk=entry.pk).exists()
+
+
+def test_users_and_workspaces_can_be_deleted_while_audit_rows_reference_them(admin_client, alice):
+    workspace = alice.personal_workspace
+    record(AuditAction.FEED_LINK_CREATED, actor=alice, workspace=workspace)
+    alice.delete()
+    entry = only_entry(AuditAction.FEED_LINK_CREATED)
+    assert (entry.actor, entry.workspace, entry.actor_label) == (None, None, "alice")
+
+
+def test_retention_audit_days_has_a_minimum_of_thirty(db):
+    settings_row = InstanceSettings.get()
+    settings_row.retention_audit_days = 29
+    with pytest.raises(ValidationError):
+        settings_row.full_clean()

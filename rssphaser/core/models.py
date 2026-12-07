@@ -19,7 +19,9 @@ class InstanceSettings(models.Model):
     retention_inbox_days = models.PositiveIntegerField(default=90)
     retention_inbox_max_items = models.PositiveIntegerField(default=5000)
     recent_item_days = models.PositiveIntegerField(default=7)
-    retention_audit_days = models.PositiveIntegerField(default=365)
+    retention_audit_days = models.PositiveIntegerField(
+        default=365, validators=[MinValueValidator(30)]
+    )
     flood_guard_per_poll = models.PositiveIntegerField(default=200)
     legacy_feed_user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

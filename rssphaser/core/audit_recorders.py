@@ -1,43 +1,84 @@
 """Signal receivers that write audit entries for sign-in and account changes."""
 
+import logging
+from functools import wraps
+
 from allauth.account import signals as allauth_signals
 from django.contrib.auth import signals as auth_signals
 from django.dispatch import receiver
 
+from rssphaser.accounts.models import User, fold
 from rssphaser.core.audit import AuditAction, record
+
+logger = logging.getLogger(__name__)
 
 # Keys under which the login forms put what the user typed into the login field.
 LOGIN_CREDENTIAL_KEYS = ("username", "email")
 
 
+def never_break_the_request(recorder):
+    """Django sends these signals with send(), so an error here would become a 500 on sign-in
+    or sign-out. Auditing is best effort: log the failure and carry on."""
+
+    @wraps(recorder)
+    def guarded(*args, **kwargs):
+        try:
+            recorder(*args, **kwargs)
+        except Exception:
+            logger.exception("Could not write the audit entry for %s", recorder.__name__)
+
+    return guarded
+
+
 @receiver(auth_signals.user_logged_in, dispatch_uid="audit_sign_in")
+@never_break_the_request
 def record_sign_in(sender, request, user, **kwargs):
     record(AuditAction.SIGN_IN, request=request, actor=user)
 
 
 @receiver(auth_signals.user_logged_out, dispatch_uid="audit_sign_out")
+@never_break_the_request
 def record_sign_out(sender, request, user, **kwargs):
     # user is None when the session had already expired.
     record(AuditAction.SIGN_OUT, request=request, actor=user)
 
 
 @receiver(auth_signals.user_login_failed, dispatch_uid="audit_sign_in_failed")
+@never_break_the_request
 def record_sign_in_failed(sender, credentials, request=None, **kwargs):
-    # Only the login value is kept, never the password that came with it.
-    attempted_login = next((credentials[k] for k in LOGIN_CREDENTIAL_KEYS if k in credentials), "")
-    record(AuditAction.SIGN_IN_FAILED, request=request, target=str(attempted_login))
+    record(
+        AuditAction.SIGN_IN_FAILED,
+        request=request,
+        target=_existing_account_name(credentials),
+    )
 
 
 @receiver(allauth_signals.password_changed, dispatch_uid="audit_password_changed")
+@never_break_the_request
 def record_password_changed(sender, request, user, **kwargs):
     record(AuditAction.PASSWORD_CHANGED, request=request, actor=user)
 
 
 @receiver(allauth_signals.password_reset, dispatch_uid="audit_password_reset")
+@never_break_the_request
 def record_password_reset(sender, request, user, **kwargs):
     record(AuditAction.PASSWORD_RESET, request=request, actor=user)
 
 
 @receiver(allauth_signals.email_changed, dispatch_uid="audit_email_changed")
+@never_break_the_request
 def record_email_changed(sender, request, user, **kwargs):
     record(AuditAction.EMAIL_CHANGED, request=request, actor=user)
+
+
+def _existing_account_name(credentials: dict) -> str:
+    """The username the submitted login names, or "" when it names no account.
+
+    A login that matches nothing may be a password typed into the wrong box, so it is dropped.
+    """
+    login = next((credentials[key] for key in LOGIN_CREDENTIAL_KEYS if key in credentials), "")
+    key = fold(str(login))
+    account = (
+        User.objects.filter(username_key=key).first() or User.objects.filter(email_key=key).first()
+    )
+    return account.username if account else ""

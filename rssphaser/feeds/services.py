@@ -1,6 +1,7 @@
 import secrets
 from datetime import timedelta
 
+from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
@@ -19,16 +20,17 @@ def hash_token(token: str) -> str:
 def create_feed_link(user, workspace, label: str, *, request=None) -> tuple[FeedLink, str]:
     """Create a link and return it with its plain token, which is shown only once."""
     token = secrets.token_urlsafe(32)
-    link = FeedLink.objects.create(
-        user=user, workspace=workspace, label=label, token_hash=hash_token(token)
-    )
-    record(
-        AuditAction.FEED_LINK_CREATED,
-        request=request,
-        actor=user,
-        target=label,
-        workspace=workspace,
-    )
+    with transaction.atomic():
+        link = FeedLink.objects.create(
+            user=user, workspace=workspace, label=label, token_hash=hash_token(token)
+        )
+        record(
+            AuditAction.FEED_LINK_CREATED,
+            request=request,
+            actor=user,
+            target=label,
+            workspace=workspace,
+        )
     return link, token
 
 
@@ -54,14 +56,15 @@ def revoke(link: FeedLink, *, request=None) -> None:
     """Stop the link from working; revoking twice keeps the first time."""
     if link.revoked_at is None:
         link.revoked_at = timezone.now()
-        link.save(update_fields=["revoked_at"])
-        record(
-            AuditAction.FEED_LINK_REVOKED,
-            request=request,
-            actor=link.user,
-            target=link.label,
-            workspace=link.workspace,
-        )
+        with transaction.atomic():
+            link.save(update_fields=["revoked_at"])
+            record(
+                AuditAction.FEED_LINK_REVOKED,
+                request=request,
+                actor=link.user,
+                target=link.label,
+                workspace=link.workspace,
+            )
 
 
 def _record_use(link: FeedLink) -> None:
