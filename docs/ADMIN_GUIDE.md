@@ -1,0 +1,210 @@
+# RSSPhaser v2 administrator guide
+
+This guide is for people who manage users and settings inside the site (the Django admin at
+`/admin/`). Whoever runs the server, backups and email should read the
+[operator guide](OPERATIONS_V2.md) as well.
+
+Words in short: the admin is the management area at `/admin/`; TOTP is a time-based one-time
+password (the six-digit codes from an authenticator app); the audit log is the list of
+security-relevant actions; a workspace is where one user's (or, later, a team's) subscriptions,
+wordlists and inbox live.
+
+Everything here was read from the code (`rssphaser/accounts/admin.py`,
+`rssphaser/core/admin.py`, `rssphaser/core/models.py`, `rssphaser/core/quotas.py`,
+`rssphaser/core/audit.py`). No screen was opened in a browser while writing, so button wording
+may differ slightly from the text in quotes.
+
+## Signing in and the second factor
+
+- Sign in at the normal sign-in page (`/accounts/login/`); `/admin/login/` sends you there.
+- Every administrator must use a second factor: a TOTP code from an authenticator app, with 10
+  recovery codes. On first sign-in you are sent to a page that sets it up; you cannot use the
+  admin or any other page until you have.
+- **Set it up at your first sign-in.** Set-up is first come, first served: whoever holds the
+  password before a second factor exists can enrol one, and then it is theirs. Do it
+  immediately, and store the recovery codes somewhere safe.
+- Sessions last 12 hours. Each new session asks for a code again.
+- Under **Account settings**, the second-factor page and the session list let you manage your own
+  factor and sign out other sessions.
+
+## Inviting users
+
+Sign-up is closed; users are invited.
+
+1. In the admin, open **Users** and choose **Add user** (the page is an invitation form, not the
+   usual password form).
+2. Enter a username and an email address. The username may not be the same as another one when
+   upper and lower case are ignored; the same goes for the email address.
+3. Submit. The new account has no usable password.
+   - If email is configured and the message goes out, the page says "An invitation was emailed
+     to ...". The email names you as the inviter and holds a link.
+   - If email is not configured or sending fails, the page shows the link **once**: copy it and
+     send it to the person yourself. If you lose it, ask the person to use "forgot password" on the
+     sign-in page: their address is already on the account.
+4. The link works once and is valid for **3 days**. It leads to a page where the person chooses
+   their own password (at least 12 characters, not too common, not all digits, not too like
+   their username or email).
+5. The invitation is written to the audit log (`user_invited`, noting whether it was emailed).
+
+Links in these emails are always built from `PUBLIC_BASE_URL`, never from the address the
+administrator happened to use.
+
+If you invite someone who should be an administrator, open the new user afterwards and tick
+"Staff status" (and "Superuser status" if they should have every permission). Tell them to set
+up their second factor as soon as they have chosen their password; it is not mentioned in the
+invitation email.
+
+## Roles
+
+There are two kinds of role.
+
+**On the instance** (the user's page in the admin):
+
+- **Normal user**: no admin access. Uses their workspace, inbox and feed links.
+- **Staff** ("Staff status"): can open the admin and must use a second factor. A staff user sees
+  only the admin pages that they were given permissions for (the usual Django permission list on
+  the user's page).
+- **Superuser** ("Superuser status"): every permission. Superusers who are active and have an
+  email address receive the alert emails.
+- Only superusers need to be trusted with the whole instance: they can change settings, see
+  all users and read the audit log.
+
+**In a workspace** (a role per membership): `owner`, `admin` or `member`. Every user has a
+personal workspace in which they are the only member and its owner; that membership cannot be
+changed in the admin. In v2.0 no page and no admin form creates a team workspace, and the code
+only checks that someone is a member of a workspace, not their role (no page asks for more).
+
+## Deactivating and reactivating users
+
+In the admin, **Users**, tick the users and choose the action:
+
+- **Deactivate selected users and revoke their feed links**: the users can no longer sign in,
+  and all their feed links are revoked, so their feed readers stop working. You cannot
+  deactivate yourself with this action (it skips you). Each deactivation is written to the
+  audit log.
+  - Whether a session that is already open ends at once is standard Django behaviour (an
+    inactive user is refused on the next request); **not verified** here by a test of this
+    code.
+- **Reactivate selected users**: the users can sign in again. **Revoked feed links stay
+  revoked.** The user has to create new feed links in their account and update their feed
+  readers.
+
+Deleting a user (the user's page, **Delete**) is different: it removes the user and their
+personal workspace with everything in it (subscriptions, wordlists, inbox, feed links). It cannot
+be undone except from a backup. The audit log keeps its entries about the user: they name the
+person by the username they had at the time. (The code has an action name for deletions,
+`user_deleted`, but nothing writes it yet, so deleting a user is **not** recorded in the audit
+log; see the concerns in the task report.)
+
+Changing a user's email address on their page replaces the address that they sign in and reset
+their password with; the new address counts as verified because you entered it.
+
+## Second-factor resets
+
+A user who lost their authenticator app cannot sign in with a code. You can reset them:
+
+1. In the admin, open **Authenticators**. The list shows each user's factors by type and date,
+   never the secrets.
+2. Select the user's entries (the app, and the recovery codes) and delete them.
+3. The reset is written to the audit log (`second_factor_removed`, with you as the actor and the
+   user as the target). Deleting only the app also removes the recovery codes, so an old code
+   cannot pass once a new app is set up.
+4. Staff users are sent to set up a new second factor at their next page. Others set one up
+   again from their account settings if they want one.
+
+Check that the person asking really is the account's owner before you reset anything.
+
+## Quotas
+
+Limits that stop one account using up the instance. Set in **Instance settings**, group
+"Quotas"; **0 means unlimited**.
+
+| Limit | Default |
+|---|---|
+| Subscriptions per workspace | 200 |
+| Wordlists per workspace | 50 |
+| Terms per wordlist | 500 |
+| Feed links per user (active ones) | 20 |
+
+- A user at the limit sees a message naming the limit when they try to add more.
+- Lowering a limit removes nothing: what exists stays, and only new additions are refused.
+- Bulk actions (adding many terms, importing an OPML file, the starter pack) stop at the limit
+  and report how many lines were skipped.
+
+## Instance settings
+
+Admin, **Instance settings** (one row; it cannot be added or deleted). Groups and defaults:
+
+- **Polling**: poll interval in minutes (default 15, at least 1); the flood guard (default 200),
+  a cap on how many matching new items one poll of one source
+  may add to inboxes; the rest are skipped and counted.
+- **Retention**: delete inbox items after N days (default 90); keep at most N inbox items per
+  workspace (default 5000); keep recent items for N days (default 7); keep audit entries for N
+  days (default 365, at least 30). The scheduler applies these once a day at 03:15 UTC.
+  Events are deleted after 30 days; this is fixed.
+- **Quotas**: see above.
+- **Security**: "Require second factor". Administrators always need one; tick this to ask it of
+  every user. Users without one are then sent to set it up at their next page.
+- **Features**: turn the RSS source type on or off (default on) and the GitHub advisories
+  source type on or off (default off); and the "legacy feed user" (the user whose personal
+  workspace the old `/feed.xml` address serves; the address answers 404 when none is set or that
+  user is inactive).
+- **Scheduler**: the last heartbeat time, read-only.
+
+Saving writes an audit entry that lists the **names** of the fields you changed, not their
+values.
+
+- Action **Send a test email to myself**: select the settings row on the list page and choose it.
+  It sends one message to your own address and says whether it worked (needs `EMAIL_HOST`
+  configured on the server and an email address on your account). Each use is written to the
+  audit log.
+
+## The health page
+
+- **Instance health** is at `/admin/health/` and is linked from the Instance settings page.
+- It shows: scheduler status and last heartbeat (stale after 180 seconds), the process holding
+  the scheduler lease, the last poll, the number of sources; **failing sources** (5 or more failed
+  polls in a row, with the last error); the last backup success and failure; and whether email is
+  configured.
+- The alert emails come from the same report. Read what each one means and what to do in the
+  [operator guide](OPERATIONS_V2.md#alerts).
+- Under **Sources** in the admin you can open any source (address with passwords hidden) and
+  delete a broken one. Sources are shared between workspaces; deleting one removes it for every
+  subscriber.
+
+## The audit log
+
+- Admin, **Audit entries**. It is read-only: nobody, not even a superuser, can add, change or
+  delete entries in the admin. Entries are removed only after the retention period.
+- Each entry has the time, the action, who did it, the target, the workspace, the IP address
+  and some detail. Filter by action or date; search by actor or target.
+- The IP address is the client address as the reverse proxy reports it (see
+  `TRUST_PROXY_HEADERS` in the [operator guide](OPERATIONS_V2.md#client-addresses-and-trust_proxy_headers)).
+  It is personal data and is deleted with the entry.
+- Actions recorded: sign in, failed sign in, sign out, password change and reset, email change,
+  second factor added and removed, recovery code used, user invited, deactivated and reactivated,
+  instance settings changed, feed link created and revoked, data exported, test email sent.
+- A failed sign-in for a name that is not an account records no name, so typed passwords or
+  mistyped names never end up in the log. Details never hold secrets or workspace content.
+- Kept 365 days by default (see Retention above).
+
+## What administrators cannot see, and why
+
+- **Workspace content is not in the admin.** There is no admin page for inbox items, articles,
+  wordlists, subscriptions or feed links, and there is no way to sign in as another user. The
+  design reason: a user's subscriptions and wordlists show what they care about, and the
+  administrator's job (accounts, limits, health) does not need it. This also means a hostile or
+  curious administrator account cannot browse other people's data through the site.
+- **What you do see** about users: username, email address, display name, time zone, role
+  flags, and when the account was created and last signed in (Django's user page). About
+  workspaces: name, kind and members. About sources: kind, masked address, status and errors.
+- Feed link tokens are stored only as hashes and are shown to the user once; nobody can read a
+  link back, and the data export a user can download leaves them out.
+- Second-factor secrets are not shown in the admin.
+- **This is a limit of the site, not of the server.** Whoever can open the database, the backups
+  or a shell on the server (the operator) can read everything. Treat the operator role and the
+  backups as fully trusted, and keep dump files private (mode 0600, as the backup script writes
+  them).
+- Users can download everything about themselves from their account settings ("Export my data");
+  a download is written to the audit log. See the
+  [privacy data map](security/privacy-data-map.md).

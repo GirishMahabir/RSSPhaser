@@ -1,9 +1,15 @@
-# RSSPhaser v2 threat model (draft)
+# RSSPhaser v2 threat model
 
-Status: draft written at M1; the design requires it before M3 ([design section 6](../V2_DESIGN.md#6-security-and-privacy)).
-Mitigations below are design intent. A milestone shows when each is built (milestones
-in [design section 10](../V2_DESIGN.md#10-delivery-milestones)); nothing here is
-verified yet unless M1 delivered it. Not legal advice.
+Status: updated at the end of M3 (the design requires it before M3,
+[design section 6](../V2_DESIGN.md#6-security-and-privacy)). The table below is design intent
+with the milestone that builds each mitigation. The [M3 controls](#m3-controls-built-and-tested)
+section lists what M3 delivered and the tests that show it, and
+[Remaining risks](#remaining-risks) lists what is still open. Mitigations of later milestones
+(M5, M6) are not built yet. Not legal advice. See also the
+[privacy data map](privacy-data-map.md).
+
+Words in short: SSRF is Server-Side Request Forgery, IDOR is Insecure Direct Object Reference,
+TOTP is a time-based one-time password (authenticator app codes), IP is Internet Protocol.
 
 ## Assets
 
@@ -44,12 +50,62 @@ verified yet unless M1 delivered it. Not legal advice.
 | Brute force against sign-in | allauth rate limits (on `/accounts/login/` and, because `/admin/login/` redirects to it, on the admin sign-in) with counters in the shared database cache; second factor mandatory for administrators; session list and sign-out of other sessions; 12-hour sessions | 3.1, 3.7 | M1 (allauth's default sign-in limits on `/accounts/login/` and `/admin/login/`, 12-hour sessions), M3 (second factor, session list) |
 | Supply chain (dependencies, image) | Hash-locked requirements ([ADR 0006](../adr/0006-lock-with-uv-install-with-pip.md)); Dependabot; pip-audit and image scan in CI; SBOM per release; image base pinned by digest; hardened container | 3.1, 9 | M1 (lock, audit), M3 (hardening) |
 
+## M3 controls built and tested
+
+Test names are in the files named; they run in the project's test suite (SQLite, MariaDB and
+PostgreSQL). "Done" means the control exists in code and the named test covers it; it does not
+mean the control was tried on a production instance.
+
+| Threat | Control (done in M3) | Tests |
+|---|---|---|
+| Brute force against sign-in | Failed sign-ins limited per address and per login name (allauth); expensive actions limited per caller; administrators need a second factor in every session; session list with sign-out of other sessions | `core/tests/test_throttle.py`: `test_failed_sign_ins_limited`, `test_preview_throttled_after_limit`; `accounts/tests/test_second_factor.py`: `test_staff_without_totp_cannot_reach_admin_or_pages`, `test_password_only_session_must_enter_a_code_once_the_app_exists`, `test_unproven_session_cannot_reach_recovery_codes_with_the_password` |
+| Account takeover by a stolen or reset second factor | Recovery codes end when the app is reset; authenticator secrets never shown in the admin; every removal audit-logged | `test_second_factor.py`: `test_admin_never_shows_a_second_factor_secret`, `test_admin_reset_ends_the_old_recovery_codes`, `test_admin_deleting_an_authenticator_is_recorded` |
+| Forged client address (audit and throttles) | Right-most `X-Forwarded-For` entry when `TRUST_PROXY_HEADERS` is on, else the connection address | `core/tests/test_audit.py`: `test_client_ip_ignores_forged_forwarded_entries`, `test_client_ip_falls_back_when_the_forwarded_entry_is_not_an_address` |
+| Forged Host header in emailed links | Every emailed link is built from `PUBLIC_BASE_URL` | `accounts/tests/test_invitations.py`: `test_invitation_and_reset_mails_carry_no_forged_domain`, `test_email_confirmation_mail_carries_no_forged_domain` |
+| Reused or old invitation link | Links work once and expire after 3 days | `test_invitations.py`: `test_invitation_link_single_use_and_expiry`, `test_expired_invitation_link_is_refused` |
+| Spam and resource abuse | Quotas on subscriptions, wordlists, terms and feed links; bulk actions stop at the limit | `core/tests/test_quotas.py` (all), for example `test_check_room_limits_and_zero_means_unlimited` |
+| Untraceable actions | Audit log of security-relevant actions, read-only in the admin, pruned by age, kept after the user is deleted | `test_audit.py`: `test_audit_admin_is_read_only`, `test_entry_survives_user_deletion`, `test_prune_audit_and_events`, `test_instance_settings_change_records_field_names_only` |
+| Secrets in logs | Feed tokens hidden in application and access logs; failed sign-ins for unknown names store no target | `core/tests/test_logging.py`: `test_formatters_redact_feed_token_in_message`; `test_gunicorn_logging.py`: `test_access_log_atoms_redact_the_token`; `test_audit.py`: `test_failed_sign_in_for_an_unknown_login_stores_no_target` |
+| Probing for `/metrics` | Exists only with `METRICS_TOKEN`; every other request gets the ordinary 404, for every method | `core/tests/test_metrics.py`: `test_metrics_hidden_without_valid_token`, `test_metrics_unsafe_methods_without_token_look_like_an_unknown_page` |
+| Silent failure of polling, sources or backups | Health page and email alerts (one on raise, a daily reminder, one on resolve) | `core/tests/test_alerts.py`: `test_alert_sent_once_reminded_daily_and_resolved`, `test_polling_stalled_detected`, `test_backup_failure_alert`; `test_instance_health.py` |
+| Data loss | Daily database dump, 14 kept, failure recorded, dumps readable by the owner only | `core/tests/test_backup_script.py`: `test_success_keeps_the_newest_fourteen_and_writes_last_success`, `test_failure_leaves_no_new_dump_or_partial_and_writes_last_failure` |
+| Compromised container | Read-only file system, no new privileges, no capabilities, process and memory limits, images pinned by digest, bootstrap variables hidden from `web` and `scheduler` | `core/tests/test_compose_hardening.py` (all) |
+| Over-wide administrator view | No admin pages for workspace content; no "sign in as"; authenticator data hidden | `test_audit.py`: `test_audit_admin_is_read_only`; `test_second_factor.py`: `test_admin_never_shows_a_second_factor_secret` |
+| Data export abuse | The export needs sign-in, is throttled, never holds secrets, is never cached | `accounts/tests/test_export.py`: `test_export_needs_sign_in_and_is_throttled`, `test_export_never_contains_secrets`, `test_download_is_never_cached` |
+
+## Remaining risks
+
+- **Second-factor enrolment is first come, first served.** Whoever holds a password before the
+  account has a second factor can enrol one. Mitigation is procedural: set it up at the first
+  sign-in (operator and administrator guides). The invitation email does not say so.
+- **Alerts run inside the scheduler.** A dead scheduler cannot send the "polling stalled" email.
+  An outside check is needed (operator guide).
+- **Deleting a user is not audit-logged.** The action name `user_deleted` exists, but nothing
+  records it.
+- **Sign-in library behind a proxy.** allauth's per-address limit on failed sign-ins and its
+  session list use the connection address (the proxy's), because `ALLAUTH_TRUSTED_PROXY_COUNT` is
+  not set. All visitors then share one address bucket there. Not tested with a proxy.
+- **Trusting the proxy header.** With `TRUST_PROXY_HEADERS` on and no proxy in front, a client can
+  choose the address that the audit log records; with it off behind a proxy, every entry shows the
+  proxy's address. The operator must set it to match the deployment.
+- **Operator and backups are fully trusted.** Dumps are compressed, not encrypted, and hold
+  every user's data. A deletion in the site does not remove a person from older backups.
+- **Outbound fetching limits.** No outbound HTTP proxy in v2.0; DNS lookups are outside the
+  60-second fetch deadline; host-specific NAT64 prefixes are not detected by the private-address
+  check, so such a network could let the scheduler reach an internal IPv4 address.
+- **`/metrics` uses one static bearer token.** Serve the site over HTTPS only, and restrict
+  `/metrics` to the monitoring host in the proxy.
+- **Not verified.** Image digests against the registry; SPF, DKIM and DMARC with a real provider;
+  the nginx example against a real certificate and site; every Docker command in the guides.
+- **Events** are deleted after 30 days whether processed or not, as no consumer exists in v2.0.
+
 ## Open items
 
 - OPML import: `defusedxml` is still the right choice to confirm at build (section 6).
 - Setting names for allauth email-change confirmation to confirm at build (3.7).
-- Rate-limit numbers, quota values and retention for audit data are not yet decided.
+- Mitigations of M5 and M6 (add-by-link, digest previews, logos, digest spam controls) are not
+  built yet. Rate-limit numbers, quota values and audit retention were decided in M3 (see the
+  [administrator guide](../ADMIN_GUIDE.md)).
 - Third-party adapters run with full trust; the review process for them is undecided.
 - Staging holds production data; its access controls and dump handling follow section 8 and need a runbook.
-- Operator guide: reverse proxy, TLS, `CSRF_TRUSTED_ORIGINS` (sections 3.7, 7).
-- Review this model again before M3 starts and before the v2.0.0 go/no-go.
+- Review this model again before the v2.0.0 go/no-go.

@@ -1,0 +1,78 @@
+# RSSPhaser v2 privacy data map
+
+This lists what RSSPhaser v2 stores about people, where, for how long, who can see it, and how
+it is exported or deleted. **It is not legal advice.** It describes the software, not your
+legal duties as the operator of an instance; ask a lawyer about those.
+
+Words in short: IP is Internet Protocol (the network address of a visitor); the audit log is the
+list of security-relevant actions; a workspace is one user's space for subscriptions, wordlists
+and inbox; "operator" means whoever runs the server and database.
+
+Each row was read from the models and code named in the last column of the table at the end.
+Nothing here was measured on a running instance.
+
+## Who can see what
+
+- **The user** sees their own data in the site.
+- **Administrators** (the admin at `/admin/`) see accounts, workspace names and members, sources
+  (address with credentials removed and the query string hidden), the audit log and the health
+  page. They do **not** see wordlists, subscriptions, inboxes, read marks or feed links, and
+  cannot sign in as another user. See the [administrator guide](../ADMIN_GUIDE.md#what-administrators-cannot-see-and-why).
+- **The operator** can read everything: the database, the backups and the container logs. This
+  is outside what the site can restrict.
+
+## Stored data
+
+| Category | What is stored | Where | Kept | Who can see it | Export and deletion |
+|---|---|---|---|---|---|
+| Accounts | Username, email address, display name, time zone, password (as a hash, never the password), staff and superuser flags, join and last sign-in times; the verified-address record kept by the sign-in library | Database tables `accounts_user` and the sign-in library's email table | Until the account is deleted | The user; administrators | Export: account section of "Export my data" (username, email, display name, time zone, join date). Deletion: an administrator deletes the user in the admin; there is no self-service delete in v2.0 |
+| Second factor | The authenticator app's secret and recovery codes | Database (sign-in library's authenticator table) | Until removed or the account is deleted | The user; nobody else: the admin lists type and dates but never the secret | Not in the export. An administrator can remove them (audit-logged) |
+| Workspaces | Name, slug, kind, members and their roles | Database (`accounts_workspace`, membership table) | Until the workspace or user is deleted; a personal workspace goes with its user | Members; administrators (name and members) | Export: workspace name, slug and the user's role. Deleted with the user |
+| Wordlists | List names and terms (the words a user filters for), with mode, include/exclude, weight, enabled | Database, per workspace | Until the user deletes them or the workspace goes | Members of the workspace only | Export: all lists and terms. Deleted with the workspace |
+| Subscriptions | Label, which source, switches, which wordlists apply. The source holds the feed address, which can carry a secret in its query string | Database, per workspace; the source record is shared between workspaces | Until the user removes it or the workspace goes. Whether an unused source record is deleted afterwards: **not verified** | Members of the workspace. Administrators see the source with the query string hidden | Export: label, kind, address, switches. Deleted with the workspace |
+| Articles | Title, link, text and HTML (cleaned) of items that matched, from public feeds | Database, shared between workspaces | An article is deleted when it is in no inbox and no longer in its source's feed. Inbox items: deleted after 90 days (`retention_inbox_days`) and beyond 5000 per workspace (`retention_inbox_max_items`) by default; "recent items" kept 7 days. The daily clean-up runs at 03:15 UTC | Members whose inbox holds the match. Administrators: no | Export: only the number of inbox items. Deleted by the rules above, and with the workspace |
+| Inbox marks | Per user and inbox item: when it was read, when it was dismissed | Database | Until the inbox item is deleted or the user is deleted | The user | Not in the export. Deleted with the item or user |
+| Feed links | Label, workspace, created, last used (at most once an hour) and revoked times. The token itself is not stored, only a hash | Database | Until the user is deleted. Revoked links stay listed as revoked | The user (token shown once). Administrators: no | Export: label, workspace, times, never the token. Deactivating a user revokes their links |
+| Audit log | Time, action, actor's username at the time, target, workspace, **IP address**, small detail (never secrets or content). Failed sign-ins record the account name only when the account exists | Database (`core_auditentry`) | 365 days by default (`retention_audit_days`, at least 30); pruned by the daily clean-up | Administrators (read-only). The user does not see their own entries | Not in the export (the export of data is itself recorded). Entries survive a user's deletion: the username stays as plain text, and the link to the user is cleared. Deleted only by age. Deleting a user is not recorded (**gap**; see the threat model) |
+| Sessions | Django session (who is signed in), and the sign-in library's session record with the **IP address and browser name** and the last-seen time | Database | Sessions last 12 hours; expired ones are deleted by the daily clean-up. How soon the sign-in library's own record goes: **not verified** | The user sees their own list at `/accounts/sessions/`; the operator | Not in the export. The user can sign out other sessions. Deleted with the user |
+| Rate-limit counters | A counter per action and caller; for visitors who are not signed in the caller is the **IP address** | Database (throttle table and cache table) | Counters older than one hour are pruned by the daily clean-up | Operator only | Not exported. Deleted by age |
+| Events | A note that new items matched, with item numbers and the source number; no text | Database | 30 days, processed or not (nothing reads them yet) | Administrators (list in the admin) | Not exported. Deleted by age and with the workspace |
+| Alert state | Which alert keys are open and when they were sent | Database | Until overwritten | Operator | Not personal data |
+| Email | Your SMTP provider receives the address and message of every invitation, reset, confirmation and alert, and may keep its own logs | Outside RSSPhaser | Set by the provider | The provider | Ask the provider |
+| Logs | JSON lines on the container's standard output: request time, path (feed tokens hidden), status, request ID. The web server's access log includes the connection address, which behind a reverse proxy is the proxy's address | Docker's log store on the host | Depends on the Docker log driver; `compose.v2.yml` sets none, so Docker's own default applies (**not verified** here: check rotation on your host) | Operator | Not exported. Remove by removing the container logs |
+| Backups | A complete copy of the database, all categories above | The `backups` volume; copies you make | Newest 14 dumps in the volume; copies off the host as long as you keep them | Operator (dumps are readable only by their owner) | A deletion in the site does **not** remove the person from older backups; they leave when the backups are deleted |
+
+## The user's own export
+
+- A signed-in user downloads a JSON file from account settings ("Export my data"). It is limited
+  to 5 downloads an hour and written to the audit log.
+- It holds: account details, the workspaces the user belongs to with their role, each
+  workspace's wordlists and terms and subscriptions, the number of inbox items, and the user's
+  feed links (without tokens).
+- It leaves out secrets (password hash, second-factor data, tokens, sessions), other members'
+  details, the audit log entries about the user, read and dismissed marks, and the articles
+  themselves (these come from public feeds).
+
+## Practical notes for the operator
+
+- Tell users what the table says about them; the audit log and sessions keep IP addresses, and
+  the email provider keeps what you send.
+- Deleting a user removes their personal workspace and everything in it at once. It cannot be
+  undone except from a backup.
+- Backups cannot be edited per person. Keep their retention short, store them where only the
+  operator can read them, and restore with care: a restore brings deleted people back.
+- Behind a reverse proxy, the sign-in library's own session list and its sign-in limit use the
+  connection address (the proxy's), not the forwarded client address; the audit log and the
+  throttles of RSSPhaser itself use the forwarded one. See the limits in the
+  [operator guide](../OPERATIONS_V2.md#limits-to-know-about).
+
+## Code read for this document
+
+`rssphaser/accounts/models.py`, `rssphaser/accounts/export.py`, `rssphaser/accounts/services.py`,
+`rssphaser/core/models.py`, `rssphaser/core/audit.py`, `rssphaser/core/throttle.py`,
+`rssphaser/core/net.py`, `rssphaser/core/admin.py`, `rssphaser/sources/retention.py`,
+`rssphaser/sources/masking.py`, `rssphaser/sources/admin.py`, `rssphaser/sources/pipeline.py`
+(events), `rssphaser/articles/models.py`, `rssphaser/feeds/models.py`,
+`rssphaser/feeds/services.py`, `rssphaser/filtering/models.py`, `rssphaser/settings.py`
+(sessions, logging), `compose.v2.yml`, `deploy/backup.sh`, and the sign-in library's
+`usersessions` model for the IP address and browser name.

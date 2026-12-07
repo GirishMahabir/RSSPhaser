@@ -257,6 +257,16 @@ above and is unaffected. See the [design](docs/V2_DESIGN.md), the
 [decision records](docs/adr/) and the
 [threat model](docs/security/threat-model.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Running and managing a v2 instance:
+
+- [Operator guide](docs/OPERATIONS_V2.md): first start, reverse proxy and TLS, email, backups and
+  restore, upgrades, health, alerts and metrics.
+- [Administrator guide](docs/ADMIN_GUIDE.md): inviting users, deactivating them, quotas,
+  instance settings, audit log.
+- [Privacy data map](docs/security/privacy-data-map.md) and [CHANGELOG](CHANGELOG.md).
+- Examples: [.env.v2.example](.env.v2.example), [deploy/nginx.example.conf](deploy/nginx.example.conf),
+  [deploy/maintenance.html](deploy/maintenance.html).
+
 Run locally with SQLite:
 
 ```bash
