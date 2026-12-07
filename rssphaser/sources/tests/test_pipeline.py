@@ -215,6 +215,30 @@ def test_changed_content_updates_article(adapter, source, alice):
     assert InboxItem.objects.count() == 1
 
 
+def test_withdrawn_advisory_with_unchanged_text_is_updated(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult("ok", items=[make_item(1, extra={"withdrawn": False})])
+    poll(source)
+    adapter.result = FetchResult("ok", items=[make_item(1, extra={"withdrawn": True})])
+    later = NOW + timedelta(hours=1)
+    poll(source, now=later)
+    article = Article.objects.get()
+    assert article.withdrawn is True
+    assert article.extra == {"withdrawn": True}
+    assert article.updated_at == later
+
+
+def test_changed_extra_alone_updates_article(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult("ok", items=[make_item(1, extra={"severity": "low"})])
+    poll(source)
+    adapter.result = FetchResult("ok", items=[make_item(1, extra={"severity": "high"})])
+    later = NOW + timedelta(hours=1)
+    poll(source, now=later)
+    article = Article.objects.get()
+    assert (article.extra, article.updated_at) == ({"severity": "high"}, later)
+
+
 def test_ok_result_stores_validators_and_cursor(adapter, source, alice):
     Source.objects.filter(pk=source.pk).update(cursor={"kept": 1}, consecutive_failures=2)
     state = {"etag": '"v2"', "last_modified": "Tue, 01 Dec 2026", "updated_since": "2026-12-05"}

@@ -299,14 +299,14 @@ def _existing_articles(source: Source, items: list[NormalizedItem]) -> dict[str,
 def _update_changed_articles(
     existing: dict[str, Article], items: list[NormalizedItem], now: datetime
 ) -> None:
-    """Rewrite stored articles whose content changed at the source, and mark them updated."""
+    """Rewrite stored articles that changed at the source, and mark them updated."""
     changed = []
     for item in items:
         article = existing.get(item.dedup_id)
         if article is None:
             continue
         fields = _article_fields(item)
-        if article.content_hash == fields["content_hash"]:
+        if not _has_changed(article, fields):
             continue
         for name, value in fields.items():
             setattr(article, name, value)
@@ -314,6 +314,15 @@ def _update_changed_articles(
         changed.append(article)
     if changed:
         Article.objects.bulk_update(changed, [*ARTICLE_CONTENT_FIELDS, "updated_at"])
+
+
+def _has_changed(article: Article, fields: dict) -> bool:
+    """True when the item differs from the stored article. The content hash covers title, link
+    and text only, so an advisory withdrawn without a text change needs the other checks."""
+    content_changed = article.content_hash != fields["content_hash"]
+    withdrawn_changed = article.withdrawn != fields["withdrawn"]
+    extra_changed = article.extra != fields["extra"]
+    return content_changed or withdrawn_changed or extra_changed
 
 
 def _article_fields(item: NormalizedItem) -> dict:
