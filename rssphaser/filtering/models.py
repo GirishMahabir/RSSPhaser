@@ -4,12 +4,7 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from rssphaser.core.fields import ExactCharField
-from rssphaser.filtering.engine import normalize
-
-
-def list_name_key(name: str) -> str:
-    """The normalized form that decides whether two list names are the same."""
-    return normalize(name.strip())
+from rssphaser.filtering.engine import normalized_key
 
 
 class KeywordList(models.Model):
@@ -33,7 +28,7 @@ class KeywordList(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
-        self.name_key = list_name_key(self.name)
+        self.name_key = normalized_key(self.name)
         update_fields = kwargs.get("update_fields")
         if update_fields is not None and "name" in update_fields:
             kwargs["update_fields"] = {*update_fields, "name_key"}
@@ -63,7 +58,7 @@ class Keyword(models.Model):
         return self.term
 
     def clean(self):
-        if not any(ch.isalnum() for ch in normalize(self.term.strip())):
+        if not any(ch.isalnum() for ch in normalized_key(self.term)):
             raise ValidationError(
                 {"term": _("A term needs at least one letter or digit.")}, code="no_alphanumeric"
             )

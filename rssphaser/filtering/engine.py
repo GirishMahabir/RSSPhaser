@@ -8,6 +8,11 @@ def normalize(text: str) -> str:
     return unicodedata.normalize("NFKC", text).casefold()
 
 
+def normalized_key(text: str) -> str:
+    """The form in which names and terms people type are compared: trimmed, then normalized."""
+    return normalize(text.strip())
+
+
 @dataclass(frozen=True)
 class Term:
     display: str
@@ -17,7 +22,7 @@ class Term:
 
     @classmethod
     def of(cls, display: str, mode: str = "word", weight: int = 1) -> "Term":
-        return cls(display, normalize(display.strip()), mode, weight)
+        return cls(display, normalized_key(display), mode, weight)
 
 
 @dataclass(frozen=True)

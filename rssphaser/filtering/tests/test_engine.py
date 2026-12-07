@@ -7,6 +7,7 @@ from rssphaser.filtering.engine import (
     Term,
     match,
     normalize,
+    normalized_key,
     term_in,
 )
 
@@ -80,3 +81,6 @@ class MatchTests(SimpleTestCase):
 
     def test_normalize(self):
         self.assertEqual(normalize("ＡＩ Straße"), "ai strasse")
+
+    def test_normalized_key_trims_first(self):
+        self.assertEqual(normalized_key("  ＡＩ Straße\n"), "ai strasse")

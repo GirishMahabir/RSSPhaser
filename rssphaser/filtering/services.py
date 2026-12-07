@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from rssphaser.articles.models import RecentItem
-from rssphaser.filtering.engine import ListRule, RuleSet, Term, match, normalize
+from rssphaser.filtering.engine import ListRule, RuleSet, Term, match, normalized_key
 from rssphaser.filtering.models import Keyword, KeywordList
 from rssphaser.sources.content import safe_link
 from rssphaser.sources.models import Subscription
@@ -26,7 +26,7 @@ def ensure_general_list(workspace) -> KeywordList:
         return workspace.general_list
     keyword_list, _ = KeywordList.objects.get_or_create(
         workspace=workspace,
-        name_key=normalize(GENERAL_LIST_NAME),
+        name_key=normalized_key(GENERAL_LIST_NAME),
         defaults={"name": GENERAL_LIST_NAME},
     )
     workspace.general_list = keyword_list

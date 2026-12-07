@@ -1,7 +1,8 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from rssphaser.filtering.models import Keyword, KeywordList, list_name_key
+from rssphaser.filtering.engine import normalized_key
+from rssphaser.filtering.models import Keyword, KeywordList
 from rssphaser.filtering.services import is_general_list
 
 MAX_BULK_LINES = 500
@@ -27,7 +28,7 @@ class WordlistForm(forms.Form):
     def clean_name(self):
         name = self.cleaned_data["name"]
         same_name = KeywordList.objects.filter(
-            workspace=self.workspace, name_key=list_name_key(name)
+            workspace=self.workspace, name_key=normalized_key(name)
         )
         if self.instance is not None:
             same_name = same_name.exclude(pk=self.instance.pk)

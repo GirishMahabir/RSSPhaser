@@ -7,7 +7,7 @@ import yaml
 from django.conf import settings
 from django.utils.translation import gettext as _
 
-from rssphaser.filtering.engine import normalize
+from rssphaser.filtering.engine import normalized_key
 from rssphaser.filtering.models import Keyword
 from rssphaser.filtering.services import add_keywords_from_text, ensure_general_list
 from rssphaser.sources.services import AdapterDisabledError, subscribe_with_status
@@ -123,7 +123,8 @@ def _add_keywords(workspace, keywords) -> int:
     """Add the new enabled keywords to the general list as include terms."""
     general_list = ensure_general_list(workspace)
     known = {
-        (normalize(term), mode) for term, mode in general_list.keywords.values_list("term", "mode")
+        (normalized_key(term), mode)
+        for term, mode in general_list.keywords.values_list("term", "mode")
     }
     added = 0
     for mode in Keyword.Mode.values:
@@ -132,7 +133,7 @@ def _add_keywords(workspace, keywords) -> int:
             for keyword in keywords
             if keyword.enabled
             and keyword.mode == mode
-            and (normalize(keyword.term), mode) not in known
+            and (normalized_key(keyword.term), mode) not in known
         ]
         if terms:
             result = add_keywords_from_text(
