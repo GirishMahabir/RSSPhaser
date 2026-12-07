@@ -96,7 +96,9 @@ def test_workspace_switcher_only_with_two_workspaces(client, db, django_user_mod
     assert b'class="switcher"' not in client.get(url).content
     team = Workspace.objects.create(name="Team", slug="team-x", kind=Workspace.Kind.TEAM)
     WorkspaceMember.objects.create(workspace=team, user=user, role="member")
-    assert b'class="switcher"' in client.get(url).content
+    content = client.get(url).content.decode()
+    assert 'class="switcher"' in content
+    assert '<a href="/w/team-x/">Team</a>' in content
 
 
 def test_project_static_files_are_discoverable():

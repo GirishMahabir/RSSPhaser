@@ -2,6 +2,7 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from rssphaser.accounts.models import Workspace
+from rssphaser.accounts.services import user_workspaces
 
 
 class FeedLinkForm(forms.Form):
@@ -13,8 +14,3 @@ class FeedLinkForm(forms.Form):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["workspace"].queryset = user_workspaces(user)
-
-
-def user_workspaces(user):
-    """The workspaces `user` belongs to, by name."""
-    return Workspace.objects.filter(memberships__user=user).order_by("name")

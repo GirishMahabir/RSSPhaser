@@ -1,13 +1,9 @@
-from rssphaser.accounts.models import WorkspaceMember
+from rssphaser.accounts.services import user_workspaces
 
 
 def site(request):
-    memberships = []
+    workspaces = []
     user = getattr(request, "user", None)
     if user is not None and user.is_authenticated:
-        memberships = list(
-            WorkspaceMember.objects.filter(user=user)
-            .select_related("workspace")
-            .order_by("workspace__name")
-        )
-    return {"site_name": "RSSPhaser", "user_workspaces": memberships}
+        workspaces = list(user_workspaces(user))
+    return {"site_name": "RSSPhaser", "user_workspaces": workspaces}

@@ -13,8 +13,8 @@
   </nav>
   {% if user_workspaces|length > 1 %}
   <ul class="switcher" aria-label="{% translate 'Workspaces' %}">
-    {% for membership in user_workspaces %}
-    <li><a href="{% url 'workspace_dashboard' slug=membership.workspace.slug %}">{{ membership.workspace.name }}</a></li>
+    {% for user_workspace in user_workspaces %}
+    <li><a href="{% url 'workspace_dashboard' slug=user_workspace.slug %}">{{ user_workspace.name }}</a></li>
     {% endfor %}
   </ul>
   {% endif %}

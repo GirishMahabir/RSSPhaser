@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils.text import slugify
 
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
@@ -12,6 +13,11 @@ def unique_workspace_slug(base: str) -> str:
         n += 1
         candidate = f"{slug}-{n}"
     return candidate
+
+
+def user_workspaces(user: User) -> QuerySet[Workspace]:
+    """The workspaces ``user`` belongs to, by name."""
+    return Workspace.objects.filter(memberships__user=user).order_by("name")
 
 
 def ensure_personal_workspace(user: User) -> Workspace:
