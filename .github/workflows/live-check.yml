@@ -15,7 +15,6 @@ jobs:
       DB_ENGINE: sqlite
       PUBLIC_BASE_URL: https://ci.example.org
       SECRET_KEY: ci-only-0123456789abcdef0123456789abcdef0123456789abcdef01234567 # CI only
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       ADAPTER_GITHUB_ADVISORIES_LIVE: "1"
     steps:
       - uses: actions/checkout@v4
@@ -28,3 +27,5 @@ jobs:
       - run: pip install --require-hashes -r requirements/dev.txt
       - run: python manage.py migrate
       - run: python manage.py check_adapters --live
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
