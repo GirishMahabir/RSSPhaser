@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "rssphaser.filtering",
     "rssphaser.sources",
     "rssphaser.articles",
+    "rssphaser.feeds",
 ]
 
 MIDDLEWARE = [
@@ -179,7 +180,12 @@ STORAGES = {
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "filters": {"redact_feed_token": {"()": "rssphaser.core.gunicorn_logging.RedactTokenFilter"}},
     "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        # Django logs the path of every 404, and a feed link's token is part of its path.
+        "django.request": {"filters": ["redact_feed_token"]},
+    },
     "root": {"handlers": ["console"], "level": env.str("LOG_LEVEL", "INFO")},
 }
 

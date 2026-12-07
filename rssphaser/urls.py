@@ -9,5 +9,6 @@ admin.site.login = secure_admin_login(admin.site.login)
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/", include("allauth.urls")),
+    path("", include("rssphaser.feeds.urls")),
     path("", include("rssphaser.core.urls")),
 ]

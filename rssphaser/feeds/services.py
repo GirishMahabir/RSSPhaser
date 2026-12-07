@@ -1,0 +1,54 @@
+import hashlib
+import secrets
+from datetime import timedelta
+
+from django.utils import timezone
+
+from rssphaser.feeds.models import FeedLink
+
+LAST_USED_UPDATE_INTERVAL = timedelta(hours=1)
+
+
+def hash_token(token: str) -> str:
+    """The value stored and looked up for ``token``: the token itself is never kept."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def create_feed_link(user, workspace, label: str) -> tuple[FeedLink, str]:
+    """Create a link and return it with its plain token, which is shown only once."""
+    token = secrets.token_urlsafe(32)
+    link = FeedLink.objects.create(
+        user=user, workspace=workspace, label=label, token_hash=hash_token(token)
+    )
+    return link, token
+
+
+def resolve(token: str) -> FeedLink | None:
+    """The active link for ``token``, or None when it is unknown or revoked."""
+    link = (
+        FeedLink.objects.select_related("workspace")
+        .filter(token_hash=hash_token(token), revoked_at__isnull=True)
+        .first()
+    )
+    if link is not None:
+        _record_use(link)
+    return link
+
+
+def revoke(link: FeedLink) -> None:
+    """Stop the link from working; revoking twice keeps the first time."""
+    if link.revoked_at is None:
+        link.revoked_at = timezone.now()
+        link.save(update_fields=["revoked_at"])
+
+
+def _record_use(link: FeedLink) -> None:
+    """Touch ``last_used_at`` at most once per hour, so feed polling does not write each time."""
+    now = timezone.now()
+    used_recently = link.last_used_at is not None and now - link.last_used_at < (
+        LAST_USED_UPDATE_INTERVAL
+    )
+    if used_recently:
+        return
+    FeedLink.objects.filter(pk=link.pk).update(last_used_at=now)
+    link.last_used_at = now

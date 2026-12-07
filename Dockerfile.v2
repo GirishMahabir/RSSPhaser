@@ -20,4 +20,4 @@ RUN DJANGO_BUILD=1 python manage.py collectstatic --noinput
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 USER 10001
 EXPOSE 8000
-CMD ["gunicorn", "rssphaser.wsgi:application", "--bind", "0.0.0.0:8000", "--worker-class", "gthread", "--workers", "3", "--threads", "4", "--access-logfile", "-"]
+CMD ["gunicorn", "rssphaser.wsgi:application", "--bind", "0.0.0.0:8000", "--worker-class", "gthread", "--workers", "3", "--threads", "4", "--access-logfile", "-", "--logger-class", "rssphaser.core.gunicorn_logging.RedactingLogger"]
