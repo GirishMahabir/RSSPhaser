@@ -10,7 +10,7 @@ from django.contrib.auth import signals as auth_signals
 from django.dispatch import receiver
 
 from rssphaser.accounts.models import User, fold
-from rssphaser.core.audit import AuditAction, record
+from rssphaser.core.audit import AuditAction, record, second_factor_detail
 
 logger = logging.getLogger(__name__)
 
@@ -102,11 +102,6 @@ def record_recovery_code_used(sender, request, user, authenticator, **kwargs):
     # An app code is an ordinary sign-in, already recorded; a recovery code means a lost app.
     if authenticator.type == Authenticator.Type.RECOVERY_CODES:
         record(AuditAction.RECOVERY_CODES_USED, request=request, actor=user)
-
-
-def second_factor_detail(authenticator) -> dict:
-    """The audit detail of a second-factor entry: its type, never its secret."""
-    return {"type": str(authenticator.type)}
 
 
 def _existing_account_name(credentials: dict) -> str:

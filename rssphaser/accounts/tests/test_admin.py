@@ -1,7 +1,10 @@
 import pytest
+from allauth.account.models import EmailAddress
+from allauth.account.utils import filter_users_by_email
 from django.urls import reverse
 
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
+from rssphaser.accounts.services import store_verified_email
 
 
 def test_admin_lists_users_and_workspaces(admin_client):
@@ -190,3 +193,42 @@ def test_admin_deletes_user_whose_workspace_has_events(admin_client, django_user
     assert not User.objects.filter(pk=user.pk).exists()
     assert not Workspace.objects.filter(pk=workspace.pk).exists()
     assert not Event.objects.exists()
+
+
+def test_admin_email_change_replaces_the_verified_address(admin_client, django_user_model, client):
+    user = django_user_model.objects.create_user(
+        "movee", email="old@example.org", password="long-test-password-1"
+    )
+    store_verified_email(user)
+    url = reverse("admin:accounts_user_change", args=[user.pk])
+    response = admin_client.post(url, _change_form(user, email="new@example.org"))
+    assert response.status_code == 302
+
+    [address] = EmailAddress.objects.filter(user=user)
+    assert (address.email, address.verified, address.primary) == ("new@example.org", True, True)
+    assert filter_users_by_email("old@example.org") == []
+    assert filter_users_by_email("new@example.org") == [user]
+    signed_in = client.post(
+        reverse("account_login"), {"login": "old@example.org", "password": "long-test-password-1"}
+    )
+    assert signed_in.status_code == 200 and "_auth_user_id" not in client.session
+
+
+def test_admin_email_change_keeps_the_users_other_addresses(admin_client, django_user_model):
+    user = django_user_model.objects.create_user("movee", email="old@example.org")
+    store_verified_email(user)
+    EmailAddress.objects.create(user=user, email="spare@example.org", verified=True)
+    url = reverse("admin:accounts_user_change", args=[user.pk])
+    admin_client.post(url, _change_form(user, email="new@example.org"))
+    addresses = EmailAddress.objects.filter(user=user)
+    assert sorted(a.email for a in addresses) == ["new@example.org", "spare@example.org"]
+    assert addresses.get(primary=True).email == "new@example.org"
+
+
+def test_admin_edit_without_email_change_leaves_addresses_alone(admin_client, django_user_model):
+    user = django_user_model.objects.create_user("stay", email="stay@example.org")
+    EmailAddress.objects.create(user=user, email="stay@example.org", verified=False, primary=True)
+    url = reverse("admin:accounts_user_change", args=[user.pk])
+    admin_client.post(url, _change_form(user, display_name="Stay"))
+    [address] = EmailAddress.objects.filter(user=user)
+    assert not address.verified

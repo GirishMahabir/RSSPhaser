@@ -9,7 +9,8 @@ then the only pages they can reach are the ones of that step, sign-out and the p
 
 from allauth.account.authentication import get_authentication_records
 
-# allauth has no public way to add a record; this is what its own sign-in stage calls.
+# allauth internal (no public way to add a record), pinned with django-allauth==65.23.1;
+# test_staff_sets_up_totp_then_reaches_the_admin fails if an upgrade changes it.
 from allauth.account.internal.flows.login import record_authentication
 from allauth.mfa import signals as mfa_signals
 from allauth.mfa.models import Authenticator
@@ -91,8 +92,6 @@ class RequireSecondFactorMiddleware:
 
     def __call__(self, request):
         step = missing_step(request)
-        # Kept on the request so that later code can reuse the answer without new queries.
-        request.needs_second_factor = step is not None
         if step and not _is_exempt(request.path, step):
             return _redirect(request, reverse(step))
         return self.get_response(request)

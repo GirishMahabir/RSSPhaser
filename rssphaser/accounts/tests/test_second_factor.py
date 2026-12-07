@@ -109,17 +109,6 @@ def test_rule_reads_only_what_it_needs(staff, member, django_assert_num_queries)
         needs_second_factor(request_for(member))
 
 
-def test_middleware_keeps_the_answer_on_the_request(
-    client, member, required_for_everyone, totp_for, pass_second_factor
-):
-    totp_for(member)
-    client.force_login(member)
-    pass_second_factor(client, member)
-    response = client.get(inbox_url(member))
-    assert response.status_code == 200
-    assert response.wsgi_request.needs_second_factor is False
-
-
 # --- enforcement ---
 
 
@@ -456,3 +445,71 @@ def test_admin_bulk_deleting_authenticators_is_recorded(admin_client, admin_user
     removed = entries(AuditAction.SECOND_FACTOR_REMOVED)
     assert sorted(entry.target for entry in removed) == ["mia", "sam"]
     assert {entry.actor for entry in removed} == {admin_user}
+
+
+# --- an administrator's reset of a lost app also ends its recovery codes ---
+
+
+def test_admin_reset_ends_the_old_recovery_codes(
+    client, admin_client, admin_user, staff, totp_for, totp_code
+):
+    totp_for(staff)
+    old_code = RecoveryCodes.activate(staff).get_unused_codes()[0]
+    totp = Authenticator.objects.get(user=staff, type=Authenticator.Type.TOTP)
+    admin_client.post(reverse("admin:mfa_authenticator_delete", args=[totp.pk]), {"post": "yes"})
+
+    assert not Authenticator.objects.filter(user=staff).exists()
+    removed = entries(AuditAction.SECOND_FACTOR_REMOVED)
+    assert {entry.detail["type"] for entry in removed} == {"totp", "recovery_codes"}
+    assert {(entry.actor, entry.target) for entry in removed} == {(admin_user, "sam")}
+
+    totp_for(staff)  # the user sets up a new app
+    sign_in_with_password(client, "sam")
+    refused = client.post(reverse("mfa_authenticate"), {"code": old_code})
+    assert refused.status_code == 200 and not is_signed_in(client, staff)
+
+
+def test_admin_bulk_reset_ends_the_old_recovery_codes(admin_client, staff, member, totp_for):
+    for user in (staff, member):
+        totp_for(user)
+        RecoveryCodes.activate(user)
+    apps = Authenticator.objects.filter(user__in=[staff, member], type=Authenticator.Type.TOTP)
+    admin_client.post(
+        reverse("admin:mfa_authenticator_changelist"),
+        {
+            "action": "delete_selected",
+            "_selected_action": [str(pk) for pk in apps.values_list("pk", flat=True)],
+            "post": "yes",
+        },
+    )
+    assert not Authenticator.objects.filter(user__in=[staff, member]).exists()
+    removed = entries(AuditAction.SECOND_FACTOR_REMOVED)
+    assert sorted((entry.target, entry.detail["type"]) for entry in removed) == [
+        ("mia", "recovery_codes"),
+        ("mia", "totp"),
+        ("sam", "recovery_codes"),
+        ("sam", "totp"),
+    ]
+
+
+def test_session_passed_with_an_old_recovery_code_must_enter_a_new_code(
+    client, admin_client, staff, totp_for
+):
+    totp_for(staff)
+    old_code = RecoveryCodes.activate(staff).get_unused_codes()[0]
+    client.force_login(staff)
+    client.post(reverse("mfa_reauthenticate"), {"code": old_code})
+    assert client.get("/admin/").status_code == 200
+
+    totp = Authenticator.objects.get(user=staff, type=Authenticator.Type.TOTP)
+    admin_client.post(reverse("admin:mfa_authenticator_delete", args=[totp.pk]), {"post": "yes"})
+    totp_for(staff)  # a new app, set up elsewhere
+    assert_sent_to_enter_code(client.get("/admin/"))
+
+
+def test_admin_deleting_only_recovery_codes_records_one_removal(admin_client, staff):
+    RecoveryCodes.activate(staff)
+    codes = Authenticator.objects.get(user=staff)
+    admin_client.post(reverse("admin:mfa_authenticator_delete", args=[codes.pk]), {"post": "yes"})
+    [removed] = entries(AuditAction.SECOND_FACTOR_REMOVED)
+    assert removed.detail == {"type": "recovery_codes"}

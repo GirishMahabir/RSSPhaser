@@ -11,8 +11,8 @@ from django.utils.translation import gettext as _
 from rssphaser.accounts.forms import AdminUserChangeForm, InviteUserForm
 from rssphaser.accounts.invitations import invite_user
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
-from rssphaser.core.audit import AuditAction, record
-from rssphaser.core.audit_recorders import second_factor_detail
+from rssphaser.accounts.services import store_verified_email
+from rssphaser.core.audit import AuditAction, record, second_factor_detail
 
 
 @admin.register(User)
@@ -23,6 +23,13 @@ class UserAdmin(BaseUserAdmin):
         ("Preferences", {"fields": ("display_name", "time_zone")}),
     )
     list_display = ("username", "email", "display_name", "is_staff")
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if change and "email" in form.changed_data:
+            # allauth signs in and resets passwords by the addresses on record: the new one
+            # replaces the old, which must stop leading to this user.
+            store_verified_email(obj)
 
     def add_view(self, request, form_url="", extra_context=None):
         """Replace the "add user" page with an invitation: people choose their own password."""
@@ -107,6 +114,7 @@ class AuthenticatorAdmin(admin.ModelAdmin):
     list_display = ("user", "type", "created_at", "last_used_at")
     list_filter = ("type",)
     fields = ("user", "type", "created_at", "last_used_at")
+    raw_id_fields = ("user",)
 
     def has_add_permission(self, request):
         return False
@@ -114,16 +122,34 @@ class AuthenticatorAdmin(admin.ModelAdmin):
     def has_change_permission(self, request, obj=None):
         return False
 
-    # allauth's removal signal is not sent for admin deletions, so they are recorded here.
     def delete_model(self, request, obj):
         super().delete_model(request, obj)
-        _record_removal(request, obj)
+        _after_removal(request, [obj])
 
     def delete_queryset(self, request, queryset):
         removed = list(queryset.select_related("user"))
         super().delete_queryset(request, queryset)
-        for authenticator in removed:
-            _record_removal(request, authenticator)
+        _after_removal(request, removed)
+
+
+def _after_removal(request, removed):
+    """What allauth's own deactivation does and admin deletions bypass: no signal is sent, so
+    each removal is recorded here, and recovery codes left without an app are dropped."""
+    for authenticator in removed:
+        _record_removal(request, authenticator)
+    for user in {authenticator.user for authenticator in removed}:
+        _remove_dangling_recovery_codes(request, user)
+
+
+def _remove_dangling_recovery_codes(request, user):
+    # Recovery codes stand in for the app; kept after a reset of a lost app, an old code
+    # would still pass the second factor once a new app is set up.
+    remaining = Authenticator.objects.filter(user=user)
+    if remaining.exclude(type=Authenticator.Type.RECOVERY_CODES).exists():
+        return
+    for codes in remaining:
+        codes.delete()
+        _record_removal(request, codes)
 
 
 def _record_removal(request, authenticator):

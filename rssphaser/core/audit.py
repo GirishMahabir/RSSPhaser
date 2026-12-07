@@ -49,6 +49,11 @@ def record(
     )
 
 
+def second_factor_detail(authenticator) -> dict:
+    """The detail of a second-factor entry: the authenticator's type, never its secret."""
+    return {"type": str(authenticator.type)}
+
+
 def _signed_in_user(request):
     user = getattr(request, "user", None)
     return user if user is not None and user.is_authenticated else None

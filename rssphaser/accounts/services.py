@@ -1,6 +1,6 @@
 from allauth.account.models import EmailAddress
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils.text import slugify
 
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
@@ -40,7 +40,13 @@ def ensure_personal_workspace(user: User) -> Workspace:
 
 
 def store_verified_email(user: User) -> None:
-    """Record the address an administrator supplied as the user's verified primary address:
-    it came from the administrator, not from the user, so no confirmation link is needed."""
+    """Make the address an administrator supplied the user's verified primary address.
+
+    It came from the administrator, not from the user, so no confirmation link is needed. It
+    replaces the previous primary address, which must stop leading to this user; the user's
+    other addresses stay.
+    """
+    replaced = Q(primary=True) | Q(email__iexact=user.email)
+    EmailAddress.objects.filter(user=user).filter(replaced).delete()
     if user.email:
         EmailAddress.objects.create(user=user, email=user.email, primary=True, verified=True)
