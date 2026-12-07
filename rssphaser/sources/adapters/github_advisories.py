@@ -12,7 +12,7 @@ from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
-from rssphaser.sources.adapters.rss import retry_after_seconds
+from rssphaser.sources.adapters.common import ERROR_STATUS_START, retry_after_seconds
 from rssphaser.sources.content import extract_identifiers, safe_link, sanitize_html
 from rssphaser.sources.errors import FetchError
 from rssphaser.sources.http import HttpResult, SafeHttpClient
@@ -24,7 +24,6 @@ PAGE_SIZE = 100
 FIRST_POLL_LOOKBACK = timedelta(days=7)
 MIN_RATE_LIMIT_WAIT_SECONDS = 60
 RATE_LIMIT_STATUSES = (403, 429)
-ERROR_STATUS_START = 400
 AUTHOR = "GitHub Advisory Database"
 
 TYPE_CHOICES = [("reviewed", "reviewed"), ("malware", "malware"), ("unreviewed", "unreviewed")]

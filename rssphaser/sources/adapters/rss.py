@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
+from rssphaser.sources.adapters.common import ERROR_STATUS_START, retry_after_seconds
 from rssphaser.sources.content import (
     extract_identifiers,
     html_to_text,
@@ -23,7 +24,6 @@ from rssphaser.sources.errors import FetchError
 from rssphaser.sources.http import HttpResult, SafeHttpClient
 
 MAX_TEXT_LENGTH = 100_000
-ERROR_STATUS_START = 400
 NOT_MODIFIED = 304
 
 
@@ -77,14 +77,6 @@ class RssAdapter(SourceAdapter):
                 retry_after_seconds=retry_after_seconds(result),
             )
         return _parse_feed(result)
-
-
-def retry_after_seconds(result: HttpResult) -> int | None:
-    """The Retry-After delay in seconds; an HTTP date or anything else is ignored."""
-    value = result.headers.get("retry-after", "").strip()
-    if value.isascii() and value.isdigit():
-        return int(value)
-    return None
 
 
 def _parse_feed(result: HttpResult) -> FetchResult:
