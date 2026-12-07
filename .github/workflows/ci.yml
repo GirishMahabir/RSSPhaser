@@ -123,8 +123,14 @@ jobs:
           echo "$listing"
           echo "$listing" | grep -E '^rssphaser-.*\.sql\.gz$'
           echo "$listing" | grep -x 'last-success'
+          dump=$(echo "$listing" | grep -E '^rssphaser-.*\.sql\.gz$' | tail -n 1)
+          docker compose --env-file .env.v2 -f compose.v2.yml --profile backup run --rm --entrypoint gzip backup -t "/backups/$dump"
       - name: Web still answers with the read-only filesystem
         run: test "$(curl -fsS http://127.0.0.1:8000/healthz)" = "ok"
+      - name: Web does not see the bootstrap password
+        run: |
+          value=$(docker compose --env-file .env.v2 -f compose.v2.yml exec -T web printenv ADMIN_PASSWORD || true)
+          test -z "$value"
       - name: Show logs on failure
         if: failure()
         run: docker compose --env-file .env.v2 -f compose.v2.yml --profile backup logs

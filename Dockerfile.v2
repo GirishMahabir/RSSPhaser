@@ -1,5 +1,6 @@
 # RSSPhaser v2 image. Build: docker build -f Dockerfile.v2 -t rssphaser-v2 .
-# Base image pinned by digest; Dependabot (docker ecosystem) proposes updates.
+# Base image pinned by digest; Dependabot (docker ecosystem) proposes updates. The digest is
+# repeated on each FROM because Dependabot updates each FROM line on its own.
 FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev pkg-config \

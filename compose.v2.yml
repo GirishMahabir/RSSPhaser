@@ -7,6 +7,9 @@ name: rssphaser-v2
 # inspect mariadb:11.4) when MariaDB 11.4 gets a security release.
 x-mariadb-image: &mariadb_image mariadb:11.4@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476
 
+# Shared by all app services. A service that sets its own `environment:` replaces this map
+# wholesale (YAML merge does not combine nested maps), so web and scheduler list it again
+# with `<<:` and add their own entries.
 x-app-environment: &app_environment
   DB_HOST: db
 
@@ -114,6 +117,7 @@ services:
   backup:
     <<: *hardened
     profiles: ["backup"]
+    init: true
     image: *mariadb_image
     entrypoint: ["/bin/bash", "/usr/local/bin/backup.sh"]
     environment:

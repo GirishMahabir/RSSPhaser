@@ -14,7 +14,10 @@
 # is noticed.
 set -euo pipefail
 
-BACKUP_DIR=/backups
+# Dumps hold every user's data: readable by the owner only.
+umask 077
+
+BACKUP_DIR=${BACKUP_DIR:-/backups}
 KEEP=14
 RUN_AT="02:15"
 
@@ -22,10 +25,19 @@ now_iso() {
     date -u +%Y-%m-%dT%H:%M:%SZ
 }
 
-# Write the status file (success or failure) with the time and a one-line reason.
+# Write the status file (success or failure) with the time and a one-line reason. It is
+# written under a temporary name and renamed, so a reader never sees a half-written file.
 write_status() {
     local name=$1 reason=$2
-    echo "$(now_iso) $reason" > "$BACKUP_DIR/last-$name"
+    local temporary="$BACKUP_DIR/.last-$name.tmp"
+    echo "$(now_iso) $reason" > "$temporary"
+    mv "$temporary" "$BACKUP_DIR/last-$name"
+}
+
+# A container killed in the middle of a dump leaves a .partial file behind; it is never a
+# valid backup, so clear it at start.
+remove_stale_partials() {
+    rm -f "$BACKUP_DIR"/rssphaser-*.sql.gz.partial
 }
 
 # Dump the database into the given file. The dump goes to a temporary name first so that
@@ -85,6 +97,8 @@ run_daily() {
         backup_once || true
     done
 }
+
+remove_stale_partials
 
 case "${1:-daily}" in
     once) backup_once ;;

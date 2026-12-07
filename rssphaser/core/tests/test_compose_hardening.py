@@ -54,3 +54,46 @@ def test_ci_env_file_holds_no_generated_secrets():
         if "=" in line and not line.startswith("#")
     }
     assert not names & set(GENERATED_BY_CI)
+
+
+@pytest.mark.parametrize("name", APP_SERVICES)
+def test_app_service_limits_processes(services, name):
+    assert services[name]["pids_limit"] == 256
+
+
+def test_backup_service_is_hardened_and_profiled(services):
+    backup = services["backup"]
+    assert backup["profiles"] == ["backup"]
+    assert backup["read_only"] is True
+    assert backup["tmpfs"] == ["/tmp"]  # noqa: S108 (the container path, not a host file)
+    assert "no-new-privileges:true" in backup["security_opt"]
+    assert backup["cap_drop"] == ["ALL"]
+    assert backup["mem_limit"]
+    assert backup["init"] is True
+    assert "MYSQL_PWD" in backup["environment"]
+    assert "./deploy/backup.sh:/usr/local/bin/backup.sh:ro" in backup["volumes"]
+
+
+def test_database_is_limited_but_keeps_its_capabilities(services):
+    db = services["db"]
+    assert db["mem_limit"] == "1g"
+    assert "no-new-privileges:true" in db["security_opt"]
+    assert "cap_drop" not in db
+
+
+@pytest.mark.parametrize("name", ["web", "scheduler"])
+def test_long_running_services_read_the_backups_volume_only(services, name):
+    assert "backups:/backups:ro" in services[name]["volumes"]
+    assert services[name]["environment"]["BACKUP_STATUS_DIR"] == "/backups"
+
+
+def test_images_are_pinned_by_digest(services):
+    assert "@sha256:" in services["db"]["image"]
+    assert services["backup"]["image"] == services["db"]["image"]
+    from_lines = [
+        line
+        for line in (REPO_ROOT / "Dockerfile.v2").read_text().splitlines()
+        if line.startswith("FROM ")
+    ]
+    assert from_lines
+    assert all("@sha256:" in line for line in from_lines)
