@@ -433,9 +433,9 @@ def test_opml_import_without_a_file_says_so(logged_in, workspace):
 
 
 def test_opml_import_reads_at_most_500_outlines(logged_in, workspace, monkeypatch):
-    from rssphaser.sources import importing
+    from rssphaser.sources import opml_import
 
-    monkeypatch.setattr(importing, "MAX_IMPORTED_OUTLINES", 2)
+    monkeypatch.setattr(opml_import, "MAX_IMPORTED_OUTLINES", 2)
     outlines = "".join(f'<outline xmlUrl="https://example.org/{n}.xml"/>' for n in range(4))
     data = f"<opml><body>{outlines}</body></opml>".encode()
 

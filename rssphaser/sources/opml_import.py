@@ -20,6 +20,11 @@ class ImportResult:
     invalid: int = 0
     ignored: int = 0  # feeds beyond the limit, not read
 
+    @property
+    def read(self) -> int:
+        """How many feeds of the file were read."""
+        return self.created + self.existing + self.invalid
+
 
 def import_feeds(workspace, feeds: list[tuple[str, str]]) -> ImportResult:
     """Subscribe to each (title, address) as an RSS source; bad addresses are counted, not fatal.

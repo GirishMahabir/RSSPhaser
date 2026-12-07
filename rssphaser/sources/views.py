@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.core.forms import error_text
 from rssphaser.filtering.models import KeywordList
-from rssphaser.sources import importing, opml
+from rssphaser.sources import opml
 from rssphaser.sources.adapters import enabled_adapters
 from rssphaser.sources.adapters.rss import RSS_KIND
 from rssphaser.sources.discovery import check_address
@@ -17,6 +17,7 @@ from rssphaser.sources.errors import FetchError
 from rssphaser.sources.forms import ListChoiceForm, OpmlUploadForm, SubscriptionSettingsForm
 from rssphaser.sources.http import SafeHttpClient
 from rssphaser.sources.models import Source, Subscription
+from rssphaser.sources.opml_import import ImportResult, import_feeds
 from rssphaser.sources.preview import preview_recent_items
 from rssphaser.sources.services import AdapterDisabledError, rule_set_for, subscribe
 
@@ -222,16 +223,14 @@ def opml_export(request, slug):
     return response
 
 
-def _describe_import(result: importing.ImportResult) -> str:
+def _describe_import(result: ImportResult) -> str:
     text = _("%(created)d added, %(existing)d already subscribed, %(invalid)d not valid.") % {
         "created": result.created,
         "existing": result.existing,
         "invalid": result.invalid,
     }
     if result.ignored:
-        limit = _("Only the first %(limit)d feeds were read.") % {
-            "limit": importing.MAX_IMPORTED_OUTLINES
-        }
+        limit = _("Only the first %(limit)d feeds were read.") % {"limit": result.read}
         return f"{text} {limit}"
     return text
 
@@ -244,7 +243,7 @@ def _import_file(request, workspace, uploaded) -> None:
         messages.error(request, _("This file is not a valid OPML file."))
         return
     try:
-        result = importing.import_feeds(workspace, feeds)
+        result = import_feeds(workspace, feeds)
     except AdapterDisabledError:
         messages.error(request, _("RSS sources are switched off on this server."))
         return
