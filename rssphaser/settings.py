@@ -29,6 +29,8 @@ else:
 SECRET_KEY_FALLBACKS = env.secret_list("SECRET_KEY_FALLBACKS")
 # Optional: raises the GitHub API rate limit for the github_advisories source type.
 GITHUB_TOKEN = env.secret("GITHUB_TOKEN", "")
+# Optional: /metrics exists only when this is set; scrapes send it as a Bearer token.
+METRICS_TOKEN = env.secret("METRICS_TOKEN", "")
 
 PUBLIC_BASE_URL = env.str("PUBLIC_BASE_URL")
 if PUBLIC_BASE_URL is None:

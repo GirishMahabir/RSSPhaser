@@ -16,3 +16,4 @@ nh3==0.3.8
 APScheduler==3.11.3
 defusedxml==0.7.1
 PyYAML==6.0.1
+prometheus-client==0.26.0
