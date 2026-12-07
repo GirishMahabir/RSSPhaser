@@ -129,6 +129,14 @@ def test_undated_items_sort_last(client, user, workspace, source):
     assert item_guids(client.get(feed_url(token))) == ["new", "old", "undated"]
 
 
+def test_items_of_one_poll_sort_newest_row_first(client, user, workspace, source):
+    """Items matched together share their times; the newest row comes first on every database."""
+    for name in ("first", "second", "third"):
+        add_item(workspace, source, name, published_at=NOW, matched_at=NOW)
+    _link, token = services.create_feed_link(user, workspace, "Slack")
+    assert item_guids(client.get(feed_url(token))) == ["third", "second", "first"]
+
+
 def test_guid_is_dedup_id(client, user, workspace, source, subscription):
     add_item(
         workspace, source, "abc123", subscription=subscription, author="Eve", html="<p>Body</p>"

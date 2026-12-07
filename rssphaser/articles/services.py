@@ -22,13 +22,15 @@ def items_for(workspace, user) -> QuerySet[InboxItem]:
     )
 
 
+def newest_first(items: QuerySet[InboxItem]) -> QuerySet[InboxItem]:
+    """By article date (undated last), then match time, then newest row, so items matched in one
+    poll keep the same order on every database."""
+    return items.order_by(F("article__published_at").desc(nulls_last=True), "-matched_at", "-pk")
+
+
 def visible_items(workspace, user) -> QuerySet[InboxItem]:
-    """The items the user has not dismissed, newest first; undated articles come last."""
-    return (
-        items_for(workspace, user)
-        .filter(is_dismissed=False)
-        .order_by(F("article__published_at").desc(nulls_last=True), "-matched_at", "-pk")
-    )
+    """The items the user has not dismissed, newest first."""
+    return newest_first(items_for(workspace, user).filter(is_dismissed=False))
 
 
 def unread_count(workspace, user) -> int:

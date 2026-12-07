@@ -1,9 +1,9 @@
 """Build the RSS 2.0 output for a workspace's inbox."""
 
-from django.db.models import F
 from django.utils.feedgenerator import Rss201rev2Feed
 
 from rssphaser.articles.models import InboxItem
+from rssphaser.articles.services import newest_first
 from rssphaser.sources.content import safe_link
 
 FEED_ITEM_CAP = 200
@@ -30,13 +30,9 @@ class InboxRssFeed(Rss201rev2Feed):
 
 
 def newest_inbox_items(workspace) -> list[InboxItem]:
-    """The workspace's newest items by article date (undated last), then by match time."""
-    items = (
-        InboxItem.objects.filter(workspace=workspace)
-        .select_related("article", "subscription")
-        .order_by(F("article__published_at").desc(nulls_last=True), "-matched_at")
-    )
-    return list(items[:FEED_ITEM_CAP])
+    """The workspace's newest items, in the inbox's order."""
+    items = InboxItem.objects.filter(workspace=workspace).select_related("article", "subscription")
+    return list(newest_first(items)[:FEED_ITEM_CAP])
 
 
 def _add_item(feed: InboxRssFeed, item: InboxItem) -> None:
