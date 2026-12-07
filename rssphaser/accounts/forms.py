@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserChangeForm
 from django.core.exceptions import ValidationError
 
-from rssphaser.accounts.models import User, fold
+from rssphaser.accounts.models import KEY_FIELDS, User, fold
 
 
 class KeyUniquenessMixin:
@@ -12,7 +12,8 @@ class KeyUniquenessMixin:
     would surface as an IntegrityError at save time. Compare by key here instead.
     """
 
-    def _clean_unique_by_key(self, field, key_field):
+    def _clean_unique_by_key(self, field):
+        key_field = KEY_FIELDS[field]
         value = self.cleaned_data.get(field)
         if value:
             clash = User.objects.filter(**{key_field: fold(value)})
@@ -26,10 +27,10 @@ class KeyUniquenessMixin:
         # Django's creation form already reports case-insensitive clashes (and returns None).
         parent = getattr(super(), "clean_username", None)
         username = parent() if parent else self.cleaned_data.get("username")
-        return self._clean_unique_by_key("username", "username_key") if username else username
+        return self._clean_unique_by_key("username") if username else username
 
     def clean_email(self):
-        return self._clean_unique_by_key("email", "email_key")
+        return self._clean_unique_by_key("email")
 
 
 class InviteUserForm(KeyUniquenessMixin, forms.ModelForm):

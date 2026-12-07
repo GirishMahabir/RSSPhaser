@@ -1,4 +1,7 @@
+from types import SimpleNamespace
+
 from allauth.account.adapter import DefaultAccountAdapter
+from django.conf import settings
 from django.urls import reverse
 
 from rssphaser.accounts.emails import absolute_url, reset_password_key_url
@@ -14,3 +17,9 @@ class AccountAdapter(DefaultAccountAdapter):
 
     def get_email_confirmation_url(self, request, emailconfirmation):
         return absolute_url(reverse("account_confirm_email", args=[emailconfirmation.key]))
+
+    def send_mail(self, template_prefix, email, context):
+        # allauth's templates print the site name and domain, which it takes from the Host
+        # header; the configured address is used instead. Our context wins over allauth's.
+        site = SimpleNamespace(name="RSSPhaser", domain=settings.PUBLIC_HOST)
+        super().send_mail(template_prefix, email, {**context, "current_site": site})

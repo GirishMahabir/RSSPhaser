@@ -8,6 +8,8 @@ from django.utils.translation import gettext_lazy as _
 
 from rssphaser.core.fields import ExactCharField
 
+# Each normalized key column and the field it is derived from.
+KEY_FIELDS = {"username": "username_key", "email": "email_key"}
 ROLE_RANK = {"member": 1, "admin": 2, "owner": 3}
 
 
@@ -47,7 +49,7 @@ class User(AbstractUser):
     def clean(self):
         super().clean()
         errors = {}
-        for field, key_field in (("username", "username_key"), ("email", "email_key")):
+        for field, key_field in KEY_FIELDS.items():
             if not self._key_fits(field, key_field):
                 errors[field] = ValidationError(
                     _("This value is too long once it is normalized."), code="key_too_long"
@@ -65,11 +67,7 @@ class User(AbstractUser):
         self.email_key = fold(self.email) or None
         update_fields = kwargs.get("update_fields")
         if update_fields is not None:
-            extra = {
-                k
-                for f, k in (("username", "username_key"), ("email", "email_key"))
-                if f in update_fields
-            }
+            extra = {k for f, k in KEY_FIELDS.items() if f in update_fields}
             kwargs["update_fields"] = {*update_fields, *extra}
         super().save(*args, **kwargs)
 

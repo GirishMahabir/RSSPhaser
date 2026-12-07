@@ -156,3 +156,67 @@ def test_username_whose_key_does_not_fit_is_refused_by_bootstrap_admin(db, monke
 def test_email_whose_key_does_not_fit_fails_model_validation(db):
     with pytest.raises(ValidationError, match="too long"):
         User(username="fine", email="ß" * 130 + "@example.org").clean()
+
+
+def _assert_no_forged_domain(message):
+    parts = [message.subject, message.body, *(alt.content for alt in message.alternatives)]
+    assert not any("evil.example" in part for part in parts)
+
+
+def test_email_confirmation_mail_carries_no_forged_domain(client, db, django_user_model, settings):
+    settings.ALLOWED_HOSTS = ["evil.example", "testserver"]
+    user = django_user_model.objects.create_user("erin", "erin@example.org", "long-test-password-1")
+    client.force_login(user)
+    client.post(
+        reverse("account_email"),
+        {"action_add": "", "email": "second@example.org"},
+        headers={"host": "evil.example"},
+    )
+    message = mail.outbox[0]
+    assert message.to == ["second@example.org"]
+    _assert_no_forged_domain(message)
+    assert "http://testserver/accounts/confirm-email/" in message.body
+
+
+def test_invitation_and_reset_mails_carry_no_forged_domain(inviter, client, settings):
+    settings.ALLOWED_HOSTS = ["evil.example", "testserver"]
+    settings.EMAIL_CONFIGURED = True
+    invite_user(username="newbie", email="newbie@example.org", invited_by=inviter)
+    client.post(
+        reverse("account_reset_password"),
+        {"email": "boss@example.org"},
+        headers={"host": "evil.example"},
+    )
+    assert len(mail.outbox) == 2
+    for message in mail.outbox:
+        _assert_no_forged_domain(message)
+
+
+def test_failed_send_shows_the_link_instead(admin_client, email_on, settings, caplog):
+    settings.MAILERS = {
+        "default": {"BACKEND": "rssphaser.accounts.tests.test_invitations.FailingBackend"}
+    }
+    response = _post_invite(admin_client)
+    assert response.status_code == 200
+    assert LINK_PATTERN.search(response.content.decode())
+    assert "invitation email" in caplog.text
+
+
+def test_staff_without_add_permission_cannot_open_the_invite_page(client, django_user_model):
+    staff = django_user_model.objects.create_user(
+        "clerk", password="long-test-password-1", is_staff=True
+    )
+    client.force_login(staff)
+    assert client.get(reverse("admin:accounts_user_add")).status_code == 403
+    assert client.post(reverse("admin:accounts_user_add"), _invite_form()).status_code == 403
+    assert not User.objects.filter(username="newbie").exists()
+
+
+class FailingBackend:
+    """A mailer whose connection always fails."""
+
+    def __init__(self, **options):
+        pass
+
+    def send_messages(self, messages):
+        raise OSError("connection refused")
