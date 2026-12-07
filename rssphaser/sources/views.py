@@ -1,3 +1,5 @@
+from dataclasses import dataclass, field
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -12,14 +14,13 @@ from rssphaser.filtering.models import KeywordList
 from rssphaser.sources import opml
 from rssphaser.sources.adapters import enabled_adapters
 from rssphaser.sources.adapters.rss import RSS_KIND
-from rssphaser.sources.discovery import check_address
-from rssphaser.sources.errors import FetchError
+from rssphaser.sources.discovery import discover
 from rssphaser.sources.forms import ListChoiceForm, OpmlUploadForm, SubscriptionSettingsForm
 from rssphaser.sources.http import SafeHttpClient
 from rssphaser.sources.models import Source, Subscription
 from rssphaser.sources.opml_import import ImportResult, import_feeds
 from rssphaser.sources.preview import preview_recent_items
-from rssphaser.sources.services import AdapterDisabledError, rule_set_for, subscribe
+from rssphaser.sources.services import AdapterDisabledError, rule_set_for, subscribe_with_status
 
 DEFAULT_KIND = RSS_KIND
 DISCOVER_ACTION = "discover"
@@ -62,36 +63,39 @@ def _chosen_kind(request, kinds: dict) -> str:
     return kind
 
 
-def _subscribe(request, workspace, kind, form):
-    """Subscribe and go to the new source; on a refused config the form gets the reason."""
-    try:
-        subscription = subscribe(workspace, kind, form.cleaned_data)
-    except ValidationError as error:
-        form.add_error(None, error)
-        return None
-    messages.success(request, _("Source added."))
-    return _go_to_detail(subscription)
+@dataclass(frozen=True)
+class _AddAttempt:
+    """What a POST of the new-source form led to."""
+
+    subscription: Subscription | None = None  # added, or found already there: go to it
+    is_new: bool = False
+    discovered: list[str] = field(default_factory=list)  # feeds a page announces, to pick from
 
 
-def _discover_feeds(request, workspace, kind, form):
-    """Fetch the typed address once. Returns (response, feeds): a redirect when it is a feed
-    already, else the feeds its page announces; the form gets the reason on failure."""
-    adapter = enabled_adapters()[kind]
+def _wants_discovery(request, adapter) -> bool:
+    return adapter.supports_discovery and request.POST.get("action") == DISCOVER_ACTION
+
+
+def _attempt_add(request, workspace, adapter, form) -> _AddAttempt:
+    """Subscribe to the form's source, after looking at the address when the member asked to.
+    Problems are added to the form."""
+    if _wants_discovery(request, adapter):
+        discovery = discover(adapter, form.cleaned_data, make_http_client())
+        if discovery.error:
+            form.add_error(None, discovery.error)
+        if not discovery.is_feed:
+            return _AddAttempt(discovered=discovery.feeds)
+    return _subscribe(workspace, adapter.kind, form)
+
+
+def _subscribe(workspace, kind, form) -> _AddAttempt:
+    """Subscribe to the form's source; a refused config puts the reason on the form."""
     try:
-        address = adapter.canonical_config(form.cleaned_data)["url"]
+        subscription, is_new = subscribe_with_status(workspace, kind, form.cleaned_data)
     except ValidationError as error:
         form.add_error(None, error)
-        return None, []
-    try:
-        check = check_address(address, make_http_client())
-    except FetchError as error:
-        form.add_error(None, str(error))
-        return None, []
-    if not check.is_page:
-        return _subscribe(request, workspace, kind, form), []
-    if not check.feeds:
-        form.add_error(None, _("No feeds were found on that page."))
-    return None, check.feeds
+        return _AddAttempt()
+    return _AddAttempt(subscription=subscription, is_new=is_new)
 
 
 @login_required
@@ -100,23 +104,24 @@ def source_new(request, slug):
     workspace = member_workspace_or_404(request.user, slug)
     kinds = enabled_adapters()
     kind = _chosen_kind(request, kinds)
-    form = kinds[kind].config_form_class()(request.POST or None)
-    can_discover = kinds[kind].supports_discovery
-    discovered = []
+    adapter = kinds[kind]
+    form = adapter.config_form_class()(request.POST or None)
+    attempt = _AddAttempt()
     if request.method == "POST" and form.is_valid():
-        if can_discover and request.POST.get("action") == DISCOVER_ACTION:
-            response, discovered = _discover_feeds(request, workspace, kind, form)
+        attempt = _attempt_add(request, workspace, adapter, form)
+    if attempt.subscription is not None:
+        if attempt.is_new:
+            messages.success(request, _("Source added."))
         else:
-            response = _subscribe(request, workspace, kind, form)
-        if response is not None:
-            return response
+            messages.info(request, _("Already subscribed."))
+        return _go_to_detail(attempt.subscription)
     context = {
         "workspace": workspace,
         "kinds": kinds,
         "kind": kind,
         "form": form,
-        "can_discover": can_discover,
-        "discovered": discovered,
+        "can_discover": adapter.supports_discovery,
+        "discovered": attempt.discovered,
     }
     return render(request, "sources/new.html", context)
 

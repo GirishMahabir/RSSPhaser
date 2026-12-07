@@ -150,6 +150,17 @@ def test_subscribe_rss_by_address_does_not_fetch(logged_in, workspace, monkeypat
     assert fake.requested == []
 
 
+def test_adding_a_source_twice_says_already_subscribed(logged_in, workspace):
+    data = {"kind": "rss", "url": FEED_URL, "action": "subscribe"}
+
+    first = logged_in.post(url("source_new", workspace), data, follow=True)
+    second = logged_in.post(url("source_new", workspace), data, follow=True)
+
+    assert [str(m) for m in first.context["messages"]] == ["Source added."]
+    assert [str(m) for m in second.context["messages"]] == ["Already subscribed."]
+    assert Subscription.objects.filter(workspace=workspace).count() == 1
+
+
 def test_address_with_credentials_is_a_form_error(logged_in, workspace):
     response = logged_in.post(
         url("source_new", workspace),

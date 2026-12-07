@@ -1,11 +1,16 @@
 """Feed discovery: telling a feed address from a web page, and reading the feeds a page
 announces."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
+from django.core.exceptions import ValidationError
+from django.utils.translation import gettext
+
+from rssphaser.sources.adapters.base import SourceAdapter
 from rssphaser.sources.content import safe_link
+from rssphaser.sources.errors import FetchError
 from rssphaser.sources.http import SafeHttpClient
 
 FEED_TYPES = {"application/rss+xml", "application/atom+xml"}
@@ -13,19 +18,32 @@ MAX_DISCOVERED_FEEDS = 10
 
 
 @dataclass(frozen=True)
-class AddressCheck:
-    is_page: bool  # the answer is an HTML page, not a feed
-    feeds: list[str]  # the feeds the page announces; empty unless it is a page
+class Discovery:
+    """What an address typed on the new-source page turned out to be."""
+
+    is_feed: bool = False  # the address is a feed itself: subscribe to it as typed
+    feeds: list[str] = field(default_factory=list)  # else the feeds its page announces
+    error: str = ""  # why there is nothing to offer
 
 
-def check_address(address: str, http: SafeHttpClient) -> AddressCheck:
-    """Fetch the address once. Raises FetchError when it cannot be fetched."""
-    result = http.get(address)
+def discover(adapter: SourceAdapter, raw_config: dict, http: SafeHttpClient) -> Discovery:
+    """Fetch the address of ``raw_config`` once and tell a feed from a page announcing feeds."""
+    try:
+        address = adapter.canonical_config(raw_config)["url"]
+    except ValidationError as error:
+        return Discovery(error=" ".join(error.messages))
+    try:
+        result = http.get(address)
+    except FetchError as error:
+        return Discovery(error=str(error))
     is_page = "html" in result.headers.get("content-type", "").lower()
     if not is_page:
-        return AddressCheck(is_page=False, feeds=[])
+        return Discovery(is_feed=True)
     html = result.body.decode("utf-8", errors="replace")
-    return AddressCheck(is_page=True, feeds=discover_feeds(html, result.final_url))
+    feeds = announced_feeds(html, result.final_url)
+    if not feeds:
+        return Discovery(error=gettext("No feeds were found on that page."))
+    return Discovery(feeds=feeds)
 
 
 class _FeedLinkFinder(HTMLParser):
@@ -49,7 +67,7 @@ class _FeedLinkFinder(HTMLParser):
             self.feeds.append(address)
 
 
-def discover_feeds(html: str, base_url: str) -> list[str]:
+def announced_feeds(html: str, base_url: str) -> list[str]:
     """Return the feed addresses a web page announces, resolved against ``base_url``."""
     finder = _FeedLinkFinder(base_url)
     finder.feed(html)
