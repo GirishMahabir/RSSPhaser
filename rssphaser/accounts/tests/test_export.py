@@ -1,0 +1,145 @@
+"""The personal data export: what it holds, what it never holds, and the download."""
+
+import json
+
+import pytest
+from allauth.mfa.models import Authenticator
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from rssphaser.accounts.export import export_user_data
+from rssphaser.accounts.models import User, Workspace, WorkspaceMember
+from rssphaser.accounts.services import ensure_personal_workspace
+from rssphaser.articles.models import Article, InboxItem
+from rssphaser.core.audit import AuditAction
+from rssphaser.core.models import AuditEntry
+from rssphaser.feeds.models import FeedLink
+from rssphaser.feeds.services import create_feed_link
+from rssphaser.filtering.models import Keyword
+from rssphaser.filtering.services import create_list
+from rssphaser.sources.models import Source, Subscription
+
+PASSWORD = "a-long-test-password-1"
+TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # noqa: S105  (a fixture value)
+QUERY_BOUND = 10  # measured 8; fixed however many workspaces, lists and subscriptions exist
+
+
+@pytest.fixture
+def mia(db):
+    return User.objects.create_user("mia", "mia@example.org", PASSWORD, display_name="Mia")
+
+
+def subscribe(workspace, label, key, *, lists=()):
+    source = Source.objects.create(
+        kind="rss", config={}, fetch_key=key * 64, display_url=f"https://example.org/{key}"
+    )
+    subscription = Subscription.objects.create(workspace=workspace, source=source, label=label)
+    subscription.keyword_lists.set(lists)
+    return subscription
+
+
+def add_inbox_item(workspace, subscription):
+    article = Article.objects.create(
+        source=subscription.source, title="T", content_hash="h", canonical_url_hash="c"
+    )
+    return InboxItem.objects.create(workspace=workspace, article=article, subscription=subscription)
+
+
+@pytest.fixture
+def filled(mia):
+    workspace = ensure_personal_workspace(mia)
+    wordlist = create_list(workspace, "Security")
+    Keyword.objects.create(keyword_list=wordlist, term="cve", weight=3)
+    subscription = subscribe(workspace, "Wire", "a", lists=[wordlist])
+    add_inbox_item(workspace, subscription)
+    return workspace
+
+
+def test_export_contains_own_data_only(mia, filled):
+    other = User.objects.create_user("zed", "zed@example.org", PASSWORD)
+    stranger = ensure_personal_workspace(other)
+    subscribe(stranger, "Secret feed", "b")
+
+    data = export_user_data(mia)
+
+    assert data["format"] == "rssphaser-export" and data["version"] == 1
+    assert data["account"]["username"] == "mia"
+    assert [w["slug"] for w in data["workspaces"]] == [filled.slug]
+    exported = data["workspaces"][0]
+    assert exported["role"] == "owner"
+    assert exported["inbox_item_count"] == 1
+    assert [s["label"] for s in exported["subscriptions"]] == ["Wire"]
+    assert exported["subscriptions"][0]["wordlists"] == ["Security"]
+    security = next(w for w in exported["wordlists"] if w["name"] == "Security")
+    assert security["terms"][0] == {
+        "term": "cve",
+        "mode": "word",
+        "kind": "include",
+        "weight": 3,
+        "enabled": True,
+    }
+    assert "zed" not in json.dumps(data) and "Secret feed" not in json.dumps(data)
+
+
+def test_export_includes_shared_workspaces_with_the_members_role(mia):
+    team = Workspace.objects.create(kind=Workspace.Kind.TEAM, name="Team", slug="team")
+    WorkspaceMember.objects.create(workspace=team, user=mia, role=WorkspaceMember.Role.MEMBER)
+    roles = {w["slug"]: w["role"] for w in export_user_data(mia)["workspaces"]}
+    assert roles["team"] == "member" and roles["mia"] == "owner"
+
+
+def test_export_never_contains_secrets(mia, filled):
+    _, token = create_feed_link(mia, filled, "Reader")
+    token_hash = FeedLink.objects.get().token_hash
+    Authenticator.objects.create(
+        user=mia, type=Authenticator.Type.TOTP, data={"secret": TOTP_SECRET}
+    )
+    Authenticator.objects.create(
+        user=mia, type=Authenticator.Type.RECOVERY_CODES, data={"codes": ["abcd1234"]}
+    )
+
+    text = json.dumps(export_user_data(mia))
+
+    for secret in (token, token_hash, mia.password, TOTP_SECRET, "abcd1234", "sessionid"):
+        assert secret not in text
+    link = json.loads(text)["feed_links"][0]
+    assert link["label"] == "Reader" and link["workspace"] == filled.slug
+    assert set(link) == {"label", "workspace", "created_at", "last_used_at", "revoked_at"}
+
+
+def test_export_download_headers_and_audit(client, mia, filled):
+    client.force_login(mia)
+    response = client.get(reverse("export_data"))
+
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("application/json")
+    assert response["Content-Disposition"] == 'attachment; filename="rssphaser-export-mia.json"'
+    assert json.loads(response.content)["account"]["username"] == "mia"
+    entry = AuditEntry.objects.get(action=AuditAction.DATA_EXPORTED)
+    assert entry.actor == mia
+
+
+def test_export_needs_sign_in_and_is_throttled(client, mia):
+    assert client.get(reverse("export_data")).status_code == 302
+    client.force_login(mia)
+    statuses = [client.get(reverse("export_data")).status_code for _ in range(6)]
+    assert statuses == [200] * 5 + [429]
+
+
+def test_settings_hub_links_to_the_export(client, mia):
+    client.force_login(mia)
+    page = client.get(reverse("account_settings")).content.decode()
+    assert f'href="{reverse("export_data")}"' in page
+
+
+def test_export_uses_a_bounded_number_of_queries(mia, filled):
+    for n in range(4):
+        workspace = Workspace.objects.create(kind=Workspace.Kind.TEAM, name=f"T{n}", slug=f"t{n}")
+        WorkspaceMember.objects.create(workspace=workspace, user=mia)
+        wordlist = create_list(workspace, "L")
+        Keyword.objects.create(keyword_list=wordlist, term="x")
+        subscribe(workspace, "S", str(n), lists=[wordlist])
+    with CaptureQueriesContext(connection) as queries:
+        export_user_data(mia)
+    assert len(queries) <= QUERY_BOUND

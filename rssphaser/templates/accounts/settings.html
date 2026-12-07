@@ -15,6 +15,7 @@
     <li><a href="{% url 'mfa_index' %}">{% translate "Second factor" %}</a><span class="hint">{% translate "Authenticator app and recovery codes." %}</span></li>
     <li><a href="{% url 'usersessions_list' %}">{% translate "Sessions" %}</a><span class="hint">{% translate "Where you are signed in, and sign out everywhere else." %}</span></li>
     <li><a href="{% url 'feed_settings' %}">{% translate "Feed links" %}</a><span class="hint">{% translate "Private addresses for your feed reader." %}</span></li>
+    <li><a href="{% url 'export_data' %}">{% translate "Export my data" %}</a><span class="hint">{% translate "Download your wordlists, sources and settings as a JSON file." %}</span></li>
   </ul>
 </section>
 {% endblock %}
