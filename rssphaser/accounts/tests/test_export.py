@@ -143,3 +143,51 @@ def test_export_uses_a_bounded_number_of_queries(mia, filled):
     with CaptureQueriesContext(connection) as queries:
         export_user_data(mia)
     assert len(queries) <= QUERY_BOUND
+
+
+def test_workspaces_are_ordered_in_python_by_name_then_slug(mia):
+    # Python puts capitals first; a case-insensitive collation would not.
+    for name, slug in (("banana", "b2"), ("Cherry", "c"), ("apple", "a"), ("banana", "b1")):
+        workspace = Workspace.objects.create(kind=Workspace.Kind.TEAM, name=name, slug=slug)
+        WorkspaceMember.objects.create(workspace=workspace, user=mia)
+    slugs = [w["slug"] for w in export_user_data(mia)["workspaces"]]
+    assert slugs == ["c", "mia", "a", "b1", "b2"]
+
+
+def test_terms_and_subscriptions_have_a_fully_determined_order(mia, filled):
+    wordlist = filled.keyword_lists.get(name="Security")
+    Keyword.objects.create(keyword_list=wordlist, term="cve", mode="contains")
+    Keyword.objects.create(keyword_list=wordlist, term="Apt")
+    subscribe(filled, "Wire", "c")
+    subscribe(filled, "Alpha", "d")
+    exported = export_user_data(mia)["workspaces"][0]
+    security = next(w for w in exported["wordlists"] if w["name"] == "Security")
+    assert [(t["term"], t["mode"]) for t in security["terms"]] == [
+        ("Apt", "word"),
+        ("cve", "contains"),
+        ("cve", "word"),
+    ]
+    assert [s["label"] for s in exported["subscriptions"]] == ["Alpha", "Wire", "Wire"]
+
+
+def test_export_leaves_out_other_members_of_a_shared_workspace(mia):
+    colleague = User.objects.create_user("colin", "colin@example.org", PASSWORD)
+    team = Workspace.objects.create(kind=Workspace.Kind.TEAM, name="Team", slug="team")
+    WorkspaceMember.objects.create(workspace=team, user=mia)
+    WorkspaceMember.objects.create(workspace=team, user=colleague)
+    text = json.dumps(export_user_data(mia))
+    assert "colin" not in text and "colin@example.org" not in text
+
+
+def test_download_filename_survives_a_non_ascii_username(client, db):
+    user = User.objects.create_user("zoë", "zoe@example.org", PASSWORD)
+    client.force_login(user)
+    response = client.get(reverse("export_data"))
+    assert response["Content-Disposition"] == (
+        "attachment; filename*=utf-8''rssphaser-export-zo%C3%AB.json"
+    )
+
+
+def test_download_is_never_cached(client, mia):
+    client.force_login(mia)
+    assert "no-store" in client.get(reverse("export_data"))["Cache-Control"]

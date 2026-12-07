@@ -23,7 +23,10 @@ FORMAT_VERSION = 1
 
 
 def export_user_data(user: User) -> dict:
-    workspaces = list(user_workspaces(user))
+    # Sorted here, not by the database: text ordering depends on the collation.
+    workspaces = sorted(
+        user_workspaces(user), key=lambda workspace: (workspace.name, workspace.slug)
+    )
     return {
         "format": FORMAT_NAME,
         "version": FORMAT_VERSION,
@@ -74,9 +77,9 @@ def _wordlists_by_workspace(workspaces: list) -> dict[int, list[dict]]:
     general_ids = {workspace.general_list_id for workspace in workspaces}
     lists = KeywordList.objects.filter(workspace__in=workspaces).prefetch_related("keywords")
     grouped = defaultdict(list)
-    for keyword_list in lists:
+    for keyword_list in sorted(lists, key=lambda item: (item.name, item.pk)):
         grouped[keyword_list.workspace_id].append(_wordlist(keyword_list, general_ids))
-    return _sorted_by(grouped, "name")
+    return grouped
 
 
 def _wordlist(keyword_list: KeywordList, general_ids: set) -> dict:
@@ -84,7 +87,7 @@ def _wordlist(keyword_list: KeywordList, general_ids: set) -> dict:
     return {
         "name": keyword_list.name,
         "is_general": keyword_list.pk in general_ids,
-        "terms": sorted(terms, key=lambda term: term["term"]),
+        "terms": sorted(terms, key=lambda term: (term["term"], term["mode"])),
     }
 
 
@@ -105,9 +108,9 @@ def _subscriptions_by_workspace(workspaces: list) -> dict[int, list[dict]]:
         .prefetch_related("keyword_lists")
     )
     grouped = defaultdict(list)
-    for subscription in subscriptions:
+    for subscription in sorted(subscriptions, key=lambda item: (item.label, item.pk)):
         grouped[subscription.workspace_id].append(_subscription(subscription))
-    return _sorted_by(grouped, "label")
+    return grouped
 
 
 def _subscription(subscription: Subscription) -> dict:
@@ -147,10 +150,3 @@ def _feed_links(user: User) -> list[dict]:
         }
         for link in links
     ]
-
-
-def _sorted_by(grouped: dict, key: str) -> defaultdict:
-    """Order each group by ``key`` in Python: the database's text ordering varies by collation."""
-    for entries in grouped.values():
-        entries.sort(key=lambda entry: entry[key])
-    return grouped
