@@ -1,3 +1,4 @@
+from allauth.account.models import EmailAddress
 from django import forms
 from django.contrib.auth.forms import UserChangeForm
 from django.core.exceptions import ValidationError
@@ -30,7 +31,18 @@ class KeyUniquenessMixin:
         return self._clean_unique_by_key("username") if username else username
 
     def clean_email(self):
-        return self._clean_unique_by_key("email")
+        email = self._clean_unique_by_key("email")
+        if email and self._held_as_address_row(email):
+            raise ValidationError(self.instance.unique_error_message(User, ["email"]))
+        return email
+
+    def _held_as_address_row(self, email):
+        """Whether another user has this address in allauth's table, which also holds the
+        addresses a user added or is still confirming and which sign-in resolves."""
+        rows = EmailAddress.objects.filter(email__iexact=email)
+        if self.instance.pk is not None:
+            rows = rows.exclude(user_id=self.instance.pk)
+        return rows.exists()
 
 
 class InviteUserForm(KeyUniquenessMixin, forms.ModelForm):
@@ -45,3 +57,11 @@ class InviteUserForm(KeyUniquenessMixin, forms.ModelForm):
 
 class AdminUserChangeForm(KeyUniquenessMixin, UserChangeForm):
     pass
+
+
+class ProfileForm(forms.ModelForm):
+    """What a user may change about themselves; the model checks the time zone."""
+
+    class Meta:
+        model = User
+        fields = ("display_name", "time_zone")

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Profile" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow"><a href="{% url 'account_settings' %}">{% translate "Account" %}</a></p>
+  <h1>{% translate "Profile" %}</h1>
+</div>
+<section class="panel" aria-labelledby="profile-heading">
+  <div class="panel-head"><h2 id="profile-heading">{% translate "About you" %}</h2></div>
+  <form method="post" action="{% url 'profile' %}" class="form-grid">
+    {% csrf_token %}
+    {% for field in form %}
+    <label class="field" for="{{ field.id_for_label }}"><span class="eyebrow">{{ field.label }}</span>{{ field }}
+      {% if field.help_text %}<span class="hint">{{ field.help_text }}</span>{% endif %}
+      {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    </label>
+    {% endfor %}
+    <div><button type="submit">{% translate "Save" %}</button></div>
+  </form>
+</section>
+{% endblock %}

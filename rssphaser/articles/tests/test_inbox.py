@@ -271,8 +271,11 @@ def test_inbox_page_has_a_constant_number_of_queries(
     for n in range(30):
         add_item(workspace, subscription, f"q{n}", matched_terms=["a", "b"])
     InstanceSettings.get()  # the row exists on a running instance
-    # One of these reads the instance's second-factor switch (on every signed-in request).
-    with django_assert_max_num_queries(10):
+    # The first request also records the session in allauth's session list (once per session).
+    logged_in.get(inbox_url(workspace))
+    # One of these reads the instance's second-factor switch and one records the session's
+    # activity (on every signed-in request).
+    with django_assert_max_num_queries(11):
         assert logged_in.get(inbox_url(workspace)).status_code == 200
 
 

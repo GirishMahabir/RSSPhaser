@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
+    "django.contrib.humanize",  # allauth's session list prints relative times
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
@@ -57,6 +58,7 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "allauth.mfa",
+    "allauth.usersessions",
     "rssphaser.core",
     "rssphaser.accounts",
     "rssphaser.filtering",
@@ -76,6 +78,8 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    # After AccountMiddleware, as allauth documents; it records each session's activity.
+    "allauth.usersessions.middleware.UserSessionsMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
@@ -136,7 +140,13 @@ AUTHENTICATION_BACKENDS = [
 ACCOUNT_LOGIN_METHODS = {"username", "email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "username*", "password1*", "password2*"]
 ACCOUNT_ADAPTER = "rssphaser.accounts.adapter.AccountAdapter"
-ACCOUNT_EMAIL_VERIFICATION = "none"  # M3 revisits
+# Not "mandatory": it would hold back everyone whose address has no verified row, which is
+# every user created before email verification existed. A changed address is confirmed anyway:
+# ACCOUNT_CHANGE_EMAIL keeps the old address until the new one's link is opened.
+ACCOUNT_EMAIL_VERIFICATION = "none"
+ACCOUNT_CHANGE_EMAIL = True
+# Tells the old address when it is replaced, and sends the other security notices allauth has.
+ACCOUNT_EMAIL_NOTIFICATIONS = True
 ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_LOGOUT_ON_GET = False
 # allauth would derive the name in subjects and mail bodies from the request's Host header.
@@ -152,6 +162,8 @@ MFA_TOTP_ISSUER = "RSSPhaser"
 # up with another person's address from locking them out. Sign-up is closed here, and that
 # refusal would leave an administrator unable to meet the rule.
 MFA_ALLOW_UNVERIFIED_EMAIL = True
+# The session list at /accounts/sessions/ shows when each session was last seen.
+USERSESSIONS_TRACK_ACTIVITY = True
 LOGIN_URL = "account_login"
 LOGIN_REDIRECT_URL = "/"
 

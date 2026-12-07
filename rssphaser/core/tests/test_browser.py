@@ -250,3 +250,21 @@ def test_sign_in_with_an_authenticator_code_loads_cleanly(
     page.wait_for_url(f"**/w/{user.personal_workspace.slug}/")
     assert not [m for m in messages if "Content Security Policy" in m], messages
     page.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_account_settings_pages_load_cleanly(
+    browser_page, live_server, django_user_model, width, height
+):
+    django_user_model.objects.create_user("tess", password="a-long-password-4")
+    page = browser_page.new_page(viewport={"width": width, "height": height})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    _sign_in(page, live_server, "tess")
+    for path in ("settings/", "settings/profile/", "accounts/email/", "accounts/sessions/"):
+        page.goto(f"{live_server.url}/{path}")
+        page.wait_for_load_state("networkidle")
+        _assert_layout(page, width)
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    page.close()

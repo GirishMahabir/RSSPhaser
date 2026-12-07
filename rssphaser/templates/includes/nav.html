@@ -11,6 +11,7 @@
     <a href="{% url 'wordlist_list' slug=workspace.slug %}" {% if nav_section == "wordlists" %}class="active" aria-current="page"{% endif %}>{% translate "Wordlists" %}</a>
     {% endif %}
     <a href="{% url 'feed_settings' %}" {% if nav_section == "feed_links" %}class="active" aria-current="page"{% endif %}>{% translate "Feed links" %}</a>
+    <a href="{% url 'account_settings' %}" {% if nav_section == "account" %}class="active" aria-current="page"{% endif %}>{% translate "Account" %}</a>
   </nav>
   {% if user_workspaces|length > 1 %}
   <ul class="switcher" aria-label="{% translate 'Workspaces' %}">

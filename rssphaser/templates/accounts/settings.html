@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Account" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% translate "Account" %}</h1>
+  <p>{% blocktranslate with name=user.get_username %}Signed in as {{ name }}.{% endblocktranslate %}</p>
+</div>
+<section class="panel" aria-labelledby="settings-heading">
+  <div class="panel-head"><h2 id="settings-heading">{% translate "Settings" %}</h2></div>
+  <ul class="settings-links">
+    <li><a href="{% url 'profile' %}">{% translate "Profile" %}</a><span class="hint">{% translate "Your display name and time zone." %}</span></li>
+    <li><a href="{% url 'account_email' %}">{% translate "Email address" %}</a><span class="hint">{% translate "Change it; the new address must be confirmed first." %}</span></li>
+    <li><a href="{% url 'account_change_password' %}">{% translate "Password" %}</a><span class="hint">{% translate "Choose a new password. Your other sessions are signed out." %}</span></li>
+    <li><a href="{% url 'mfa_index' %}">{% translate "Second factor" %}</a><span class="hint">{% translate "Authenticator app and recovery codes." %}</span></li>
+    <li><a href="{% url 'usersessions_list' %}">{% translate "Sessions" %}</a><span class="hint">{% translate "Where you are signed in, and sign out everywhere else." %}</span></li>
+    <li><a href="{% url 'feed_settings' %}">{% translate "Feed links" %}</a><span class="hint">{% translate "Private addresses for your feed reader." %}</span></li>
+  </ul>
+</section>
+{% endblock %}

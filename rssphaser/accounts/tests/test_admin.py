@@ -232,3 +232,17 @@ def test_admin_edit_without_email_change_leaves_addresses_alone(admin_client, dj
     admin_client.post(url, _change_form(user, display_name="Stay"))
     [address] = EmailAddress.objects.filter(user=user)
     assert not address.verified
+
+
+def test_admin_change_form_rejects_an_email_another_user_holds_as_an_address_row(
+    admin_client, django_user_model
+):
+    holder = django_user_model.objects.create_user("holder", email="holder@example.org")
+    EmailAddress.objects.create(user=holder, email="spare@example.org", verified=True)
+    user = django_user_model.objects.create_user("editme", email="editme@example.org")
+    url = reverse("admin:accounts_user_change", args=[user.pk])
+    response = admin_client.post(url, _change_form(user, email="Spare@Example.org"))
+    assert response.status_code == 200
+    assert "email" in response.context["adminform"].form.errors
+    user.refresh_from_db()
+    assert user.email == "editme@example.org"
