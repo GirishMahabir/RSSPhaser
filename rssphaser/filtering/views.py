@@ -13,6 +13,7 @@ from rssphaser.core.forms import error_text
 from rssphaser.filtering import services
 from rssphaser.filtering.forms import BulkTermsForm, KeywordForm, WordlistForm
 from rssphaser.filtering.models import Keyword, KeywordList
+from rssphaser.sources.preview import preview_list
 
 MAX_REJECTED_SHOWN = 10
 
@@ -113,7 +114,7 @@ def wordlist_delete(request, slug, pk):
 @require_GET
 def wordlist_test(request, slug, pk):
     keyword_list = _load_list(request, slug, pk)
-    result = services.preview_list(keyword_list)
+    result = preview_list(keyword_list)
     if request.htmx:
         return render(request, "filtering/_test_result.html", {"result": result})
     return _render_detail(request, keyword_list, result=result)

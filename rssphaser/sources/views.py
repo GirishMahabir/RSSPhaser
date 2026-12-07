@@ -8,7 +8,6 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.core.forms import error_text
-from rssphaser.filtering import services as filtering_services
 from rssphaser.filtering.models import KeywordList
 from rssphaser.sources import importing, opml
 from rssphaser.sources.adapters import enabled_adapters
@@ -18,6 +17,7 @@ from rssphaser.sources.errors import FetchError
 from rssphaser.sources.forms import ListChoiceForm, OpmlUploadForm, SubscriptionSettingsForm
 from rssphaser.sources.http import SafeHttpClient
 from rssphaser.sources.models import Source, Subscription
+from rssphaser.sources.preview import preview_recent_items
 from rssphaser.sources.services import AdapterDisabledError, rule_set_for, subscribe
 
 DEFAULT_KIND = RSS_KIND
@@ -193,7 +193,7 @@ def source_detach(request, slug, pk):
 def source_test(request, slug, pk):
     subscription = _load_subscription(request, slug, pk)
     sources = Source.objects.filter(pk=subscription.source_id)
-    result = filtering_services.preview_recent_items(sources, rule_set_for(subscription))
+    result = preview_recent_items(sources, rule_set_for(subscription))
     if request.htmx:
         return render(request, "sources/_test_result.html", {"result": result})
     return _render_detail(request, subscription, result=result)
