@@ -37,7 +37,32 @@ def totp_code():
 
 
 @pytest.fixture
+def pass_second_factor(totp_code):
+    """Returns a function that enters the user's current app code on allauth's code page, as
+    a signed-in session does before the second-factor rule lets it through."""
+    from allauth.mfa.models import Authenticator
+    from allauth.mfa.utils import decrypt
+    from django.urls import reverse
+
+    def enter_code(client, user):
+        totp = Authenticator.objects.get(user=user, type=Authenticator.Type.TOTP)
+        code = totp_code(decrypt(totp.data["secret"]))
+        response = client.post(reverse("mfa_reauthenticate"), {"code": code})
+        if response.status_code != 302:
+            pytest.fail("allauth refused the second-factor code")
+
+    return enter_code
+
+
+@pytest.fixture
 def admin_user(admin_user, totp_for):
     """pytest-django's administrator, with the second factor every administrator must have."""
     totp_for(admin_user)
     return admin_user
+
+
+@pytest.fixture
+def admin_client(admin_client, admin_user, pass_second_factor):
+    """pytest-django's signed-in administrator, whose session has passed the second factor."""
+    pass_second_factor(admin_client, admin_user)
+    return admin_client

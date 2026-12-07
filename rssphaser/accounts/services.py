@@ -1,3 +1,4 @@
+from allauth.account.models import EmailAddress
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils.text import slugify
@@ -36,3 +37,10 @@ def ensure_personal_workspace(user: User) -> Workspace:
         )
         ensure_general_list(workspace)
         return workspace
+
+
+def store_verified_email(user: User) -> None:
+    """Record the address an administrator supplied as the user's verified primary address:
+    it came from the administrator, not from the user, so no confirmation link is needed."""
+    if user.email:
+        EmailAddress.objects.create(user=user, email=user.email, primary=True, verified=True)

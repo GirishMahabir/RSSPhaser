@@ -6,4 +6,4 @@ class AccountsConfig(AppConfig):
     label = "accounts"
 
     def ready(self):
-        from rssphaser.accounts import signals  # noqa: F401
+        from rssphaser.accounts import second_factor, signals  # noqa: F401  (connect receivers)

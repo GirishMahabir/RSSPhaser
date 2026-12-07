@@ -11,6 +11,8 @@ from django.utils.translation import gettext as _
 from rssphaser.accounts.forms import AdminUserChangeForm, InviteUserForm
 from rssphaser.accounts.invitations import invite_user
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
+from rssphaser.core.audit import AuditAction, record
+from rssphaser.core.audit_recorders import second_factor_detail
 
 
 @admin.register(User)
@@ -111,3 +113,24 @@ class AuthenticatorAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+    # allauth's removal signal is not sent for admin deletions, so they are recorded here.
+    def delete_model(self, request, obj):
+        super().delete_model(request, obj)
+        _record_removal(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        removed = list(queryset.select_related("user"))
+        super().delete_queryset(request, queryset)
+        for authenticator in removed:
+            _record_removal(request, authenticator)
+
+
+def _record_removal(request, authenticator):
+    """The administrator is the actor; the user who lost the second factor is the target."""
+    record(
+        AuditAction.SECOND_FACTOR_REMOVED,
+        request=request,
+        target=authenticator.user.get_username(),
+        detail=second_factor_detail(authenticator),
+    )

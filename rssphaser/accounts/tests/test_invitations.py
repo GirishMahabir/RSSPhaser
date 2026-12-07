@@ -203,13 +203,14 @@ def test_failed_send_shows_the_link_instead(admin_client, email_on, settings, ca
 
 
 def test_staff_without_add_permission_cannot_open_the_invite_page(
-    client, django_user_model, totp_for
+    client, django_user_model, totp_for, pass_second_factor
 ):
     staff = django_user_model.objects.create_user(
         "clerk", password="long-test-password-1", is_staff=True
     )
     totp_for(staff)
     client.force_login(staff)
+    pass_second_factor(client, staff)
     assert client.get(reverse("admin:accounts_user_add")).status_code == 403
     assert client.post(reverse("admin:accounts_user_add"), _invite_form()).status_code == 403
     assert not User.objects.filter(username="newbie").exists()

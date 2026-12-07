@@ -9,6 +9,7 @@ from django.conf import settings
 
 from rssphaser.accounts.emails import reset_password_key_url, send_invitation_email
 from rssphaser.accounts.models import User
+from rssphaser.accounts.services import store_verified_email
 from rssphaser.core.audit import AuditAction, record
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,7 @@ def invite_user(*, username: str, email: str, invited_by, request=None) -> Invit
     user = User(username=username, email=email)
     user.set_unusable_password()
     user.save()
+    store_verified_email(user)
     link = set_password_link(user)
     emailed = settings.EMAIL_CONFIGURED and _try_to_email(user, link, invited_by)
     record(

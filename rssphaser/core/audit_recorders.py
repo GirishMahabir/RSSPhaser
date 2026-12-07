@@ -81,7 +81,7 @@ def record_second_factor_added(sender, request, user, authenticator, **kwargs):
         AuditAction.SECOND_FACTOR_ADDED,
         request=request,
         actor=user,
-        detail=_authenticator_detail(authenticator),
+        detail=second_factor_detail(authenticator),
     )
 
 
@@ -92,7 +92,7 @@ def record_second_factor_removed(sender, request, user, authenticator, **kwargs)
         AuditAction.SECOND_FACTOR_REMOVED,
         request=request,
         actor=user,
-        detail=_authenticator_detail(authenticator),
+        detail=second_factor_detail(authenticator),
     )
 
 
@@ -104,7 +104,8 @@ def record_recovery_code_used(sender, request, user, authenticator, **kwargs):
         record(AuditAction.RECOVERY_CODES_USED, request=request, actor=user)
 
 
-def _authenticator_detail(authenticator) -> dict:
+def second_factor_detail(authenticator) -> dict:
+    """The audit detail of a second-factor entry: its type, never its secret."""
     return {"type": str(authenticator.type)}
 
 

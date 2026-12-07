@@ -148,6 +148,10 @@ PASSWORD_RESET_TIMEOUT = 259200
 # everyone.
 MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
 MFA_TOTP_ISSUER = "RSSPhaser"
+# allauth refuses a second factor while an address is unverified, to stop someone who signed
+# up with another person's address from locking them out. Sign-up is closed here, and that
+# refusal would leave an administrator unable to meet the rule.
+MFA_ALLOW_UNVERIFIED_EMAIL = True
 LOGIN_URL = "account_login"
 LOGIN_REDIRECT_URL = "/"
 

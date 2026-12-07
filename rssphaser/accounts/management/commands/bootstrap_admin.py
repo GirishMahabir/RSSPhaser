@@ -5,6 +5,7 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.management.base import BaseCommand, CommandError
 
 from rssphaser.accounts.models import User, fold
+from rssphaser.accounts.services import store_verified_email
 from rssphaser.core.env import EXAMPLE_ADMIN_PASSWORDS, Env, refuse_example
 
 BCRYPT_HASH = re.compile(r"^\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}$")
@@ -61,4 +62,5 @@ class Command(BaseCommand):
         except ValidationError as exc:
             raise CommandError("Invalid administrator: " + " ".join(exc.messages)) from exc
         user.save()
+        store_verified_email(user)
         self.stdout.write(f"Administrator {username} created.")
