@@ -14,7 +14,7 @@ RUN apt-get update \
 COPY --from=builder /install /usr/local
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-COPY manage.py ./
+COPY manage.py config.yaml ./
 COPY rssphaser/ rssphaser/
 RUN DJANGO_BUILD=1 python manage.py collectstatic --noinput
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app

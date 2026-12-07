@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from rssphaser.accounts.permissions import workspace_role_or_404
+from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.core.forms import error_text
 from rssphaser.filtering import services as filtering_services
 from rssphaser.filtering.models import KeywordList
@@ -28,13 +28,9 @@ def make_http_client() -> SafeHttpClient:
     return SafeHttpClient()
 
 
-def _load_workspace(request, slug):
-    return workspace_role_or_404(request.user, slug).workspace
-
-
 def _load_subscription(request, slug, pk) -> Subscription:
     """The subscription `pk` of workspace `slug`; 404 for outsiders and other workspaces."""
-    workspace = _load_workspace(request, slug)
+    workspace = member_workspace_or_404(request.user, slug)
     return get_object_or_404(
         Subscription.objects.select_related("source", "workspace"), pk=pk, workspace=workspace
     )
@@ -46,7 +42,7 @@ def _go_to_detail(subscription):
 
 @login_required
 def source_list(request, slug):
-    workspace = _load_workspace(request, slug)
+    workspace = member_workspace_or_404(request.user, slug)
     subscriptions = Subscription.objects.filter(workspace=workspace).select_related("source")
     context = {
         "workspace": workspace,
@@ -99,7 +95,7 @@ def _discover_feeds(request, workspace, kind, form):
 @login_required
 @require_http_methods(["GET", "POST"])
 def source_new(request, slug):
-    workspace = _load_workspace(request, slug)
+    workspace = member_workspace_or_404(request.user, slug)
     kinds = enabled_adapters()
     kind = _chosen_kind(request, kinds)
     form = kinds[kind].config_form_class()(request.POST or None)
@@ -217,7 +213,7 @@ def source_unsubscribe(request, slug, pk):
 @login_required
 @require_GET
 def opml_export(request, slug):
-    workspace = _load_workspace(request, slug)
+    workspace = member_workspace_or_404(request.user, slug)
     subscriptions = Subscription.objects.filter(workspace=workspace, source__kind="rss")
     data = opml.export_opml(subscriptions.select_related("source").order_by("label"))
     response = HttpResponse(data, content_type="text/x-opml; charset=utf-8")
@@ -257,7 +253,7 @@ def _import_file(request, workspace, uploaded) -> None:
 @login_required
 @require_POST
 def opml_import(request, slug):
-    workspace = _load_workspace(request, slug)
+    workspace = member_workspace_or_404(request.user, slug)
     form = OpmlUploadForm(request.POST, request.FILES)
     if form.is_valid():
         _import_file(request, workspace, form.cleaned_data["file"])

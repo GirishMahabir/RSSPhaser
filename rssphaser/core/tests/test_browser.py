@@ -148,3 +148,54 @@ def test_source_pages_load_and_the_test_preview_runs_in_place(
     assert page.evaluate("window.sameDocument") is True
     assert not [m for m in messages if "Content Security Policy" in m], messages
     page.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_inbox_dismisses_and_previews_in_place(
+    browser_page, live_server, django_user_model, width, height
+):
+    from rssphaser.articles.models import Article, InboxItem
+    from rssphaser.sources.models import Source, Subscription
+
+    user = django_user_model.objects.create_user("sage", password="a-long-password-4")
+    workspace = user.personal_workspace
+    source = Source.objects.create(
+        kind="rss", config={"url": "https://example.org/f.xml"}, fetch_key="c" * 64
+    )
+    subscription = Subscription.objects.create(workspace=workspace, source=source, label="Wire")
+    for name in ("Exim flaw", "Kernel bug"):
+        article = Article.objects.create(
+            source=source,
+            dedup_id=name,
+            title=name,
+            html=f"<p>{name} details</p>",
+            content_hash="d",
+        )
+        InboxItem.objects.create(
+            workspace=workspace, article=article, subscription=subscription, matched_terms=["exim"]
+        )
+    page = browser_page.new_page(viewport={"width": width, "height": height})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    _sign_in(page, live_server, "sage")
+    page.goto(f"{live_server.url}/w/{workspace.slug}/inbox/")
+    page.wait_for_load_state("networkidle")
+    _assert_layout(page, width)
+    page.evaluate("window.sameDocument = true")
+
+    page.click(".item-title a >> nth=0")
+    page.wait_for_selector("#preview .article-body")
+    assert page.locator("#preview .article-body").inner_text().endswith("details")
+    page.click("button[data-action=dismiss] >> nth=0")
+    page.wait_for_selector(".item.off button[data-action=undo]")
+
+    page.focus(".item-title a")
+    page.keyboard.press("j")
+    page.keyboard.press("d")
+    page.wait_for_selector(".item.off >> nth=1")
+
+    assert page.evaluate("window.sameDocument") is True  # htmx swapped, the page did not reload
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    _assert_layout(page, width)
+    page.close()

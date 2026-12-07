@@ -19,3 +19,8 @@ def workspace_role_or_404(user, slug: str, minimum: str = "member") -> Workspace
     if membership is None or ROLE_RANK[membership.role] < ROLE_RANK[minimum]:
         raise Http404
     return membership
+
+
+def member_workspace_or_404(user, slug: str):
+    """The workspace `slug` when `user` is a member of it, else Http404."""
+    return workspace_role_or_404(user, slug).workspace

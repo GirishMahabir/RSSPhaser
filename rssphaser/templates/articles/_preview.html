@@ -1,0 +1,17 @@
+{% load i18n %}
+<div class="drawer-head">
+  <div><p class="eyebrow">{% translate "Preview" %}</p><h2>{{ preview_item.article.title }}</h2></div>
+  <a class="btn ghost" href="{% url 'inbox' slug=workspace.slug %}{% if return_query %}?{{ return_query }}{% endif %}">{% translate "Close" %}</a>
+</div>
+<div class="drawer-body">
+  <p class="meta">{{ preview_item.subscription.label|default:"-" }}<span class="sep">.</span>{% translate "score" %} {{ preview_item.score }}</p>
+  <ul class="chips" aria-label="{% translate 'Matched terms' %}">
+    {% for term in preview_item.matched_terms %}<li class="chip">{{ term }}</li>{% endfor %}
+  </ul>
+  {# `article.html` was sanitized with nh3 when the article was stored; this is the only place |safe is used. #}
+  <div class="article-body">{{ preview_item.article.html|safe }}</div>
+  {% if original_link %}
+  <div class="actions"><a class="btn ghost" href="{{ original_link }}" rel="noopener noreferrer" target="_blank">{% translate "Open original" %}</a></div>
+  {% endif %}
+</div>
+{% if oob %}{% include "articles/_item.html" with item=preview_item %}{% endif %}

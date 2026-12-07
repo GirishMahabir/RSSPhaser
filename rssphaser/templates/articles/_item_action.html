@@ -1,0 +1,7 @@
+{# A button that posts one mark change for `item`; `action` is read, dismiss or undo. #}
+<form method="post" action="{% url 'inbox_'|add:action slug=workspace.slug pk=item.pk %}"
+      hx-post="{% url 'inbox_'|add:action slug=workspace.slug pk=item.pk %}" hx-target="#item-{{ item.pk }}" hx-swap="outerHTML">
+  {% csrf_token %}
+  <input type="hidden" name="return_query" value="{{ return_query }}">
+  <button type="submit" class="ghost" data-action="{{ action }}">{{ label }}</button>
+</form>

@@ -215,6 +215,58 @@ input[type=checkbox],input[type=radio]{width:17px; height:17px; accent-color:var
 .terms th:nth-child(2){min-width:112px}
 .w-input{max-width:84px}
 
+
+/* ---------- inbox ---------- */
+.split{display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:22px; align-items:start}
+/* inbox filters, bulk bar and pager */
+.filters{display:grid; grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) auto; gap:12px; align-items:end; margin-bottom:16px}
+.bulkbar{display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 14px; margin:0 0 12px;
+  background:var(--ink); color:var(--paper); border-radius:var(--radius); font-size:13.5px}
+.bulkbar button{background:var(--paper); color:var(--ink)}
+.bulkbar button.ghost{background:transparent; color:var(--paper); border-color:#8a857b}
+.bulkbar button.ghost:hover{background:#2c2a26; color:#fff}
+.pager{display:flex; gap:6px; justify-content:flex-end; align-items:center; margin-top:14px; font-size:13.5px}
+.pager a,.pager span{padding:5px 11px; border:1px solid var(--line-strong); border-radius:6px; background:#fff; color:var(--ink-soft)}
+.pager span[aria-current]{background:var(--ink); color:var(--paper); border-color:var(--ink)}
+
+/* item list (inbox, collection, draft review) */
+.items{list-style:none; margin:0; padding:0; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius)}
+.item{display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 14px; padding:14px 16px; border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:none}
+.item.selected{background:#f7efe8; box-shadow:inset 3px 0 0 var(--accent)}
+.item.unread .item-title{font-weight:700}
+.item.unread .item-title::before{content:""; display:inline-block; width:8px; height:8px; border-radius:50%;
+  background:var(--accent); margin-right:8px; vertical-align:1px}
+.item.off{background:#f1eee6; color:var(--muted)}
+.item.off .item-title{color:var(--muted); text-decoration:line-through}
+.item > input{margin-top:3px}
+.item-body{min-width:0}
+.item-title{font-family:var(--serif); font-size:16.5px; font-weight:600; color:var(--ink); margin:0 0 2px}
+.item-title a{color:inherit}
+.item-meta{display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; font-size:13px; color:var(--muted); margin:0 0 7px}
+.score{font-family:var(--mono); font-feature-settings:"tnum"}
+.item-actions{display:flex; flex-wrap:wrap; gap:6px; margin-top:9px}
+.item-actions button{padding:5px 11px; font-size:12.5px}
+.btn.ghost{background:transparent; color:var(--ink-soft); border-color:var(--line-strong)}
+.btn.ghost:hover{background:#fff; color:var(--ink)}
+
+/* preview drawer: a side panel on wide screens, stacked below the list on phones */
+.drawer{background:var(--surface); border:1px solid var(--line-strong); border-radius:var(--radius);
+  box-shadow:0 8px 28px rgba(28,27,24,.12); position:sticky; top:16px}
+.drawer-head{display:flex; flex-wrap:nowrap; justify-content:space-between; gap:12px; align-items:flex-start; padding:16px 18px 10px; border-bottom:1px solid var(--line)}
+.drawer-head h2{font-size:17px; margin:0}
+.drawer-body{padding:14px 18px 18px; font-size:14px}
+.drawer-body p{margin:0 0 12px}
+.drawer-head button{flex:none; white-space:nowrap}
+.drawer-body .chips{margin-bottom:12px}
+
+@media (max-width:959px){
+  .split{grid-template-columns:minmax(0,1fr)}
+  .drawer{position:static}
+  .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .filters .wide{grid-column:1/-1}
+}
+
 /* ---------- narrow screens ---------- */
 @media (max-width:719px){
   .topbar-inner{padding:0 16px; gap:14px; flex-wrap:wrap; align-items:flex-start}
@@ -248,4 +300,7 @@ input[type=checkbox],input[type=radio]{width:17px; height:17px; accent-color:var
   .terms td:first-child{grid-column:1/-1}
   .terms .w-input{max-width:none}
   .terms .row-actions{grid-column:1/-1; justify-content:flex-start}
+  .filters{grid-template-columns:minmax(0,1fr)}
+  .item{padding:12px; gap:4px 10px}
+  .pager{justify-content:center; flex-wrap:wrap}
 }

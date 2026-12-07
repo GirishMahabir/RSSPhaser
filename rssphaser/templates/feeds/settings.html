@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Feed links" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% translate "Feed links" %}</h1>
+  <p>{% translate "Private addresses that carry a workspace's inbox into your feed reader." %}</p>
+</div>
+{% if new_url %}
+<section class="panel" aria-labelledby="new-heading">
+  <div class="panel-head"><h2 id="new-heading">{% translate "Your new feed link" %}</h2></div>
+  <p class="subscribe"><code>{{ new_url }}</code></p>
+  <p class="hint">{% translate "Copy it now. For your safety it is not shown again; make a new link if you lose it." %}</p>
+</section>
+{% endif %}
+<section class="panel" aria-labelledby="links-heading">
+  <div class="panel-head"><h2 id="links-heading">{% translate "Your links" %}</h2></div>
+  <table>
+    <caption class="sr">{% translate "Your feed links" %}</caption>
+    <thead><tr>
+      <th scope="col">{% translate "Label" %}</th>
+      <th scope="col">{% translate "Workspace" %}</th>
+      <th scope="col">{% translate "Created" %}</th>
+      <th scope="col">{% translate "Last used" %}</th>
+      <th scope="col"><span class="sr">{% translate "Actions" %}</span></th>
+    </tr></thead>
+    <tbody>
+      {% for link in links %}
+      <tr>
+        <td>{{ link.label }}{% if link.revoked_at %} <span class="badge off">{% translate "Revoked" %}</span>{% endif %}</td>
+        <td>{{ link.workspace.name }}</td>
+        <td>{{ link.created_at|date:"SHORT_DATE_FORMAT" }}</td>
+        <td>{% if link.last_used_at %}{{ link.last_used_at|date:"SHORT_DATE_FORMAT" }}{% else %}{% translate "Never" %}{% endif %}</td>
+        <td class="row-actions">
+          {% if not link.revoked_at %}
+          <form method="post" action="{% url 'feed_link_revoke' pk=link.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="link-danger">{% translate "Revoke" %}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="empty">{% translate "No feed links yet. Create one below." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="panel" aria-labelledby="create-heading">
+  <div class="panel-head"><h2 id="create-heading">{% translate "Create a feed link" %}</h2></div>
+  <form method="post" action="{% url 'feed_settings' %}" class="form-grid">
+    {% csrf_token %}
+    {% for field in form %}
+    <label class="field" for="{{ field.id_for_label }}"><span class="eyebrow">{{ field.label }}</span>{{ field }}
+      {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    </label>
+    {% endfor %}
+    <div><button type="submit">{% translate "Create link" %}</button></div>
+  </form>
+</section>
+{% endblock %}

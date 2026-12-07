@@ -8,4 +8,5 @@ urlpatterns = [
     path("readyz", views.readyz, name="readyz"),
     path("robots.txt", views.robots_txt, name="robots_txt"),
     path("w/<slug:slug>/", views.workspace_dashboard, name="workspace_dashboard"),
+    path("w/<slug:slug>/starter-pack/", views.starter_pack_apply, name="starter_pack_apply"),
 ]

@@ -1,0 +1,86 @@
+"""The inbox: which items a member sees and the read and dismissed marks they keep."""
+
+from datetime import timedelta
+
+from django.db.models import Exists, F, OuterRef, Q, QuerySet
+from django.utils import timezone
+
+from rssphaser.articles.models import InboxItem, InboxMark
+from rssphaser.sources.models import Subscription
+
+
+def items_for(workspace, user) -> QuerySet[InboxItem]:
+    """The workspace's items with this user's `is_read` and `is_dismissed` marks, no others'."""
+    marks = InboxMark.objects.filter(user=user, item=OuterRef("pk"))
+    return (
+        InboxItem.objects.filter(workspace=workspace)
+        .select_related("article", "subscription")
+        .annotate(
+            is_read=Exists(marks.filter(read_at__isnull=False)),
+            is_dismissed=Exists(marks.filter(dismissed_at__isnull=False)),
+        )
+    )
+
+
+def visible_items(workspace, user) -> QuerySet[InboxItem]:
+    """The items the user has not dismissed, newest first; undated articles come last."""
+    return (
+        items_for(workspace, user)
+        .filter(is_dismissed=False)
+        .order_by(F("article__published_at").desc(nulls_last=True), "-matched_at", "-pk")
+    )
+
+
+def unread_count(workspace, user) -> int:
+    return visible_items(workspace, user).filter(is_read=False).count()
+
+
+def filter_items(items: QuerySet[InboxItem], workspace, filters: dict) -> QuerySet[InboxItem]:
+    """Narrow ``items`` by the valid values of the inbox filter form's ``cleaned_data``."""
+    if filters.get("source"):
+        items = items.filter(subscription=filters["source"])
+    if filters.get("list"):
+        subscriptions = _subscriptions_applying(workspace, filters["list"])
+        items = items.filter(subscription__in=subscriptions)
+    if filters.get("q"):
+        text = filters["q"]
+        items = items.filter(Q(article__title__icontains=text) | Q(article__text__icontains=text))
+    if filters.get("days"):
+        since = timezone.now() - timedelta(days=filters["days"])
+        items = items.filter(matched_at__gte=since)
+    if filters.get("unread"):
+        items = items.filter(is_read=False)
+    return items
+
+
+def _subscriptions_applying(workspace, keyword_list) -> QuerySet[Subscription]:
+    """The subscriptions that apply the list. An item does not record which list matched it, so
+    the filter works on the subscriptions the list reaches."""
+    if keyword_list.pk == workspace.general_list_id:
+        return Subscription.objects.filter(workspace=workspace, use_general_list=True)
+    return Subscription.objects.filter(workspace=workspace, keyword_lists=keyword_list)
+
+
+def mark_read(user, workspace, item_ids) -> None:
+    _update_marks(user, workspace, item_ids, read_at=timezone.now())
+
+
+def dismiss(user, workspace, item_ids) -> None:
+    _update_marks(user, workspace, item_ids, dismissed_at=timezone.now())
+
+
+def undo_dismiss(user, workspace, item_ids) -> None:
+    _update_marks(user, workspace, item_ids, dismissed_at=None)
+
+
+def _update_marks(user, workspace, item_ids, **fields) -> None:
+    """Set ``fields`` on the user's marks of those items of the workspace, creating the marks."""
+    ids = list(
+        InboxItem.objects.filter(workspace=workspace, pk__in=item_ids).values_list("pk", flat=True)
+    )
+    marked = set(
+        InboxMark.objects.filter(user=user, item_id__in=ids).values_list("item_id", flat=True)
+    )
+    new_marks = [InboxMark(user=user, item_id=pk) for pk in ids if pk not in marked]
+    InboxMark.objects.bulk_create(new_marks, ignore_conflicts=True)
+    InboxMark.objects.filter(user=user, item_id__in=ids).update(**fields)

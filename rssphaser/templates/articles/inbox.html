@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{% translate "Inbox" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block scripts %}<script src="{% static 'js/inbox.js' %}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% translate "Inbox" %} {% if unread_count %}<span class="badge accent">{% blocktranslate count count=unread_count %}{{ count }} new{% plural %}{{ count }} new{% endblocktranslate %}</span>{% endif %}</h1>
+  <p>{% translate "Articles that match your wordlists, newest first." %}</p>
+</div>
+<form class="filters" role="search" aria-label="{% translate 'Filter the inbox' %}" method="get" action="{% url 'inbox' slug=workspace.slug %}">
+  <label class="field wide" for="{{ form.q.id_for_label }}"><span class="eyebrow">{{ form.q.label }}</span>{{ form.q }}</label>
+  <label class="field" for="{{ form.source.id_for_label }}"><span class="eyebrow">{{ form.source.label }}</span>{{ form.source }}</label>
+  <label class="field" for="{{ form.list.id_for_label }}"><span class="eyebrow">{{ form.list.label }}</span>{{ form.list }}</label>
+  <label class="field" for="{{ form.days.id_for_label }}"><span class="eyebrow">{{ form.days.label }}</span>{{ form.days }}</label>
+  <button type="submit">{% translate "Apply" %}</button>
+  <label class="check" for="{{ form.unread.id_for_label }}">{{ form.unread }} {{ form.unread.label }}</label>
+</form>
+<form id="bulk-form" class="bulkbar" method="post" action="{% url 'inbox_bulk' slug=workspace.slug %}" role="group" aria-label="{% translate 'Bulk actions' %}">
+  {% csrf_token %}
+  <input type="hidden" name="return_query" value="{{ return_query }}">
+  <span>{% translate "Selected articles:" %}</span>
+  <button type="submit" name="action" value="read" class="ghost">{% translate "Mark read" %}</button>
+  <button type="submit" name="action" value="dismiss" class="ghost">{% translate "Dismiss" %}</button>
+</form>
+<div class="split">
+  <section aria-labelledby="list-heading">
+    <h2 id="list-heading" class="sr">{% translate "Articles" %}</h2>
+    <ul class="items">
+      {% for item in page %}
+      {% include "articles/_item.html" %}
+      {% empty %}
+      <li class="empty">{% translate "No articles to show." %}</li>
+      {% endfor %}
+    </ul>
+    {% if page.has_other_pages %}
+    <nav class="pager" aria-label="{% translate 'Pages' %}">
+      {% if page.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page.previous_page_number }}">{% translate "Previous" %}</a>{% endif %}
+      <span aria-current="page">{{ page.number }} / {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page.next_page_number }}">{% translate "Next" %}</a>{% endif %}
+    </nav>
+    {% endif %}
+    <p class="hint">{% translate "Keys: j and k move, o opens the preview, r marks read, d dismisses." %}</p>
+  </section>
+  <aside class="drawer" id="preview" aria-label="{% translate 'Preview' %}">
+    {% if preview_item %}
+    {% include "articles/_preview.html" %}
+    {% else %}
+    <div class="drawer-body"><p class="hint">{% translate "Open an article to preview it here." %}</p></div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

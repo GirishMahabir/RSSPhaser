@@ -45,7 +45,7 @@ def test_dashboard_and_isolation(client, db, django_user_model):
     assert r.status_code == 200
     html = r.content.decode()
     assert "Getting started" in html and "Add your first source" in html
-    assert "Coming in the next milestone" in html
+    assert "Add starter sources" in html
     assert client.get(f"/w/{other.personal_workspace.slug}/").status_code == 404
 
 

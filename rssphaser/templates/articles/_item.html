@@ -1,0 +1,33 @@
+{% load i18n %}
+{# One inbox row, replaced in place by htmx after read, dismiss and undo. With `oob` it is swapped in beside another response. #}
+<li id="item-{{ item.pk }}" class="item{% if item.is_dismissed %} off{% elif not item.is_read %} unread{% endif %}{% if item.pk == selected_pk %} selected{% endif %}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <input type="checkbox" form="bulk-form" name="ids" value="{{ item.pk }}" id="pick-{{ item.pk }}" aria-label="{% blocktranslate with title=item.article.title %}Select: {{ title }}{% endblocktranslate %}"{% if item.is_dismissed %} disabled{% endif %}>
+  <div class="item-body">
+    <h3 class="item-title">
+      {% if item.is_dismissed %}
+      {{ item.article.title }}
+      {% else %}
+      <a href="{% url 'inbox_preview' slug=workspace.slug pk=item.pk %}{% if return_query %}?{{ return_query }}{% endif %}"
+         hx-get="{% url 'inbox_preview' slug=workspace.slug pk=item.pk %}" hx-target="#preview" hx-swap="innerHTML">{{ item.article.title }}</a>
+      {% endif %}
+    </h3>
+    <p class="item-meta">
+      {% with moment=item.article.published_at|default:item.matched_at %}
+      <span>{{ item.subscription.label|default:"-" }}</span>
+      <span>{% blocktranslate with age=moment|timesince %}{{ age }} ago{% endblocktranslate %}</span>
+      {% endwith %}
+      <span>{% translate "score" %} <span class="score">{{ item.score }}</span></span>
+    </p>
+    <ul class="chips" aria-label="{% translate 'Matched terms' %}">
+      {% for term in item.matched_terms %}<li class="chip">{{ term }}</li>{% endfor %}
+    </ul>
+    <div class="item-actions">
+      {% if item.is_dismissed %}
+      {% include "articles/_item_action.html" with action="undo" label=_("Undo") %}
+      {% else %}
+      {% if not item.is_read %}{% include "articles/_item_action.html" with action="read" label=_("Mark read") %}{% endif %}
+      {% include "articles/_item_action.html" with action="dismiss" label=_("Dismiss") %}
+      {% endif %}
+    </div>
+  </div>
+</li>

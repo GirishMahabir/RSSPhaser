@@ -8,9 +8,29 @@
 </div>
 <section class="panel">
   <ol class="checklist">
-    <li><span>{% translate "Add your first source" %}</span> <span class="badge off">{% translate "Coming in the next milestone" %}</span></li>
-    <li><span>{% translate "Create a wordlist" %}</span> <span class="badge off">{% translate "Coming in the next milestone" %}</span></li>
-    <li><span>{% translate "Copy your private feed link" %}</span> <span class="badge off">{% translate "Coming in the next milestone" %}</span></li>
+    <li>
+      <a href="{% url 'source_list' slug=workspace.slug %}">{% translate "Add your first source" %}</a>
+      <span class="badge {% if counts.sources %}accent{% else %}off{% endif %}">{% blocktranslate count count=counts.sources %}{{ count }} source{% plural %}{{ count }} sources{% endblocktranslate %}</span>
+    </li>
+    <li>
+      <a href="{% url 'wordlist_list' slug=workspace.slug %}">{% translate "Create a wordlist" %}</a>
+      <span class="badge {% if counts.terms %}accent{% else %}off{% endif %}">{% blocktranslate count count=counts.terms %}{{ count }} term{% plural %}{{ count }} terms{% endblocktranslate %}</span>
+    </li>
+    <li>
+      <a href="{% url 'feed_settings' %}">{% translate "Copy your private feed link" %}</a>
+      <span class="badge {% if counts.feed_links %}accent{% else %}off{% endif %}">{% blocktranslate count count=counts.feed_links %}{{ count }} link{% plural %}{{ count }} links{% endblocktranslate %}</span>
+    </li>
+    <li>
+      <a href="{% url 'inbox' slug=workspace.slug %}">{% translate "Read your inbox" %}</a>
+      <span class="badge {% if counts.unread %}accent{% else %}off{% endif %}">{% blocktranslate count count=counts.unread %}{{ count }} unread{% plural %}{{ count }} unread{% endblocktranslate %}</span>
+    </li>
   </ol>
+  {% if not counts.sources %}
+  <form method="post" action="{% url 'starter_pack_apply' slug=workspace.slug %}" class="stack">
+    {% csrf_token %}
+    <p class="hint">{% translate "Start with a ready-made set of security news sources and keywords." %}</p>
+    <div><button type="submit">{% translate "Add starter sources" %}</button></div>
+  </form>
+  {% endif %}
 </section>
 {% endblock %}

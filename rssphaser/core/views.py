@@ -1,14 +1,19 @@
 import logging
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_safe
+from django.utils.translation import gettext as _
+from django.views.decorators.http import require_POST, require_safe
 
-from rssphaser.accounts.permissions import workspace_role_or_404
+from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.accounts.services import ensure_personal_workspace
+from rssphaser.core import starter
+from rssphaser.core.dashboard import dashboard_counts
+from rssphaser.sources.models import Subscription
 
 logger = logging.getLogger("rssphaser.core")
 
@@ -48,5 +53,28 @@ def home(request):
 
 @login_required
 def workspace_dashboard(request, slug):
-    membership = workspace_role_or_404(request.user, slug)
-    return render(request, "core/dashboard.html", {"workspace": membership.workspace})
+    workspace = member_workspace_or_404(request.user, slug)
+    context = {"workspace": workspace, "counts": dashboard_counts(workspace, request.user)}
+    return render(request, "core/dashboard.html", context)
+
+
+@login_required
+@require_POST
+def starter_pack_apply(request, slug):
+    """Add the starter sources and keywords, but only to a workspace that has no sources yet."""
+    workspace = member_workspace_or_404(request.user, slug)
+    if Subscription.objects.filter(workspace=workspace).exists():
+        messages.info(request, _("This workspace already has sources."))
+        return redirect("workspace_dashboard", slug=slug)
+    try:
+        pack = starter.load_starter_pack(starter.default_pack_path())
+    except OSError:
+        messages.error(request, _("The starter pack is not available on this server."))
+        return redirect("workspace_dashboard", slug=slug)
+    sources, keywords = starter.apply_starter_pack(workspace, pack)
+    messages.success(
+        request,
+        _("Added %(sources)d sources and %(keywords)d keywords.")
+        % {"sources": sources, "keywords": keywords},
+    )
+    return redirect("workspace_dashboard", slug=slug)

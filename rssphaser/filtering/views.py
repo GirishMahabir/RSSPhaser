@@ -8,7 +8,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 from django.views.decorators.http import require_GET, require_POST
 
-from rssphaser.accounts.permissions import workspace_role_or_404
+from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.core.forms import error_text
 from rssphaser.filtering import services
 from rssphaser.filtering.forms import BulkTermsForm, KeywordForm, WordlistForm
@@ -17,13 +17,9 @@ from rssphaser.filtering.models import Keyword, KeywordList
 MAX_REJECTED_SHOWN = 10
 
 
-def _load_workspace(request, slug):
-    return workspace_role_or_404(request.user, slug).workspace
-
-
 def _load_list(request, slug, pk) -> KeywordList:
     """The wordlist `pk` of workspace `slug`; 404 for outsiders and for other workspaces' lists."""
-    workspace = _load_workspace(request, slug)
+    workspace = member_workspace_or_404(request.user, slug)
     return get_object_or_404(
         KeywordList.objects.select_related("workspace"), pk=pk, workspace=workspace
     )
@@ -63,7 +59,7 @@ def _terms_response(request, keyword_list, level, text):
 
 @login_required
 def wordlist_list(request, slug):
-    workspace = _load_workspace(request, slug)
+    workspace = member_workspace_or_404(request.user, slug)
     form = WordlistForm(request.POST or None, workspace=workspace)
     if request.method == "POST" and form.is_valid():
         keyword_list = services.create_list(workspace, form.cleaned_data["name"])
