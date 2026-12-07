@@ -11,7 +11,7 @@ from urllib.parse import SplitResult, parse_qsl, urlencode, urljoin, urlsplit, u
 import nh3
 
 from rssphaser.core.hashing import sha256_hex
-from rssphaser.sources.urls import DEFAULT_PORTS
+from rssphaser.sources.url_safety import DEFAULT_PORTS
 
 ALLOWED_TAGS = {
     "a", "abbr", "b", "blockquote", "br", "code", "em", "h1", "h2", "h3", "h4", "h5", "h6",

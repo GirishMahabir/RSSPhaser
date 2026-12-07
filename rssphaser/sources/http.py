@@ -2,8 +2,8 @@
 
 Members type the addresses the server fetches, so this module is the Server-Side Request
 Forgery boundary. For every hop of a request the client accepts only http and https URLs (see
-``urls``), looks the host up once per attempt and refuses it unless every address is public (see
-``addresses``), connects to a checked address with TLS bound to the host name (see
+``url_safety``), looks the host up once per attempt and refuses it unless every address is public
+(see ``addresses``), connects to a checked address with TLS bound to the host name (see
 ``connections``), and checks each redirect like the first URL. Bodies are capped after decoding,
 and proxy settings from the environment are ignored (urllib3 pools never read them).
 """
@@ -32,7 +32,7 @@ from rssphaser.sources.errors import (
     fetch_error,
     is_permanent,
 )
-from rssphaser.sources.urls import Target, parse_url, redirect_target
+from rssphaser.sources.url_safety import Target, parse_url, redirect_target
 
 __all__ = [
     "BlockedAddressError",
