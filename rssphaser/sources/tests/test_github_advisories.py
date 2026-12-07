@@ -186,6 +186,25 @@ def test_the_first_poll_looks_back_seven_days():
     assert len(result.items) == 3
 
 
+def test_malformed_advisories_are_skipped_and_counted():
+    good = json.loads((FIXTURES / "github_page1.json").read_text())
+    without_summary = {**good[0], "ghsa_id": "GHSA-2222-3333-4444", "summary": None}
+    del without_summary["summary"]
+    without_update_time = {**good[0], "ghsa_id": "GHSA-5555-6666-7777"}
+    del without_update_time["updated_at"]
+    advisories = [good[0], without_summary, "not an advisory", without_update_time, good[1]]
+    body = json.dumps(advisories).encode()
+    http = FakeHttp(HttpResult(200, {}, body, "https://api.github.com/advisories"))
+    cursor = {"updated_since": "2026-10-01T00:00:00+00:00"}
+
+    result = adapter.fetch(FakeSource(cursor=cursor), http)
+
+    assert result.status == "ok"
+    assert [item.dedup_id for item in result.items] == [good[0]["ghsa_id"], good[1]["ghsa_id"]]
+    assert result.skipped_items == 3
+    assert result.state == {"updated_since": "2026-12-05T10:00:00+00:00"}
+
+
 def test_rate_limit_becomes_an_error_with_the_reset_delay():
     reset = int(NOW.timestamp()) + 600
     headers = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": str(reset)}

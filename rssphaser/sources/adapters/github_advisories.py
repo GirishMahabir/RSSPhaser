@@ -96,8 +96,9 @@ class GitHubAdvisoriesAdapter(SourceAdapter):
         except FetchError as error:
             return FetchResult("error", error=str(error))
         newest = _newest_update(updated_since, advisories)
-        items = [normalize_advisory(advisory) for advisory in advisories]
-        return FetchResult("ok", items=items, state={"updated_since": newest.isoformat()})
+        items, skipped = _readable_items(advisories)
+        state = {"updated_since": newest.isoformat()}
+        return FetchResult("ok", items=items, state=state, skipped_items=skipped)
 
     def _new_advisories(self, http, config: dict, updated_since: datetime, now: datetime):
         """Advisories updated after ``updated_since``, newest first, following up to 5 pages."""
@@ -107,9 +108,10 @@ class GitHubAdvisoriesAdapter(SourceAdapter):
         for _page in range(MAX_PAGES):
             page, next_url = self._get_page(http, url, headers, now)
             for advisory in page:
-                if _updated_at(advisory) <= updated_since:
+                updated_at = _updated_at(advisory)
+                if updated_at is not None and updated_at <= updated_since:
                     return collected
-                collected.append(advisory)
+                collected.append(advisory)  # an unreadable one is kept, to be counted
             if next_url is None:
                 break
             url = _checked_next_url(next_url)
@@ -137,16 +139,38 @@ def _updated_since(cursor: dict, now: datetime) -> datetime:
         return now - FIRST_POLL_LOOKBACK
 
 
-def _updated_at(advisory: dict) -> datetime:
-    return datetime.fromisoformat(advisory["updated_at"])
+def _updated_at(advisory) -> datetime | None:
+    """The advisory's update time, or None when it has no readable, time-zoned one."""
+    try:
+        updated_at = datetime.fromisoformat(advisory["updated_at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if updated_at.tzinfo is None:
+        return None
+    return updated_at
 
 
-def _newest_update(updated_since: datetime, advisories: list[dict]) -> datetime:
+def _newest_update(updated_since: datetime, advisories: list) -> datetime:
     """The cursor for the next poll: the latest update seen, never before the current cursor."""
     newest = updated_since
     for advisory in advisories:
-        newest = max(newest, _updated_at(advisory))
+        updated_at = _updated_at(advisory)
+        if updated_at is not None:
+            newest = max(newest, updated_at)
     return newest
+
+
+def _readable_items(advisories: list) -> tuple[list[NormalizedItem], int]:
+    """The advisories as items, and how many were skipped because a needed field is missing or
+    malformed; one bad advisory must not fail the whole poll."""
+    items = []
+    skipped = 0
+    for advisory in advisories:
+        try:
+            items.append(normalize_advisory(advisory))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            skipped += 1
+    return items, skipped
 
 
 def _request_headers() -> dict:

@@ -350,6 +350,19 @@ def test_oversized_fields_are_bounded(adapter, source, alice):
     assert source.etag == ""
 
 
+def test_items_the_adapter_could_not_read_are_reported(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult(
+        "ok", items=[make_item(1), make_item(2, dedup_id="x" * 256)], skipped_items=2
+    )
+    outcome = poll(source)
+    assert outcome.status == "ok"
+    assert outcome.new_inbox_items == 1
+    assert outcome.error == (
+        "2 items skipped: not readable; 1 item skipped: identifier longer than 255 characters"
+    )
+
+
 def test_recent_items_are_upserted_with_a_bounded_excerpt(adapter, source):
     adapter.result = FetchResult("ok", items=[make_item(1, text="x" * (EXCERPT_MAX_LENGTH + 1))])
     poll(source)

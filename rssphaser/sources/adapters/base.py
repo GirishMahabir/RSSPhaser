@@ -39,6 +39,7 @@ class FetchResult:
     state: dict = field(default_factory=dict)
     error: str = ""
     retry_after_seconds: int | None = None
+    skipped_items: int = 0  # entries the adapter could not read and left out
 
 
 class SourceAdapter(ABC):

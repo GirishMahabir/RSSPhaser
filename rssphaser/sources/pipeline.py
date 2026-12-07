@@ -177,7 +177,7 @@ def _store_result(
             error=result.error,
         )
     _remember_state(source, result.state)
-    return _store_items(source, result.items, settings, now)
+    return _store_items(source, result, settings, now)
 
 
 def _remember_state(source: Source, state: dict) -> None:
@@ -193,11 +193,11 @@ def _remember_state(source: Source, state: dict) -> None:
 
 
 def _store_items(
-    source: Source, fetched: list[NormalizedItem], settings: InstanceSettings, now: datetime
+    source: Source, result: FetchResult, settings: InstanceSettings, now: datetime
 ) -> PollOutcome:
     """Keep every item as a recent item, update changed articles, file new matches and the
     backfills of new subscriptions."""
-    items, skipped_items = _storable_items(fetched)
+    items, too_long = _storable_items(result.items)
     _save_recent_items(source, items, now)
     existing = _existing_articles(source, items)
     _update_changed_articles(existing, items, now)
@@ -214,7 +214,7 @@ def _store_items(
         new_articles=new_articles,
         new_inbox_items=len(kept),
         skipped_by_flood_guard=len(matches) - len(kept),
-        error=_skipped_items_error(skipped_items),
+        error=_skipped_items_error(result.skipped_items, too_long),
     )
 
 
@@ -253,11 +253,20 @@ def _fitting(value: str, max_length: int) -> str:
     return value
 
 
-def _skipped_items_error(skipped: int) -> str:
-    if not skipped:
-        return ""
-    noun = "item" if skipped == 1 else "items"
-    return f"{skipped} {noun} skipped: identifier longer than {DEDUP_ID_MAX_LENGTH} characters"
+def _skipped_items_error(unreadable: int, too_long: int) -> str:
+    """Why items were left out: the adapter could not read them, or their id did not fit."""
+    reasons = []
+    if unreadable:
+        reasons.append(f"{_items(unreadable)} skipped: not readable")
+    if too_long:
+        too_long_reason = f"identifier longer than {DEDUP_ID_MAX_LENGTH} characters"
+        reasons.append(f"{_items(too_long)} skipped: {too_long_reason}")
+    return "; ".join(reasons)
+
+
+def _items(count: int) -> str:
+    noun = "item" if count == 1 else "items"
+    return f"{count} {noun}"
 
 
 def _save_recent_items(source: Source, items: list[NormalizedItem], now: datetime) -> None:
