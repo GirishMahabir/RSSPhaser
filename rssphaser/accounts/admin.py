@@ -1,3 +1,4 @@
+from allauth.mfa.models import Authenticator
 from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
@@ -90,3 +91,23 @@ class WorkspaceAdmin(admin.ModelAdmin):
         if _is_personal(obj) and own_view:
             return False
         return super().has_delete_permission(request, obj)
+
+
+# allauth's own admin shows an authenticator's data, which holds the app secret and the
+# recovery-code seed in the clear: whoever can open it could pass that user's second factor.
+admin.site.unregister(Authenticator)
+
+
+@admin.register(Authenticator)
+class AuthenticatorAdmin(admin.ModelAdmin):
+    """Lists second factors without their secrets; deleting one resets a lost device."""
+
+    list_display = ("user", "type", "created_at", "last_used_at")
+    list_filter = ("type",)
+    fields = ("user", "type", "created_at", "last_used_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

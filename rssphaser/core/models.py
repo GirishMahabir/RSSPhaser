@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
 
 class InstanceSettings(models.Model):
@@ -28,6 +29,10 @@ class InstanceSettings(models.Model):
     )
     adapter_rss_enabled = models.BooleanField(default=True)
     adapter_github_advisories_enabled = models.BooleanField(default=False)
+    require_second_factor = models.BooleanField(
+        default=False,
+        help_text=_("Administrators always need a second factor; this asks it of every user."),
+    )
     scheduler_heartbeat_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

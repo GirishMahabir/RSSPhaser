@@ -1,5 +1,8 @@
 Django==6.1.4
 django-allauth==65.23.1
+qrcode==8.2
+# allauth.mfa imports fido2 even when security keys (WebAuthn) are not offered.
+fido2==2.2.1
 django-htmx==1.29.0
 whitenoise==6.12.0
 gunicorn==27.0.1

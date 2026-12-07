@@ -1,9 +1,11 @@
-"""Signal receivers that write audit entries for sign-in and account changes."""
+"""Signal receivers that write audit entries for sign-in, account changes and second factors."""
 
 import logging
 from functools import wraps
 
 from allauth.account import signals as allauth_signals
+from allauth.mfa import signals as mfa_signals
+from allauth.mfa.models import Authenticator
 from django.contrib.auth import signals as auth_signals
 from django.dispatch import receiver
 
@@ -69,6 +71,41 @@ def record_password_reset(sender, request, user, **kwargs):
 @never_break_the_request
 def record_email_changed(sender, request, user, **kwargs):
     record(AuditAction.EMAIL_CHANGED, request=request, actor=user)
+
+
+@receiver(mfa_signals.authenticator_added, dispatch_uid="audit_second_factor_added")
+@never_break_the_request
+def record_second_factor_added(sender, request, user, authenticator, **kwargs):
+    # The user may still be signing in, so request.user is not always them yet.
+    record(
+        AuditAction.SECOND_FACTOR_ADDED,
+        request=request,
+        actor=user,
+        detail=_authenticator_detail(authenticator),
+    )
+
+
+@receiver(mfa_signals.authenticator_removed, dispatch_uid="audit_second_factor_removed")
+@never_break_the_request
+def record_second_factor_removed(sender, request, user, authenticator, **kwargs):
+    record(
+        AuditAction.SECOND_FACTOR_REMOVED,
+        request=request,
+        actor=user,
+        detail=_authenticator_detail(authenticator),
+    )
+
+
+@receiver(mfa_signals.authenticator_used, dispatch_uid="audit_recovery_code_used")
+@never_break_the_request
+def record_recovery_code_used(sender, request, user, authenticator, **kwargs):
+    # An app code is an ordinary sign-in, already recorded; a recovery code means a lost app.
+    if authenticator.type == Authenticator.Type.RECOVERY_CODES:
+        record(AuditAction.RECOVERY_CODES_USED, request=request, actor=user)
+
+
+def _authenticator_detail(authenticator) -> dict:
+    return {"type": str(authenticator.type)}
 
 
 def _existing_account_name(credentials: dict) -> str:

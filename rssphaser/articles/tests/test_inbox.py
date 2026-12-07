@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from rssphaser.accounts.models import User, WorkspaceMember
 from rssphaser.articles.models import Article, InboxItem, InboxMark
+from rssphaser.core.models import InstanceSettings
 from rssphaser.filtering.models import KeywordList
 from rssphaser.sources.models import Source, Subscription
 
@@ -269,7 +270,9 @@ def test_inbox_page_has_a_constant_number_of_queries(
 ):
     for n in range(30):
         add_item(workspace, subscription, f"q{n}", matched_terms=["a", "b"])
-    with django_assert_max_num_queries(9):
+    InstanceSettings.get()  # the row exists on a running instance
+    # One of these reads the instance's second-factor switch (on every signed-in request).
+    with django_assert_max_num_queries(10):
         assert logged_in.get(inbox_url(workspace)).status_code == 200
 
 

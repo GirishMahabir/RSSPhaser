@@ -1,0 +1,306 @@
+"""The second factor: who must have one, how the rule is enforced, and how it is used."""
+
+import re
+
+import pytest
+from allauth.account.models import EmailAddress
+from allauth.mfa.models import Authenticator
+from allauth.mfa.recovery_codes.internal.auth import RecoveryCodes
+from allauth.mfa.totp.internal.auth import SECRET_SESSION_KEY
+from django.contrib.auth.models import AnonymousUser
+from django.urls import reverse
+
+from rssphaser.accounts.models import User
+from rssphaser.accounts.second_factor import needs_second_factor
+from rssphaser.core.audit import AuditAction
+from rssphaser.core.models import AuditEntry, InstanceSettings
+
+PASSWORD = "a-long-test-password-1"
+HTMX = {"HTTP_HX_REQUEST": "true"}
+
+
+@pytest.fixture
+def staff(db):
+    return User.objects.create_user("sam", "sam@example.org", PASSWORD, is_staff=True)
+
+
+@pytest.fixture
+def member(db):
+    return User.objects.create_user("mia", "mia@example.org", PASSWORD)
+
+
+@pytest.fixture
+def required_for_everyone(db):
+    instance = InstanceSettings.get()
+    instance.require_second_factor = True
+    instance.save()
+
+
+def setup_url():
+    return reverse("mfa_activate_totp")
+
+
+def inbox_url(user):
+    return reverse("inbox", args=[user.personal_workspace.slug])
+
+
+def sign_in_with_password(client, username):
+    return client.post(reverse("account_login"), {"login": username, "password": PASSWORD})
+
+
+def confirm_password(client, response):
+    """Answer allauth's "confirm your password" step and return where it sends us next."""
+    assert response["Location"].startswith(reverse("account_reauthenticate"))
+    return client.post(response["Location"], {"password": PASSWORD})
+
+
+def assert_sent_to_setup(response, path=""):
+    assert response.status_code == 302, (path, response.status_code)
+    assert response["Location"] == setup_url(), path
+
+
+def is_signed_in(client, user):
+    return client.session.get("_auth_user_id") == str(user.pk)
+
+
+def entries(action):
+    return list(AuditEntry.objects.filter(action=action))
+
+
+# --- the rule ---
+
+
+def test_needs_second_factor_rule(staff, member, totp_for):
+    assert not needs_second_factor(AnonymousUser())
+    assert needs_second_factor(staff)
+    assert not needs_second_factor(member)
+    totp_for(staff)
+    assert not needs_second_factor(staff)
+
+
+def test_recovery_codes_alone_do_not_count(staff):
+    RecoveryCodes.activate(staff)
+    assert needs_second_factor(staff)
+
+
+def test_rule_reads_only_what_it_needs(staff, member, django_assert_num_queries):
+    InstanceSettings.get()
+    with django_assert_num_queries(1):  # staff: the authenticator lookup, no instance settings
+        needs_second_factor(staff)
+    with django_assert_num_queries(1):  # members: the instance switch, which is off
+        needs_second_factor(member)
+
+
+def test_middleware_keeps_the_answer_on_the_request(
+    client, member, required_for_everyone, totp_for
+):
+    totp_for(member)
+    client.force_login(member)
+    response = client.get(inbox_url(member))
+    assert response.status_code == 200
+    assert response.wsgi_request.needs_second_factor is False
+
+
+# --- enforcement ---
+
+
+def test_staff_without_totp_cannot_reach_admin_or_pages(client, staff):
+    client.force_login(staff)
+    pages = [
+        "/",
+        "/admin/",
+        "/admin/accounts/user/",
+        "/admin/login/",
+        "/admin/logout/",
+        inbox_url(staff),
+        reverse("account_email"),
+        reverse("account_change_password"),
+    ]
+    for page in pages:
+        assert_sent_to_setup(client.get(page), page)
+        assert_sent_to_setup(client.head(page), page)
+        assert_sent_to_setup(client.post(page), page)
+
+    htmx = client.get(inbox_url(staff), **HTMX)
+    assert htmx.status_code in (200, 204)
+    assert htmx["HX-Redirect"] == setup_url()
+
+    client.post(reverse("account_logout"))
+    assert "_auth_user_id" not in client.session
+
+
+def test_other_spellings_of_a_page_are_sent_to_setup_too(client, staff):
+    client.force_login(staff)
+    for page in [
+        "/admin",
+        "/ADMIN/",
+        "/admin/accounts/user",
+        "/healthz/",
+        "/static/../admin/",
+        f"{setup_url()}../../../../admin/",
+        "/no-such-page/",
+    ]:
+        assert_sent_to_setup(client.get(page), page)
+
+
+def test_setup_sign_out_and_probes_stay_reachable(client, staff):
+    client.force_login(staff)
+    for page in [
+        reverse("account_reauthenticate"),
+        reverse("account_logout"),
+        reverse("mfa_view_recovery_codes"),
+        reverse("mfa_index"),
+        "/healthz",
+        "/readyz",
+        "/robots.txt",
+        "/static/css/app.css",
+    ]:
+        response = client.get(page)
+        assert response.get("Location") != setup_url(), page
+    # The setup page asks for the password first, and does not send the user back to itself.
+    assert client.get(setup_url())["Location"].startswith(reverse("account_reauthenticate"))
+
+
+def test_unverified_email_does_not_trap_staff_in_a_redirect_loop(client, staff):
+    # allauth refuses to add a second factor while an address is unverified and sends the
+    # user to its overview, which must not send them straight back.
+    EmailAddress.objects.create(user=staff, email=staff.email, verified=False, primary=True)
+    client.force_login(staff)
+    assert client.get(setup_url())["Location"] == reverse("mfa_index")
+    assert client.get(reverse("mfa_index")).status_code == 200
+
+
+def test_member_without_totp_allowed_by_default(client, member):
+    client.force_login(member)
+    assert client.get(inbox_url(member)).status_code == 200
+    assert not needs_second_factor(member)
+
+
+def test_instance_switch_requires_it_for_everyone(client, member, required_for_everyone, totp_for):
+    client.force_login(member)
+    assert needs_second_factor(member)
+    assert_sent_to_setup(client.get(inbox_url(member)))
+
+    totp_for(member)
+    assert client.get(inbox_url(member)).status_code == 200
+
+
+# --- setting up, using and removing the second factor ---
+
+
+def test_staff_sets_up_totp_then_reaches_the_admin(
+    client, staff, totp_code, django_capture_on_commit_callbacks
+):
+    response = sign_in_with_password(client, "sam")
+    assert_sent_to_setup(client.get(response["Location"]))
+
+    response = confirm_password(client, client.get(setup_url()))
+    assert response["Location"] == setup_url()
+    page = client.get(setup_url())
+    assert page.status_code == 200
+    assert "issuer=RSSPhaser" in page.context["totp_url"]
+
+    secret = client.session[SECRET_SESSION_KEY]
+    # allauth announces the new authenticators once the transaction commits.
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(setup_url(), {"code": totp_code(secret)})
+    assert response["Location"] == reverse("mfa_view_recovery_codes")
+    codes_page = client.get(response["Location"])
+    assert codes_page.status_code == 200
+    assert len(codes_page.context["unused_codes"]) == 10
+    assert client.get("/admin/").status_code == 200
+
+    added = entries(AuditAction.SECOND_FACTOR_ADDED)
+    assert {entry.detail["type"] for entry in added} == {"totp", "recovery_codes"}
+    assert {entry.actor for entry in added} == {staff}
+
+
+def test_totp_setup_page_has_no_inline_script_or_style(client, staff):
+    sign_in_with_password(client, "sam")
+    confirm_password(client, client.get(setup_url()))
+    html = client.get(setup_url()).content.decode()
+
+    assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html)
+    assert "<style" not in html and not re.search(r"\sstyle=", html)
+    # The QR code is an image from a data: URI (allowed by img-src), and the secret is also
+    # printed for typing in by hand.
+    assert re.search(r'<img src="data:image/svg\+xml;base64,[A-Za-z0-9+/=]+"', html)
+    assert client.session[SECRET_SESSION_KEY] in html
+
+
+def test_sign_in_with_totp_code(client, staff, totp_for, totp_code):
+    secret = totp_for(staff)
+    response = sign_in_with_password(client, "sam")
+    assert response["Location"] == reverse("mfa_authenticate")
+    assert not is_signed_in(client, staff)
+
+    refused = client.post(reverse("mfa_authenticate"), {"code": "000000"})
+    assert refused.status_code == 200 and not is_signed_in(client, staff)
+
+    response = client.post(reverse("mfa_authenticate"), {"code": totp_code(secret)})
+    assert response.status_code == 302 and is_signed_in(client, staff)
+    assert client.get("/admin/").status_code == 200
+
+
+def test_admin_sign_in_asks_for_the_code_before_the_admin(client, staff, totp_for, totp_code):
+    secret = totp_for(staff)
+    admin_login = client.get("/admin/")["Location"]
+    login_url = client.get(admin_login)["Location"]  # allauth's sign-in, keeping ?next=/admin/
+    response = client.post(login_url, {"login": "sam", "password": PASSWORD})
+    assert response["Location"] == reverse("mfa_authenticate")
+    assert client.get("/admin/").status_code == 302 and not is_signed_in(client, staff)
+
+    response = client.post(reverse("mfa_authenticate"), {"code": totp_code(secret)})
+    assert response["Location"] == "/admin/"
+
+
+def test_recovery_code_signs_in_once(client, staff, totp_for):
+    totp_for(staff)
+    code = RecoveryCodes.activate(staff).get_unused_codes()[0]
+
+    sign_in_with_password(client, "sam")
+    response = client.post(reverse("mfa_authenticate"), {"code": code})
+    assert response.status_code == 302 and is_signed_in(client, staff)
+    [used] = entries(AuditAction.RECOVERY_CODES_USED)
+    assert used.actor == staff
+
+    client.post(reverse("account_logout"))
+    sign_in_with_password(client, "sam")
+    response = client.post(reverse("mfa_authenticate"), {"code": code})
+    assert response.status_code == 200 and not is_signed_in(client, staff)
+
+
+def test_totp_sign_in_is_not_recorded_as_recovery_code_use(client, staff, totp_for, totp_code):
+    secret = totp_for(staff)
+    sign_in_with_password(client, "sam")
+    client.post(reverse("mfa_authenticate"), {"code": totp_code(secret)})
+    assert is_signed_in(client, staff)
+    assert entries(AuditAction.RECOVERY_CODES_USED) == []
+
+
+def test_removing_totp_puts_staff_back_under_the_rule(client, staff, totp_for):
+    totp_for(staff)
+    RecoveryCodes.activate(staff)
+    client.force_login(staff)
+    assert client.get("/admin/").status_code == 200
+
+    response = confirm_password(client, client.post(reverse("mfa_deactivate_totp")))
+    assert response.status_code == 302
+    assert not Authenticator.objects.filter(user=staff).exists()
+    assert_sent_to_setup(client.get("/admin/"))
+
+    removed = entries(AuditAction.SECOND_FACTOR_REMOVED)
+    assert {entry.detail["type"] for entry in removed} == {"totp", "recovery_codes"}
+    assert {entry.actor for entry in removed} == {staff}
+
+
+def test_admin_never_shows_a_second_factor_secret(admin_client, staff, totp_for):
+    secret = totp_for(staff)
+    codes = RecoveryCodes.activate(staff).get_unused_codes()
+    for authenticator in Authenticator.objects.filter(user=staff):
+        page = admin_client.get(reverse("admin:mfa_authenticator_change", args=[authenticator.pk]))
+        html = page.content.decode()
+        assert page.status_code == 200
+        assert secret not in html
+        assert not any(code in html for code in codes)
+    assert admin_client.get(reverse("admin:mfa_authenticator_add")).status_code == 403

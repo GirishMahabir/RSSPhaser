@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "django_htmx",
     "allauth",
     "allauth.account",
+    "allauth.mfa",
     "rssphaser.core",
     "rssphaser.accounts",
     "rssphaser.filtering",
@@ -79,6 +80,9 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
+    # After AccountMiddleware and last: it reads request.htmx, and the middleware above still
+    # add their headers to its redirects.
+    "rssphaser.accounts.second_factor.RequireSecondFactorMiddleware",
 ]
 
 SECURE_CSP = {
@@ -139,6 +143,11 @@ ACCOUNT_LOGOUT_ON_GET = False
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "[RSSPhaser] "
 # Invitation and password-reset links stay valid for 3 days.
 PASSWORD_RESET_TIMEOUT = 259200
+# Second factor: an authenticator app (TOTP) with 10 recovery codes. Administrators must have
+# one (rssphaser.accounts.second_factor); InstanceSettings.require_second_factor extends that to
+# everyone.
+MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
+MFA_TOTP_ISSUER = "RSSPhaser"
 LOGIN_URL = "account_login"
 LOGIN_REDIRECT_URL = "/"
 

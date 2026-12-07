@@ -199,3 +199,54 @@ def test_inbox_dismisses_and_previews_in_place(
     assert not [m for m in messages if "Content Security Policy" in m], messages
     _assert_layout(page, width)
     page.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_administrator_sets_up_the_second_factor_with_a_clean_csp(
+    browser_page, live_server, django_user_model, totp_code, width, height
+):
+    django_user_model.objects.create_user("tess", password="a-long-password-4", is_staff=True)
+    page = browser_page.new_page(viewport={"width": width, "height": height})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    _sign_in(page, live_server, "tess")
+    # Sent to the setup page, which asks for the password again first.
+    page.fill("input[name=password]", "a-long-password-4")
+    page.press("input[name=password]", "Enter")
+    page.wait_for_url("**/accounts/2fa/totp/activate/")
+    page.wait_for_load_state("networkidle")
+    _assert_layout(page, width)
+    qr_code = page.locator("img[src^='data:image/svg+xml']")
+    assert qr_code.evaluate("img => img.complete && img.naturalWidth > 0")
+
+    page.fill("input[name=code]", totp_code(page.input_value("#authenticator_secret")))
+    page.click("button:has-text('Activate')")
+    page.wait_for_url("**/accounts/2fa/recovery-codes/")
+    page.wait_for_load_state("networkidle")
+    assert page.locator("#recovery_codes").input_value().count("\n") == 9
+    _assert_layout(page, width)
+
+    page.goto(f"{live_server.url}/admin/")
+    assert page.locator("#site-name").count() == 1
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    page.close()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_sign_in_with_an_authenticator_code_loads_cleanly(
+    browser_page, live_server, django_user_model, totp_for, totp_code
+):
+    user = django_user_model.objects.create_user("uma", password="a-long-password-4")
+    secret = totp_for(user)
+    page = browser_page.new_page(viewport={"width": 1280, "height": 800})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    _sign_in(page, live_server, "uma")
+    page.wait_for_url("**/accounts/2fa/authenticate/")
+
+    page.fill("input[name=code]", totp_code(secret))
+    page.press("input[name=code]", "Enter")
+    page.wait_for_url(f"**/w/{user.personal_workspace.slug}/")
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    page.close()
