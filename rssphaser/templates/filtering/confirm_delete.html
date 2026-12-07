@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Delete wordlist" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% blocktranslate with name=keyword_list.name %}Delete "{{ name }}"?{% endblocktranslate %}</h1>
+</div>
+<section class="panel" aria-labelledby="usage-heading">
+  <div class="panel-head"><h2 id="usage-heading">{% translate "Used by" %}</h2></div>
+  {% include "filtering/_usage.html" %}
+  <p class="hint">{% translate "Deleting removes this list and its terms. It is detached from the places above, which keep working without it." %}</p>
+  <form method="post" action="{% url 'wordlist_delete' slug=workspace.slug pk=keyword_list.pk %}" class="actions">
+    {% csrf_token %}
+    <button type="submit" class="link-danger">{% translate "Delete wordlist" %}</button>
+    <a href="{% url 'wordlist_detail' slug=workspace.slug pk=keyword_list.pk %}">{% translate "Cancel" %}</a>
+  </form>
+</section>
+{% endblock %}

@@ -1,7 +1,6 @@
 /* Mockup-only additions on top of rssphaser/static/css/app.css.
    Reusable components here (chips, drawer, tabs, preview pane, ...) move into app.css when the real screens are built. */
 
-.sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 
 /* mockup bar: lists every mockup page (not part of the product) */
 .mockbar{background:var(--ink); color:var(--paper); font-size:12.5px}
@@ -13,13 +12,8 @@
 .mocknote{font-size:13px; color:var(--muted); margin:0 0 22px}
 
 /* generic layout helpers */
-.stack{display:grid; gap:14px}
 .split{display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:22px; align-items:start}
 .split > .panel{margin-bottom:0}
-.cols-2{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px; align-items:start}
-.cols-2 > .panel{margin-bottom:22px}
-.form-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; align-items:end}
-.actions{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
 .actions .push{margin-left:auto}
 .actions-end{display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; align-items:center}
 .btn-primary{background:var(--accent-ink); color:#fff}
@@ -27,9 +21,6 @@
 .h2-small{font-size:17px; margin:0 0 10px}
 .h3-small{font-size:15px; margin:0 0 8px}
 .lead{margin:0 0 12px; color:var(--ink-soft)}
-textarea{width:100%; padding:9px 11px; font-family:inherit; font-size:14px; line-height:1.5; color:var(--ink);
-  background:#fff; border:1px solid var(--line-strong); border-radius:6px; resize:vertical}
-textarea:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
 input[type=checkbox],input[type=radio]{width:17px; height:17px; accent-color:var(--accent-ink); flex:none; margin:0}
 .check{display:flex; align-items:flex-start; gap:10px; font-size:14px}
 .check small{display:block; color:var(--muted); font-size:12.5px}
@@ -43,9 +34,6 @@ legend{font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var
 .meta .sep{margin:0 6px}
 
 /* chips: matched terms, attached wordlists */
-.chips{display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none}
-.chip{display:inline-flex; align-items:center; gap:6px; font-family:var(--mono); font-size:12px; line-height:1.3;
-  padding:2px 9px; border-radius:999px; background:var(--accent-soft); color:var(--accent-ink); border:1px solid #e6cdbf}
 .chip.list{font-family:var(--sans); font-weight:600; background:#fff; color:var(--ink-soft); border-color:var(--line-strong); padding:3px 4px 3px 11px}
 .chip.exclude{background:#fff; color:var(--danger); border-color:#e3bdb7; text-decoration:line-through}
 .chip .w{font-size:10.5px; background:var(--accent-ink); color:#fff; border-radius:999px; padding:0 6px}
@@ -131,18 +119,8 @@ legend{font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var
 .placeholders{font-family:var(--mono); font-size:12.5px}
 
 /* test result */
-.result{display:flex; flex-wrap:wrap; gap:6px 14px; align-items:baseline; padding:12px 14px; border:1px solid var(--line);
-  border-left:3px solid var(--ok); border-radius:6px; background:#fff}
-.result .big{font-family:var(--serif); font-size:26px; line-height:1}
-.samples{list-style:none; margin:12px 0 0; padding:0}
-.samples li{padding:9px 0; border-bottom:1px solid var(--line); font-size:14px}
-.samples li:last-child{border-bottom:none}
 .samples mark{background:#f8e3a8; color:var(--ink); padding:0 2px; border-radius:2px}
 
-/* terms table inputs */
-.terms td{padding:8px 10px}
-.terms input,.terms select{padding:6px 9px}
-.w-input{max-width:84px}
 
 /* index page */
 .cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; list-style:none; margin:0 0 22px; padding:0}
@@ -159,8 +137,7 @@ legend{font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var
 }
 @media (max-width:719px){
   .mockbar-inner{padding:8px 16px}
-  .cols-2{grid-template-columns:minmax(0,1fr)}
-  .filters{grid-template-columns:minmax(0,1fr)}
+   .filters{grid-template-columns:minmax(0,1fr)}
   .item{padding:12px; gap:4px 10px}
   .pager{justify-content:center; flex-wrap:wrap}
   .dialog{padding:18px 16px}
@@ -178,28 +155,13 @@ legend{font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var
 .panel .chips + .form-grid{margin-top:0}
 .panel .form-grid + .stack{margin-top:18px}
 .panel .stack + .hint{margin-top:14px}
-.terms select{min-width:112px}
-.terms th:nth-child(2){min-width:112px}
 section[aria-labelledby]{margin-bottom:30px}
 section[aria-labelledby] > .h2-small{margin-bottom:14px}
 .drawer-head,.tabs{flex-wrap:nowrap}
 .result .meta{flex-basis:100%}
 @media (min-width:720px){.result .meta{flex-basis:auto}}
 
-/* terms table becomes one card per term on phones */
-@media (max-width:719px){
-  .terms{display:block; overflow:visible}
-  .terms thead{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0)}
-  .terms tbody{display:block}
-  .terms tr{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; padding:10px 0; border-bottom:1px solid var(--line)}
-  .terms td{display:block; padding:0; border:none}
-  .terms td:first-child{grid-column:1/-1}
-  .terms .w-input{max-width:none}
-  .terms .row-actions{grid-column:1/-1; justify-content:flex-start}
-}
-
 /* wide data tables scroll inside themselves on phones instead of crushing their columns */
 @media (max-width:719px){
   table:not(.terms) th,table:not(.terms) td{white-space:nowrap}
 }
-table{position:relative} /* keeps visually hidden header text inside a scrolling table */

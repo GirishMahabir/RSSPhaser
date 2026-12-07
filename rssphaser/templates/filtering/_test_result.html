@@ -1,0 +1,16 @@
+{% load i18n %}
+<div class="result">
+  <span class="big">{{ result.matched }}</span>
+  <span>{% blocktranslate with examined=result.examined %}of {{ examined }} recent articles would match{% endblocktranslate %}</span>
+</div>
+{% if result.samples %}
+<ul class="samples">
+  {% for sample in result.samples %}
+  <li>
+    {% if sample.link %}<a href="{{ sample.link }}" rel="noopener noreferrer">{{ sample.title }}</a>{% else %}{{ sample.title }}{% endif %}<br>
+    <span class="chips">{% for term in sample.terms %}<span class="chip">{{ term }}</span>{% endfor %}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+<p class="hint">{% translate "Uses only this list, on the titles and excerpts of the last 7 days." %}</p>

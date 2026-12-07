@@ -1,0 +1,10 @@
+{% load i18n %}
+{% if subscriptions %}
+<ul class="checklist">
+  {% for subscription in subscriptions %}
+  <li>{% translate "Source" %} {{ subscription.label }}</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">{% translate "No source uses this list yet." %}</p>
+{% endif %}

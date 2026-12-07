@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{{ keyword_list.name }} · {% translate "Wordlists" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow"><a href="{% url 'wordlist_list' slug=workspace.slug %}">{% translate "Wordlists" %}</a></p>
+  <h1>{{ keyword_list.name }}</h1>
+  <p>
+    {% if is_general %}
+    <span class="badge accent">{% translate "General list" %}</span> {% translate "Applied to every source that uses the general list." %}
+    {% else %}
+    <span class="badge off">{% translate "Not the general list" %}</span>
+    {% endif %}
+  </p>
+</div>
+<div class="cols-2">
+  <div>
+    {% include "filtering/_terms.html" %}
+  </div>
+  <div>
+    <section class="panel" aria-labelledby="test-heading">
+      <div class="panel-head"><h2 id="test-heading">{% translate "Test against the last 7 days" %}</h2></div>
+      <form method="get" action="{% url 'wordlist_test' slug=workspace.slug pk=keyword_list.pk %}"
+            hx-get="{% url 'wordlist_test' slug=workspace.slug pk=keyword_list.pk %}" hx-target="#test-result" hx-swap="innerHTML">
+        <button type="submit">{% translate "Run test" %}</button>
+      </form>
+      <div id="test-result" role="status">{% if result %}{% include "filtering/_test_result.html" %}{% endif %}</div>
+    </section>
+    {% if not is_general %}
+    <section class="panel" aria-labelledby="rename-heading">
+      <div class="panel-head"><h2 id="rename-heading">{% translate "Rename" %}</h2></div>
+      <form method="post" action="{% url 'wordlist_rename' slug=workspace.slug pk=keyword_list.pk %}" class="form-grid">
+        {% csrf_token %}
+        {% include "filtering/_name_field.html" with form=rename_form %}
+        <div><button type="submit" class="ghost">{% translate "Rename" %}</button></div>
+      </form>
+    </section>
+    {% endif %}
+    <section class="panel" aria-labelledby="usage-heading">
+      <div class="panel-head"><h2 id="usage-heading">{% translate "Used by" %}</h2></div>
+      {% include "filtering/_usage.html" %}
+    </section>
+    {% if not is_general %}
+    <form method="get" action="{% url 'wordlist_delete' slug=workspace.slug pk=keyword_list.pk %}">
+      <button type="submit" class="link-danger">{% translate "Delete wordlist" %}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

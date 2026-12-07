@@ -1,0 +1,72 @@
+{% load i18n %}
+{# Replaced in place by htmx after every term change; `feedback_text` and `feedback_class` carry the outcome of the last change. #}
+<div id="terms">
+  {% if feedback_text %}
+  <p class="flash {{ feedback_class }}" role="status">{{ feedback_text }}</p>
+  {% endif %}
+  <section class="panel" aria-labelledby="terms-heading">
+    <div class="panel-head"><h2 id="terms-heading">{% translate "Terms" %}</h2><span class="eyebrow">{% translate "Any one include term matches" %}</span></div>
+    <table class="terms">
+      <caption class="sr">{% translate "Terms" %}</caption>
+      <thead><tr>
+        <th scope="col">{% translate "Term" %}</th>
+        <th scope="col">{% translate "Mode" %}</th>
+        <th scope="col">{% translate "Kind" %}</th>
+        <th scope="col">{% translate "Weight" %}</th>
+        <th scope="col">{% translate "Enabled" %}</th>
+        <th scope="col"><span class="sr">{% translate "Actions" %}</span></th>
+      </tr></thead>
+      <tbody>
+        {% for keyword in keywords %}
+        <tr>
+          {% include "filtering/_term_fields.html" %}
+          <td>{% if keyword.enabled %}<span class="badge accent">{% translate "On" %}</span>{% else %}<span class="badge off">{% translate "Off" %}</span>{% endif %}</td>
+          <td class="row-actions">
+            <form id="form-{{ keyword.pk }}" method="post" action="{% url 'wordlist_term' slug=workspace.slug pk=keyword_list.pk term_pk=keyword.pk %}"
+                  hx-post="{% url 'wordlist_term' slug=workspace.slug pk=keyword_list.pk term_pk=keyword.pk %}" hx-target="#terms" hx-swap="outerHTML">
+              {% csrf_token %}
+            </form>
+            <button type="submit" form="form-{{ keyword.pk }}" name="action" value="save" class="ghost">{% translate "Save" %}</button>
+            <button type="submit" form="form-{{ keyword.pk }}" name="action" value="toggle" class="ghost">{% if keyword.enabled %}{% translate "Disable" %}{% else %}{% translate "Enable" %}{% endif %}</button>
+            <button type="submit" form="form-{{ keyword.pk }}" name="action" value="delete" class="link-danger">{% translate "Remove" %}</button>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="empty">{% translate "No terms yet. An empty list matches nothing." %}</td></tr>
+        {% endfor %}
+        <tr>
+          {% include "filtering/_term_fields.html" with keyword=None %}
+          <td></td>
+          <td class="row-actions">
+            <form id="form-new" method="post" action="{% url 'wordlist_term_add' slug=workspace.slug pk=keyword_list.pk %}"
+                  hx-post="{% url 'wordlist_term_add' slug=workspace.slug pk=keyword_list.pk %}" hx-target="#terms" hx-swap="outerHTML">
+              {% csrf_token %}
+            </form>
+            <button type="submit" form="form-new">{% translate "Add term" %}</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="hint">{% translate "Exclude terms only cancel a match of this list. Another list can still keep the article." %}</p>
+  </section>
+  <section class="panel" aria-labelledby="bulk-heading">
+    <div class="panel-head"><h2 id="bulk-heading">{% translate "Bulk paste" %}</h2></div>
+    <form method="post" action="{% url 'wordlist_term_bulk' slug=workspace.slug pk=keyword_list.pk %}"
+          hx-post="{% url 'wordlist_term_bulk' slug=workspace.slug pk=keyword_list.pk %}" hx-target="#terms" hx-swap="outerHTML" class="stack">
+      {% csrf_token %}
+      <label class="field" for="bulk-lines">
+        <span class="eyebrow">{% translate "One term per line, optional :weight" %}</span>
+        <textarea id="bulk-lines" name="lines" rows="4" required></textarea>
+      </label>
+      <div class="form-grid">
+        <label class="field" for="bulk-mode"><span class="eyebrow">{% translate "Mode" %}</span>
+          <select id="bulk-mode" name="mode">{% for value, label in modes %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+        </label>
+        <label class="field" for="bulk-kind"><span class="eyebrow">{% translate "Kind" %}</span>
+          <select id="bulk-kind" name="kind">{% for value, label in kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+        </label>
+        <div><button type="submit" class="ghost">{% translate "Add pasted terms" %}</button></div>
+      </div>
+    </form>
+  </section>
+</div>

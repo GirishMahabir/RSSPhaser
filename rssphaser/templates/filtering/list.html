@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Wordlists" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% translate "Wordlists" %}</h1>
+  <p>{% translate "Terms that decide which articles reach your inbox." %}</p>
+</div>
+<section class="panel" aria-labelledby="lists-heading">
+  <div class="panel-head"><h2 id="lists-heading">{% translate "Your wordlists" %}</h2></div>
+  <table>
+    <caption class="sr">{% translate "Wordlists" %}</caption>
+    <thead><tr>
+      <th scope="col">{% translate "Name" %}</th>
+      <th scope="col">{% translate "Terms" %}</th>
+      <th scope="col">{% translate "Used by" %}</th>
+    </tr></thead>
+    <tbody>
+      {% for wordlist in wordlists %}
+      <tr>
+        <td>
+          <a href="{% url 'wordlist_detail' slug=workspace.slug pk=wordlist.pk %}">{{ wordlist.name }}</a>
+          {% if wordlist.pk == workspace.general_list_id %}<span class="badge off">{% translate "General list" %}</span>{% endif %}
+        </td>
+        <td class="num-cell">{{ wordlist.term_count }}</td>
+        <td class="num-cell">{{ wordlist.used_by_count }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="3" class="empty">{% translate "No wordlists yet. Create the first one below." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="panel" aria-labelledby="create-heading">
+  <div class="panel-head"><h2 id="create-heading">{% translate "Create a wordlist" %}</h2></div>
+  <form method="post" action="{% url 'wordlist_list' slug=workspace.slug %}" class="form-grid">
+    {% csrf_token %}
+    {% include "filtering/_name_field.html" %}
+    <div><button type="submit">{% translate "Create wordlist" %}</button></div>
+  </form>
+</section>
+{% endblock %}

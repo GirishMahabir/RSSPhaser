@@ -1,0 +1,24 @@
+{% load i18n %}
+{# The four term inputs of one row (an empty `keyword` is the add row); `form="form-<row>"` ties them to the row's <form>. #}
+{% with row=keyword.pk|default:"new" %}
+<td>
+  <label class="sr" for="term-{{ row }}-term">{% translate "Term" %}</label>
+  <input type="text" id="term-{{ row }}-term" name="term" form="form-{{ row }}" value="{{ keyword.term }}" maxlength="512" required>
+</td>
+<td>
+  <label class="sr" for="term-{{ row }}-mode">{% translate "Mode" %}</label>
+  <select id="term-{{ row }}-mode" name="mode" form="form-{{ row }}">
+    {% for value, label in modes %}<option value="{{ value }}" {% if value == keyword.mode %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+</td>
+<td>
+  <label class="sr" for="term-{{ row }}-kind">{% translate "Kind" %}</label>
+  <select id="term-{{ row }}-kind" name="kind" form="form-{{ row }}">
+    {% for value, label in kinds %}<option value="{{ value }}" {% if value == keyword.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+</td>
+<td>
+  <label class="sr" for="term-{{ row }}-weight">{% translate "Weight" %}</label>
+  <input type="number" class="w-input" id="term-{{ row }}-weight" name="weight" form="form-{{ row }}" value="{{ keyword.weight|default:1 }}" min="1" max="10" required>
+</td>
+{% endwith %}

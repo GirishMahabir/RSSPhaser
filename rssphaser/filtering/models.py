@@ -7,6 +7,11 @@ from rssphaser.core.fields import ExactCharField
 from rssphaser.filtering.engine import normalize
 
 
+def list_name_key(name: str) -> str:
+    """The normalized form that decides whether two list names are the same."""
+    return normalize(name.strip())
+
+
 class KeywordList(models.Model):
     workspace = models.ForeignKey(
         "accounts.Workspace", on_delete=models.CASCADE, related_name="keyword_lists"
@@ -28,7 +33,7 @@ class KeywordList(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
-        self.name_key = normalize(self.name.strip())
+        self.name_key = list_name_key(self.name)
         update_fields = kwargs.get("update_fields")
         if update_fields is not None and "name" in update_fields:
             kwargs["update_fields"] = {*update_fields, "name_key"}

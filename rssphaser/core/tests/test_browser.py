@@ -79,3 +79,40 @@ def test_signed_in_dashboard_loads_cleanly(
     assert not [m for m in messages if "Content Security Policy" in m], messages
     _assert_layout(page, width)
     page.close()
+
+
+def _sign_in(page, live_server, username):
+    page.goto(f"{live_server.url}/accounts/login/")
+    page.fill("input[name=login]", username)
+    page.fill("input[name=password]", "a-long-password-4")
+    page.click("form button[type=submit]")
+    page.wait_for_load_state("networkidle")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_wordlist_terms_change_in_place(
+    browser_page, live_server, django_user_model, width, height
+):
+    from rssphaser.filtering.models import KeywordList
+
+    user = django_user_model.objects.create_user("quinn", password="a-long-password-4")
+    wordlist = KeywordList.objects.create(workspace=user.personal_workspace, name="Linux")
+    page = browser_page.new_page(viewport={"width": width, "height": height})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    _sign_in(page, live_server, "quinn")
+    page.goto(f"{live_server.url}/w/{user.personal_workspace.slug}/wordlists/{wordlist.pk}/")
+    page.wait_for_load_state("networkidle")
+    page.evaluate("window.sameDocument = true")
+
+    page.fill("#term-new-term", "exim")
+    page.click("button:has-text('Add term')")
+    page.wait_for_selector("#terms input[value=exim]")
+    page.click("button:has-text('Disable')")
+    page.wait_for_selector("#terms .badge:has-text('Off')")
+
+    assert page.evaluate("window.sameDocument") is True  # htmx swapped, the page did not reload
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    _assert_layout(page, width)
+    page.close()
