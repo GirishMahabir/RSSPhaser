@@ -421,6 +421,33 @@ def test_pruned_match_still_in_the_feed_is_not_filed_again(adapter, source, alic
     assert Event.objects.count() == 1
 
 
+def test_pruned_match_of_an_unchanged_feed_is_not_filed_again(adapter, source, alice):
+    """A quiet feed answers 304 for months; its items are still upstream all that time."""
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult("ok", items=[make_item(1)])
+    poll(source)
+    adapter.result = FetchResult("not_modified")
+    poll(source, now=NOW + timedelta(days=90))
+    retention.prune(now=NOW + timedelta(days=91))
+
+    adapter.result = FetchResult("ok", items=[make_item(1), make_item(2)])
+    outcome = poll(source, now=NOW + timedelta(days=91))
+    assert inbox_dedup_ids(alice) == ["id-2"]
+    assert outcome.new_inbox_items == 1
+
+
+def test_not_modified_keeps_only_the_last_fetched_items_fresh(adapter, source):
+    adapter.result = FetchResult("ok", items=[make_item(1), make_item(2)])
+    poll(source)
+    adapter.result = FetchResult("ok", items=[make_item(2)])  # item 1 left the feed
+    poll(source, now=NOW + timedelta(hours=1))
+    adapter.result = FetchResult("not_modified")
+    later = NOW + timedelta(hours=2)
+    poll(source, now=later)
+    fetched = dict(RecentItem.objects.values_list("dedup_id", "fetched_at"))
+    assert fetched == {"id-1": NOW, "id-2": later}
+
+
 def test_existing_article_is_filed_only_in_a_subscription_backfill(adapter, source, alice):
     subscription = subscribe(alice, source, ["linux"])
     adapter.result = FetchResult("ok", items=[make_item(1), make_item(2, title="Cooking")])

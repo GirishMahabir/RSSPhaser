@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from django.db import connection, transaction
+from django.db.models import Max
 from django.utils import timezone
 
 from rssphaser.articles.models import Article, InboxItem, RecentItem, truncate_excerpt
@@ -168,6 +169,8 @@ def _save_poll(
 def _store_result(
     source: Source, result: FetchResult, settings: InstanceSettings, now: datetime
 ) -> PollOutcome:
+    if result.status == "not_modified":
+        _mark_last_fetch_seen(source, now)
     if result.status != "ok":
         return PollOutcome(
             result.status,
@@ -178,6 +181,15 @@ def _store_result(
         )
     _remember_state(source, result.state)
     return _store_items(source, result, settings, now)
+
+
+def _mark_last_fetch_seen(source: Source, now: datetime) -> None:
+    """An unchanged feed still holds the items of its last full fetch: mark their recent items
+    seen now, so retention knows they are still upstream (see retention.py)."""
+    last_fetch = RecentItem.objects.filter(source=source).aggregate(latest=Max("fetched_at"))
+    if last_fetch["latest"] is not None:
+        last_items = RecentItem.objects.filter(source=source, fetched_at=last_fetch["latest"])
+        last_items.update(fetched_at=now)
 
 
 def _remember_state(source: Source, state: dict) -> None:
