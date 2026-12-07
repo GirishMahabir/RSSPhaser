@@ -135,6 +135,10 @@ ACCOUNT_ADAPTER = "rssphaser.accounts.adapter.AccountAdapter"
 ACCOUNT_EMAIL_VERIFICATION = "none"  # M3 revisits
 ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_LOGOUT_ON_GET = False
+# allauth would derive the name in subjects and mail bodies from the request's Host header.
+ACCOUNT_EMAIL_SUBJECT_PREFIX = "[RSSPhaser] "
+# Invitation and password-reset links stay valid for 3 days.
+PASSWORD_RESET_TIMEOUT = 259200
 LOGIN_URL = "account_login"
 LOGIN_REDIRECT_URL = "/"
 

@@ -1,0 +1,4 @@
+{% load i18n %}<p>{% blocktranslate %}{{ inviter }} has invited you to RSSPhaser. Your username is {{ user }}.{% endblocktranslate %}</p>
+<p>{% blocktranslate %}Choose your password with this link. It works once and is valid for {{ valid_days }} days:{% endblocktranslate %}</p>
+<p><a href="{{ link }}">{{ link }}</a></p>
+<p>{% translate "If you did not expect this invitation, you can ignore this email." %}</p>

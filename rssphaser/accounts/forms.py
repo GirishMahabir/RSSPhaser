@@ -1,4 +1,5 @@
-from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
+from django import forms
+from django.contrib.auth.forms import UserChangeForm
 from django.core.exceptions import ValidationError
 
 from rssphaser.accounts.models import User, fold
@@ -31,8 +32,14 @@ class KeyUniquenessMixin:
         return self._clean_unique_by_key("email", "email_key")
 
 
-class AdminUserAddForm(KeyUniquenessMixin, AdminUserCreationForm):
-    pass
+class InviteUserForm(KeyUniquenessMixin, forms.ModelForm):
+    """Username and email of a person to invite; the model's clean() checks the key lengths."""
+
+    email = forms.EmailField(max_length=254)
+
+    class Meta:
+        model = User
+        fields = ("username", "email")
 
 
 class AdminUserChangeForm(KeyUniquenessMixin, UserChangeForm):

@@ -44,6 +44,22 @@ class User(AbstractUser):
     # Case-insensitive unique email; NULL (repeatable in a unique column) when the email is blank.
     email_key = ExactCharField(max_length=254, unique=True, null=True, editable=False)  # noqa: DJ001
 
+    def clean(self):
+        super().clean()
+        errors = {}
+        for field, key_field in (("username", "username_key"), ("email", "email_key")):
+            if not self._key_fits(field, key_field):
+                errors[field] = ValidationError(
+                    _("This value is too long once it is normalized."), code="key_too_long"
+                )
+        if errors:
+            raise ValidationError(errors)
+
+    def _key_fits(self, field, key_field):
+        # Case folding can lengthen a value ("ß" becomes "ss"), past the key column's size.
+        key_length = len(fold(getattr(self, field)))
+        return key_length <= self._meta.get_field(key_field).max_length
+
     def save(self, *args, **kwargs):
         self.username_key = fold(self.username)
         self.email_key = fold(self.email) or None

@@ -1,6 +1,16 @@
 from allauth.account.adapter import DefaultAccountAdapter
+from django.urls import reverse
+
+from rssphaser.accounts.emails import absolute_url, reset_password_key_url
 
 
 class AccountAdapter(DefaultAccountAdapter):
     def is_open_for_signup(self, request):
         return False
+
+    # allauth builds these two links from the request's Host header; emailed links must not.
+    def get_reset_password_from_key_url(self, key):
+        return reset_password_key_url(key)
+
+    def get_email_confirmation_url(self, request, emailconfirmation):
+        return absolute_url(reverse("account_confirm_email", args=[emailconfirmation.key]))

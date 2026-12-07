@@ -14,14 +14,7 @@ def test_workspace_add_page_is_not_available(admin_client):
 
 
 def _user_form(**overrides):
-    data = {
-        "username": "newbie",
-        "email": "",
-        "password1": "a-long-admin-password-1",
-        "password2": "a-long-admin-password-1",
-        "usable_password": "true",
-    }
-    return {**data, **overrides}
+    return {"username": "newbie", "email": "newbie@example.org", **overrides}
 
 
 def _change_form(user, **overrides):
@@ -120,7 +113,8 @@ def test_admin_deletes_user_together_with_personal_workspace(admin_client, djang
     assert not Workspace.objects.filter(personal_owner_id=user.pk).exists()
 
 
-def test_admin_add_user_creates_one_workspace_and_owner_membership(admin_client):
+def test_admin_add_user_creates_one_workspace_and_owner_membership(admin_client, settings):
+    settings.EMAIL_CONFIGURED = True
     r = admin_client.post(reverse("admin:accounts_user_add"), _user_form())
     assert r.status_code == 302
     user = User.objects.get(username="newbie")

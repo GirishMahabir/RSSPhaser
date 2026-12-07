@@ -1,0 +1,18 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block content %}
+<div id="content-main">
+  {% if invitation %}
+  <p class="errornote">{% translate "No email was sent. This link is shown only once; copy it now and send it to the person yourself." %}</p>
+  <p>{% blocktranslate with name=invitation.user %}Link for {{ name }} (valid for {{ valid_days }} days, works once). Select it and copy it.{% endblocktranslate %}</p>
+  <p><input type="text" readonly size="100" value="{{ invitation.link }}" aria-label="{% translate 'Invitation link' %}"></p>
+  <p><a href="{{ change_url }}">{% translate "Go to the user" %}</a></p>
+  {% else %}
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <input type="submit" class="default" value="{% translate 'Invite' %}">
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

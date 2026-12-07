@@ -1,28 +1,55 @@
-from django.contrib import admin
+from django.conf import settings
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponseRedirect
+from django.template.response import TemplateResponse
+from django.urls import reverse
+from django.utils.translation import gettext as _
 
-from rssphaser.accounts.forms import AdminUserAddForm, AdminUserChangeForm
+from rssphaser.accounts.forms import AdminUserChangeForm, InviteUserForm
+from rssphaser.accounts.invitations import invite_user
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
 
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     form = AdminUserChangeForm
-    add_form = AdminUserAddForm
     fieldsets = (
         *BaseUserAdmin.fieldsets,
         ("Preferences", {"fields": ("display_name", "time_zone")}),
     )
-    add_fieldsets = (
-        (
-            None,
-            {
-                "classes": ("wide",),
-                "fields": ("username", "email", "usable_password", "password1", "password2"),
-            },
-        ),
-    )
     list_display = ("username", "email", "display_name", "is_staff")
+
+    def add_view(self, request, form_url="", extra_context=None):
+        """Replace the "add user" page with an invitation: people choose their own password."""
+        if not self.has_add_permission(request):
+            raise PermissionDenied
+        form = InviteUserForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            invitation = invite_user(**form.cleaned_data, invited_by=request.user, request=request)
+            return self._after_invitation(request, invitation)
+        return self._invite_page(request, form=form)
+
+    def _after_invitation(self, request, invitation):
+        change_url = reverse("admin:accounts_user_change", args=[invitation.user.pk])
+        if invitation.emailed:
+            self.message_user(
+                request,
+                _("An invitation was emailed to %(email)s.") % {"email": invitation.user.email},
+                messages.SUCCESS,
+            )
+            return HttpResponseRedirect(change_url)
+        return self._invite_page(request, invitation=invitation, change_url=change_url)
+
+    def _invite_page(self, request, **context):
+        context |= {
+            **self.admin_site.each_context(request),
+            "title": _("Invite a user"),
+            "opts": self.model._meta,
+            "valid_days": settings.PASSWORD_RESET_TIMEOUT // 86400,
+        }
+        return TemplateResponse(request, "admin/accounts/user/invite.html", context)
 
 
 def _is_personal(workspace):

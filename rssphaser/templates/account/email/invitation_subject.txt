@@ -1,0 +1,1 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}You have been invited to RSSPhaser{% endblocktranslate %}{% endautoescape %}
