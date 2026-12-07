@@ -6,6 +6,7 @@ from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.articles import services
@@ -13,6 +14,7 @@ from rssphaser.articles.forms import InboxFilterForm
 from rssphaser.sources.content import safe_link
 
 PAGE_SIZE = 50
+HTMX_HEADER = "HX-Request"  # these pages answer a fragment to htmx and a whole page otherwise
 
 # What each per-item and bulk action does, by the name in the URL or the posted form.
 MARK_ACTIONS = {
@@ -77,6 +79,7 @@ def _back_to_inbox(request, workspace):
 
 @login_required
 @require_GET
+@vary_on_headers(HTMX_HEADER)
 def inbox(request, slug):
     workspace = member_workspace_or_404(request.user, slug)
     return _render_inbox(request, workspace)
@@ -84,6 +87,7 @@ def inbox(request, slug):
 
 @login_required
 @require_GET
+@vary_on_headers(HTMX_HEADER)
 def inbox_preview(request, slug, pk):
     """Show an article's stored HTML and mark it read for the viewer."""
     workspace, item = _load_item(request, slug, pk)

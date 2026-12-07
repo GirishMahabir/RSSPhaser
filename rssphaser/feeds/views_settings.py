@@ -1,13 +1,16 @@
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
 
+from rssphaser.accounts.models import WorkspaceMember
 from rssphaser.feeds import services
-from rssphaser.feeds.forms import FeedLinkForm, user_workspaces
+from rssphaser.feeds.forms import FeedLinkForm
 from rssphaser.feeds.models import FeedLink
 
 
@@ -16,19 +19,29 @@ def _feed_url(token: str) -> str:
     return base + reverse("feed_rss", kwargs={"token": token})
 
 
-def _render_page(request, form, new_url=""):
+NEW_URL_SESSION_KEY = "new_feed_link_url"
+
+
+def _render_page(request, form):
+    """The page with the user's links; a link created just before is shown once, then forgotten."""
+    members = WorkspaceMember.objects.filter(user=request.user, workspace=OuterRef("workspace"))
     links = (
-        FeedLink.objects.filter(user=request.user, workspace__in=user_workspaces(request.user))
+        FeedLink.objects.filter(user=request.user)
         .select_related("workspace")
+        .annotate(is_member=Exists(members))
         .order_by("-created_at", "-pk")
     )
-    context = {"links": links, "form": form, "new_url": new_url}
-    return render(request, "feeds/settings.html", context)
+    new_url = request.session.pop(NEW_URL_SESSION_KEY, "")
+    return render(
+        request, "feeds/settings.html", {"links": links, "form": form, "new_url": new_url}
+    )
 
 
 @login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
 def feed_settings(request):
-    """List the user's feed links; on POST create one and show its address this once."""
+    """List the user's feed links; a POST creates one and redirects to show its address once."""
     if request.method != "POST":
         return _render_page(request, FeedLinkForm(user=request.user))
     form = FeedLinkForm(request.POST, user=request.user)
@@ -37,7 +50,9 @@ def feed_settings(request):
     _link, token = services.create_feed_link(
         request.user, form.cleaned_data["workspace"], form.cleaned_data["label"].strip()
     )
-    return _render_page(request, FeedLinkForm(user=request.user), new_url=_feed_url(token))
+    # Sessions live in the database, so the address never travels in a cookie.
+    request.session[NEW_URL_SESSION_KEY] = _feed_url(token)
+    return redirect("feed_settings")
 
 
 @login_required

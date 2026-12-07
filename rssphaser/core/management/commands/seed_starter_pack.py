@@ -3,7 +3,12 @@
 from django.core.management.base import BaseCommand, CommandError
 
 from rssphaser.accounts.models import Workspace
-from rssphaser.core.starter import apply_starter_pack, default_pack_path, load_starter_pack
+from rssphaser.core.starter import (
+    StarterPackError,
+    apply_starter_pack,
+    default_pack_path,
+    load_starter_pack,
+)
 
 
 class Command(BaseCommand):
@@ -20,7 +25,7 @@ class Command(BaseCommand):
             raise CommandError(f"No workspace has the slug {workspace!r}.") from None
         try:
             pack = load_starter_pack(config)
-        except OSError as error:
-            raise CommandError(f"Cannot read {config}: {error.strerror}") from None
-        sources, keywords = apply_starter_pack(target, pack)
+            sources, keywords = apply_starter_pack(target, pack)
+        except StarterPackError as error:
+            raise CommandError(str(error)) from None
         self.stdout.write(f"Added {sources} sources and {keywords} keywords.")

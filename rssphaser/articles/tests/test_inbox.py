@@ -288,3 +288,24 @@ def test_navigation_lists_the_inbox_first(logged_in, workspace):
     body = logged_in.get(f"/w/{workspace.slug}/").content.decode()
     nav = body[body.index('<nav class="main"') :]
     assert nav.index("Inbox") < nav.index("Sources")
+
+
+def test_fragment_or_page_responses_vary_on_the_htmx_header(logged_in, workspace, subscription):
+    item = add_item(workspace, subscription, "x")
+    assert "HX-Request" in logged_in.get(inbox_url(workspace))["Vary"]
+    assert "HX-Request" in logged_in.get(item_url("inbox_preview", workspace, item))["Vary"]
+    assert "HX-Request" in logged_in.get(item_url("inbox_preview", workspace, item), **HTMX)["Vary"]
+
+
+def test_a_hostile_title_is_escaped_in_the_list_and_the_preview(logged_in, workspace, subscription):
+    hostile = "<script>alert(1)</script>"
+    item = add_item(workspace, subscription, "x", title=hostile)
+    pages = [
+        logged_in.get(inbox_url(workspace)),
+        logged_in.get(item_url("inbox_preview", workspace, item), **HTMX),
+        logged_in.get(item_url("inbox_preview", workspace, item)),
+    ]
+    for response in pages:
+        body = response.content.decode()
+        assert hostile not in body
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in body

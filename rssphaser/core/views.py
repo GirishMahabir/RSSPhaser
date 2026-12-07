@@ -68,10 +68,10 @@ def starter_pack_apply(request, slug):
         return redirect("workspace_dashboard", slug=slug)
     try:
         pack = starter.load_starter_pack(starter.default_pack_path())
-    except OSError:
-        messages.error(request, _("The starter pack is not available on this server."))
+        sources, keywords = starter.apply_starter_pack(workspace, pack)
+    except starter.StarterPackError as error:
+        messages.error(request, str(error))
         return redirect("workspace_dashboard", slug=slug)
-    sources, keywords = starter.apply_starter_pack(workspace, pack)
     messages.success(
         request,
         _("Added %(sources)d sources and %(keywords)d keywords.")

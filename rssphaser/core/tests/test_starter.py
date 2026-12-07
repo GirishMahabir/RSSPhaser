@@ -54,8 +54,8 @@ def test_disabled_entries_are_skipped(workspace, tmp_path):
     config = tmp_path / "pack.yaml"
     config.write_text(
         "sources:\n"
-        "  - {name: On, url: 'https://a.example/f', enabled: true}\n"
-        "  - {name: Off, url: 'https://b.example/f', enabled: false}\n"
+        "  - {name: Wire, url: 'https://a.example/f', enabled: true}\n"
+        "  - {name: Paused, url: 'https://b.example/f', enabled: false}\n"
         "keywords:\n"
         "  - {term: kept, mode: word, enabled: true}\n"
         "  - {term: dropped, mode: word, enabled: false}\n"
@@ -111,3 +111,65 @@ def test_dashboard_shows_live_counts(client, user, workspace):
     assert counts.terms == 6
     assert counts.feed_links == 0
     assert counts.unread == 0
+
+
+def write_config(tmp_path, text):
+    path = tmp_path / "pack.yaml"
+    path.write_text(text)
+    return str(path)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sources: [unclosed",
+        "sources:\n  - {name: No url}\n",
+        "keywords:\n  - {term: x, mode: fuzzy}\n",
+        "sources: 5\n",
+        "- just\n- a list\n",
+    ],
+)
+def test_a_malformed_pack_raises_one_clear_error(tmp_path, text):
+    with pytest.raises(starter.StarterPackError):
+        starter.load_starter_pack(write_config(tmp_path, text))
+
+
+def test_a_missing_file_raises_the_pack_error(tmp_path):
+    with pytest.raises(starter.StarterPackError):
+        starter.load_starter_pack(str(tmp_path / "absent.yaml"))
+
+
+def test_switched_off_rss_raises_the_pack_error(workspace):
+    from rssphaser.core.models import InstanceSettings
+
+    pack = starter.load_starter_pack(str(V1_CONFIG))
+    InstanceSettings.objects.update_or_create(pk=1, defaults={"adapter_rss_enabled": False})
+    with pytest.raises(starter.StarterPackError):
+        starter.apply_starter_pack(workspace, pack)
+
+
+def test_the_command_reports_a_bad_pack_cleanly(workspace, tmp_path):
+    path = write_config(tmp_path, "keywords:\n  - {term: x, mode: fuzzy}\n")
+    with pytest.raises(CommandError) as error:
+        call_command("seed_starter_pack", workspace=workspace.slug, config=path)
+    assert "fuzzy" in str(error.value)
+    assert "None" not in str(error.value)
+
+
+def test_the_command_reports_a_missing_file_without_none(workspace, tmp_path):
+    with pytest.raises(CommandError) as error:
+        call_command("seed_starter_pack", workspace=workspace.slug, config=str(tmp_path / "x.yaml"))
+    assert "None" not in str(error.value)
+
+
+def test_the_button_shows_a_message_for_a_bad_pack(client, user, workspace, monkeypatch):
+    def broken(path):
+        raise starter.StarterPackError("The starter pack is broken.")
+
+    monkeypatch.setattr(starter, "load_starter_pack", broken)
+    client.force_login(user)
+    response = client.post(
+        reverse("starter_pack_apply", kwargs={"slug": workspace.slug}), follow=True
+    )
+    assert response.status_code == 200
+    assert "The starter pack is broken." in response.content.decode()

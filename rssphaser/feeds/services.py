@@ -2,6 +2,7 @@ import hashlib
 import secrets
 from datetime import timedelta
 
+from django.db.models import F
 from django.utils import timezone
 
 from rssphaser.feeds.models import FeedLink
@@ -24,10 +25,16 @@ def create_feed_link(user, workspace, label: str) -> tuple[FeedLink, str]:
 
 
 def resolve(token: str) -> FeedLink | None:
-    """The active link for ``token``, or None when it is unknown or revoked."""
+    """The active link for ``token``, or None when it is unknown or revoked, or its user is
+    inactive or no longer a member of its workspace."""
     link = (
         FeedLink.objects.select_related("workspace")
-        .filter(token_hash=hash_token(token), revoked_at__isnull=True)
+        .filter(
+            token_hash=hash_token(token),
+            revoked_at__isnull=True,
+            user__is_active=True,
+            workspace__memberships__user=F("user"),
+        )
         .first()
     )
     if link is not None:
