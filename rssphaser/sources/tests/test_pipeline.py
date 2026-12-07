@@ -8,7 +8,7 @@ from rssphaser.accounts.models import User
 from rssphaser.articles.models import EXCERPT_MAX_LENGTH, Article, InboxItem, RecentItem
 from rssphaser.core.models import Event, InstanceSettings
 from rssphaser.filtering.models import Keyword
-from rssphaser.sources import adapters, pipeline
+from rssphaser.sources import adapters, pipeline, retention, services
 from rssphaser.sources.adapters import register_adapter
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
 from rssphaser.sources.content import content_hash, url_hash
@@ -107,6 +107,10 @@ def make_item(number, title="Linux kernel flaw", text="A bug in the kernel.", **
 def poll(source, *, now=NOW, http=None, rng=None):
     rng = rng or random.Random(0)  # noqa: S311 - a fixed seed, for repeatable tests
     return poll_source(source.pk, http=http or FakeHttp(), now=now, rng=rng)
+
+
+def subscription_backfilled_at(subscription):
+    return Subscription.objects.get(pk=subscription.pk).backfilled_at
 
 
 def inbox_dedup_ids(workspace):
@@ -387,6 +391,65 @@ def test_late_subscriber_receives_an_existing_article(adapter, source, alice, bo
     assert (outcome.new_articles, outcome.new_inbox_items) == (0, 1)
     assert Article.objects.count() == 1
     assert inbox_dedup_ids(bob) == ["id-1"]
+
+
+def test_pruned_match_still_in_the_feed_is_not_filed_again(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult("ok", items=[make_item(1)])
+    poll(source)
+    poll(source, now=NOW + timedelta(days=90))  # the entry is still in the feed
+    retention.prune(now=NOW + timedelta(days=91))
+    assert not InboxItem.objects.exists()
+
+    outcome = poll(source, now=NOW + timedelta(days=91))
+    assert (outcome.new_articles, outcome.new_inbox_items) == (0, 0)
+    assert not InboxItem.objects.exists()
+    assert Event.objects.count() == 1
+
+
+def test_existing_article_is_filed_only_in_a_subscription_backfill(adapter, source, alice):
+    subscription = subscribe(alice, source, ["linux"])
+    adapter.result = FetchResult("ok", items=[make_item(1), make_item(2, title="Cooking")])
+    poll(source)
+    assert subscription_backfilled_at(subscription) == NOW
+    Keyword.objects.create(keyword_list=alice.general_list, term="cooking")
+    Article.objects.create(source=source, dedup_id="id-2", title="Cooking", content_hash="c")
+
+    poll(source, now=NOW + timedelta(hours=1))
+    assert inbox_dedup_ids(alice) == ["id-1"]  # id-2 exists already and was not filed
+
+
+def test_new_subscriber_to_a_polled_source_gets_its_existing_matches(adapter, alice, bob):
+    for workspace in (alice, bob):
+        Keyword.objects.create(keyword_list=workspace.general_list, term="linux")
+    first = services.subscribe(alice, "scripted", {"url": FEED_URL})
+    items = [make_item(1), make_item(2, title="Cooking", text="Soup.")]
+    adapter.result = FetchResult("ok", items=items, state={"etag": '"v1"'})
+    poll(first.source)
+    second = services.subscribe(bob, "scripted", {"url": FEED_URL})
+    assert subscription_backfilled_at(second) is None
+
+    later = NOW + timedelta(hours=1)
+    outcome = poll(first.source, now=later)
+    assert (outcome.new_articles, outcome.new_inbox_items) == (0, 1)
+    assert inbox_dedup_ids(alice) == ["id-1"]
+    assert inbox_dedup_ids(bob) == ["id-1"]
+    assert Event.objects.filter(workspace=alice).count() == 1
+    assert Event.objects.filter(workspace=bob).count() == 1
+    assert subscription_backfilled_at(second) == later
+
+    poll(first.source, now=later + timedelta(hours=1))
+    assert InboxItem.objects.count() == 2
+    assert Event.objects.count() == 2
+
+
+def test_backfill_waits_for_a_successful_poll(adapter, source, alice):
+    subscription = subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult("not_modified")
+    poll(source)
+    adapter.result = FetchResult("error", error="HTTP 500")
+    poll(source, now=NOW + timedelta(hours=1))
+    assert subscription_backfilled_at(subscription) is None
 
 
 def test_dedup_ids_differing_only_in_case_are_different_items(adapter, source, alice):

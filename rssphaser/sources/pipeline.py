@@ -12,7 +12,6 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from django.db import connection, transaction
-from django.db.models import QuerySet
 from django.utils import timezone
 
 from rssphaser.articles.models import Article, InboxItem, RecentItem, truncate_excerpt
@@ -195,18 +194,20 @@ def _remember_state(source: Source, state: dict) -> None:
 def _store_items(
     source: Source, fetched: list[NormalizedItem], settings: InstanceSettings, now: datetime
 ) -> PollOutcome:
-    """Keep every item as a recent item, update changed articles, file new matches."""
+    """Keep every item as a recent item, update changed articles, file new matches and the
+    backfills of new subscriptions."""
     items, skipped_items = _storable_items(fetched)
     _save_recent_items(source, items, now)
     existing = _existing_articles(source, items)
     _update_changed_articles(existing, items, now)
 
-    subscriptions = active_subscriptions().filter(source=source).select_related("workspace")
+    subscriptions = list(active_subscriptions().filter(source=source).select_related("workspace"))
     matches = _new_matches(items, subscriptions, existing)
     kept = matches[: settings.flood_guard_per_poll]  # the flood guard, in arrival order
     new_articles = _create_articles(source, kept, existing, now)
     inbox_ids = _create_inbox_items(source, kept, now)
     _record_matched_events(source, inbox_ids)
+    _mark_backfilled(subscriptions, now)
     return PollOutcome(
         "ok",
         new_articles=new_articles,
@@ -345,15 +346,15 @@ def _article_fields(item: NormalizedItem) -> dict:
 
 
 def _new_matches(
-    items: list[NormalizedItem], subscriptions: QuerySet[Subscription], existing: dict[str, Article]
+    items: list[NormalizedItem], subscriptions: list[Subscription], existing: dict[str, Article]
 ) -> list[_Match]:
-    """Every match not yet in the workspace's inbox, in the order the items arrived."""
+    """The matches to file, in the order the items arrived."""
     rules = _compiled_rules(subscriptions)
     already_filed = _filed_entries(existing)
     matches = []
     for item in items:
         for subscription, rule_set in rules:
-            if (subscription.workspace_id, item.dedup_id) in already_filed:
+            if not _may_file(item, subscription, existing, already_filed):
                 continue
             result = match(rule_set, item.title, item.text)
             if result is not None:
@@ -361,7 +362,23 @@ def _new_matches(
     return matches
 
 
-def _compiled_rules(subscriptions: QuerySet[Subscription]) -> list[tuple[Subscription, RuleSet]]:
+def _may_file(
+    item: NormalizedItem,
+    subscription: Subscription,
+    existing: dict[str, Article],
+    already_filed: set[tuple[int, str]],
+) -> bool:
+    """A new item may go to every subscription. An item with an article goes only to a
+    subscription awaiting its backfill whose workspace lacks it, so an inbox item retention
+    removed never comes back while the feed still shows the item."""
+    if item.dedup_id not in existing:
+        return True
+    awaits_backfill = subscription.backfilled_at is None
+    is_filed = (subscription.workspace_id, item.dedup_id) in already_filed
+    return awaits_backfill and not is_filed
+
+
+def _compiled_rules(subscriptions: list[Subscription]) -> list[tuple[Subscription, RuleSet]]:
     """Each subscription with its rule set, compiled once for the whole poll."""
     return [(subscription, rule_set_for(subscription)) for subscription in subscriptions]
 
@@ -445,6 +462,14 @@ def _record_matched_events(source: Source, inbox_ids: dict[Subscription, list[in
     for subscription, item_ids in inbox_ids.items():
         payload = {"inbox_item_ids": sorted(item_ids), "source_id": source.pk}
         record_event("article.matched", workspace=subscription.workspace, payload=payload)
+
+
+def _mark_backfilled(subscriptions: list[Subscription], now: datetime) -> None:
+    """Record that the subscriptions awaiting their backfill have had it with this poll."""
+    awaiting_ids = [
+        subscription.pk for subscription in subscriptions if subscription.backfilled_at is None
+    ]
+    Subscription.objects.filter(pk__in=awaiting_ids).update(backfilled_at=now)
 
 
 def _record_health(source: Source, outcome: PollOutcome, duration_ms: int, now: datetime) -> None:

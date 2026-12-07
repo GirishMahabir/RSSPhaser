@@ -50,6 +50,9 @@ class Subscription(models.Model):
         "filtering.KeywordList", blank=True, related_name="subscriptions"
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # Empty until the first successful poll after subscribing, which also files the matching
+    # items the source already had (the backfill).
+    backfilled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [

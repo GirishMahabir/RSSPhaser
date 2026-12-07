@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from rssphaser.articles.models import Article, InboxItem, RecentItem
@@ -20,11 +20,11 @@ def prune(*, now: datetime | None = None) -> dict[str, int]:
         InboxItem.objects.filter(matched_at__lt=now - timedelta(days=settings.retention_inbox_days))
     )
     counts["inbox_items_over_limit"] = _prune_inbox_over_limit(settings.retention_inbox_max_items)
-    # After the inbox, so articles whose last inbox item just went are removed too.
-    counts["articles"] = _delete(Article.objects.filter(inbox_items__isnull=True))
     counts["recent_items"] = _delete(
         RecentItem.objects.filter(fetched_at__lt=now - timedelta(days=settings.recent_item_days))
     )
+    # After the inbox and the recent items, so the articles they just released go too.
+    counts["articles"] = _delete(_articles_no_longer_needed())
     counts["events"] = _delete(
         Event.objects.filter(
             processed_at__isnull=False,
@@ -32,6 +32,15 @@ def prune(*, now: datetime | None = None) -> dict[str, int]:
         )
     )
     return counts
+
+
+def _articles_no_longer_needed() -> QuerySet[Article]:
+    """Articles in no inbox whose item the source no longer shows. One still in its feed is
+    kept, so the pipeline sees it as known and never files it again as a new match."""
+    still_in_feed = RecentItem.objects.filter(
+        source=OuterRef("source"), dedup_id=OuterRef("dedup_id")
+    )
+    return Article.objects.filter(inbox_items__isnull=True).exclude(Exists(still_in_feed))
 
 
 def _prune_inbox_over_limit(limit: int) -> int:

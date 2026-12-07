@@ -22,7 +22,8 @@ def subscribe(workspace, kind: str, raw_config: dict, *, label: str = "") -> Sub
     """Subscribe the workspace to a source, creating the shared Source on first use.
 
     Raises UnknownAdapterError, AdapterDisabledError or the adapter's ValidationError.
-    An existing subscription is returned unchanged.
+    An existing subscription is returned unchanged. A new subscription to an existing source
+    makes it fetch everything again at once, for the new subscription's backfill.
     """
     subscription, _created = subscribe_with_status(workspace, kind, raw_config, label=label)
     return subscription
@@ -37,12 +38,15 @@ def subscribe_with_status(
         raise AdapterDisabledError(kind)
     config = adapter.canonical_config(raw_config)
     with transaction.atomic():
-        source = _get_or_create_source(adapter, config)
-        return Subscription.objects.get_or_create(
+        source, source_is_new = _get_or_create_source(adapter, config)
+        subscription, created = Subscription.objects.get_or_create(
             workspace=workspace,
             source=source,
             defaults={"label": label or source.display_url},
         )
+        if created and not source_is_new:
+            _fetch_everything_now(source)
+        return subscription, created
 
 
 def active_subscriptions() -> QuerySet[Subscription]:
@@ -77,7 +81,7 @@ def rule_set_for(subscription: Subscription) -> RuleSet:
     return compile_lists(lists_for(subscription), keep_all=subscription.keep_all_items)
 
 
-def _get_or_create_source(adapter, config: dict) -> Source:
+def _get_or_create_source(adapter, config: dict) -> tuple[Source, bool]:
     key = fetch_key(adapter.kind, config)
     defaults = {
         "kind": adapter.kind,
@@ -86,5 +90,14 @@ def _get_or_create_source(adapter, config: dict) -> Source:
         "next_poll_at": timezone.now(),
     }
     # get_or_create re-reads the row when a concurrent subscriber created it first.
-    source, _created = Source.objects.get_or_create(fetch_key=key, defaults=defaults)
-    return source
+    return Source.objects.get_or_create(fetch_key=key, defaults=defaults)
+
+
+def _fetch_everything_now(source: Source) -> None:
+    """Forget the validators and the adapter's cursor and poll the source now, so the next poll
+    brings everything it still offers for the new subscription's backfill."""
+    source.etag = ""
+    source.last_modified = ""
+    source.cursor = {}
+    source.next_poll_at = timezone.now()
+    source.save(update_fields=["etag", "last_modified", "cursor", "next_poll_at"])

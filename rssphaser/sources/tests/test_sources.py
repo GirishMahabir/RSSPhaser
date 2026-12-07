@@ -1,7 +1,10 @@
+from datetime import timedelta
+
 import pytest
 from django import forms
 from django.contrib.admin.sites import site
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from rssphaser.accounts.models import User
 from rssphaser.core.models import InstanceSettings
@@ -95,13 +98,32 @@ def test_two_workspaces_share_one_source(fake_adapter, workspace):
     assert first.source.display_url == "https://example.com/a"
 
 
-def test_existing_source_keeps_its_poll_time(fake_adapter, workspace):
+def test_new_subscriber_makes_an_existing_source_fetch_everything_now(fake_adapter, workspace):
     first = subscribe(workspace, "fake", {"url": "https://example.com/a"})
-    Source.objects.update(next_poll_at=None)
+    later = timezone.now() + timedelta(hours=1)
+    Source.objects.update(
+        etag='"v1"', last_modified="Mon", cursor={"updated_since": "x"}, next_poll_at=later
+    )
     other = User.objects.create_user("bob").personal_workspace
+    before = timezone.now()
     subscribe(other, "fake", {"url": "https://example.com/a"})
-    first.source.refresh_from_db()
-    assert first.source.next_poll_at is None
+    source = Source.objects.get(pk=first.source_id)
+    assert (source.etag, source.last_modified, source.cursor) == ("", "", {})
+    assert before <= source.next_poll_at <= timezone.now()
+
+
+def test_subscribing_again_keeps_the_source_state(fake_adapter, workspace):
+    subscribe(workspace, "fake", {"url": "https://example.com/a"})
+    Source.objects.update(etag='"v1"', cursor={"updated_since": "x"}, next_poll_at=None)
+    subscribe(workspace, "fake", {"url": "https://example.com/a"})
+    source = Source.objects.get()
+    assert source.etag == '"v1"'
+    assert source.cursor == {"updated_since": "x"}
+    assert source.next_poll_at is None
+
+
+def test_new_subscription_is_not_backfilled_yet(fake_adapter, workspace):
+    assert subscribe(workspace, "fake", {"url": "https://example.com/a"}).backfilled_at is None
 
 
 def test_subscribing_twice_returns_same_subscription(fake_adapter, workspace):

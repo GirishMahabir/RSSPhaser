@@ -60,6 +60,24 @@ def test_articles_without_inbox_items_are_removed(source, workspace):
     assert counts["articles"] == 2
 
 
+def test_articles_still_in_their_feed_are_kept(source, workspace):
+    """An orphan whose item the source still shows is kept, so it is never filed again as new."""
+    make_inbox_item(source, workspace, "upstream", days_ago=100)
+    RecentItem.objects.create(source=source, dedup_id="upstream", title="T", fetched_at=NOW)
+    other_source = Source.objects.create(kind="rss", config={}, fetch_key="b" * 64)
+    RecentItem.objects.create(source=other_source, dedup_id="gone", title="T", fetched_at=NOW)
+    make_inbox_item(source, workspace, "gone", days_ago=100)
+    expired_upstream = make_inbox_item(source, workspace, "expired-upstream", days_ago=100)
+    RecentItem.objects.create(
+        source=source, dedup_id="expired-upstream", title="T", fetched_at=NOW - timedelta(days=8)
+    )
+    counts = prune(now=NOW)
+    assert InboxItem.objects.count() == 0
+    assert [article.dedup_id for article in Article.objects.all()] == ["upstream"]
+    assert counts["articles"] == 2
+    assert not Article.objects.filter(pk=expired_upstream.article_id).exists()
+
+
 def test_recent_items_older_than_the_recent_item_days_are_removed(source):
     RecentItem.objects.create(
         source=source, dedup_id="old", title="T", fetched_at=NOW - timedelta(days=8)
