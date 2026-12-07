@@ -7,7 +7,7 @@ import uuid
 from contextvars import ContextVar
 from datetime import UTC, datetime
 
-from rssphaser.core.gunicorn_logging import redact
+from rssphaser.core.redaction import redact
 
 REQUEST_ID_HEADER = "X-Request-ID"
 # An incoming id is echoed into logs and a header, so accept only a harmless shape.
@@ -45,6 +45,19 @@ class RequestIdMiddleware:
         return response
 
 
+class RedactTokenFilter(logging.Filter):
+    """Hides feed tokens in a record's message, whatever formatter a handler uses.
+
+    Two layers on purpose: this filter covers the message and arguments for any handler;
+    the formatter below also covers what only exists once formatted, such as a traceback.
+    """
+
+    def filter(self, record):
+        record.msg = redact(record.getMessage())
+        record.args = None
+        return True
+
+
 class RedactingFormatter(logging.Formatter):
     """Builds the whole line, then hides feed tokens in it (the token is part of the URL)."""
 
@@ -57,7 +70,7 @@ class RedactingFormatter(logging.Formatter):
 
 class JsonFormatter(RedactingFormatter):
     def format_line(self, record):
-        return json.dumps(self._fields(record))
+        return json.dumps(self._fields(record), default=str)
 
     def _fields(self, record):
         fields = {

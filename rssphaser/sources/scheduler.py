@@ -14,7 +14,7 @@ from rssphaser.core.models import InstanceSettings
 from rssphaser.core.services import acquire_lease, release_lease
 from rssphaser.sources.adapters import switched_off_kinds
 from rssphaser.sources.models import Source
-from rssphaser.sources.pipeline import poll_source
+from rssphaser.sources.pipeline import poll_context, poll_source
 
 logger = logging.getLogger(__name__)
 # Context of the log lines that are about the scheduler itself, not one source.
@@ -119,9 +119,7 @@ class Runner:
         try:
             poll_source(source_id)
         except Exception:
-            logger.exception(
-                "Polling source %s failed", source_id, extra={"source_id": source_id, "job": "poll"}
-            )
+            logger.exception("Polling source %s failed", source_id, extra=poll_context(source_id))
         finally:
             self._leave_flight(source_id)
             close_connections()

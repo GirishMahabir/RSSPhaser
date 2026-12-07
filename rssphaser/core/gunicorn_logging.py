@@ -1,19 +1,11 @@
 """Keep feed tokens out of logs: the token is part of the URL path."""
 
-import re
-
 from gunicorn.glogging import Logger
 
-# Fixed pattern, no user input: the token alphabet of secrets.token_urlsafe.
-TOKEN_PATH_PATTERN = re.compile(r"/f/[A-Za-z0-9_-]+/")
-REDACTED_PATH = "/f/[redacted]/"
+from rssphaser.core.redaction import redact
+
 # Gunicorn access-log fields that hold the request path.
 PATH_ATOMS = ("r", "U")
-
-
-def redact(path: str) -> str:
-    """Replace the token in ``/f/<token>/`` with a placeholder."""
-    return TOKEN_PATH_PATTERN.sub(REDACTED_PATH, path)
 
 
 class RedactingLogger(Logger):

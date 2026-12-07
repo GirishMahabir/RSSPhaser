@@ -186,12 +186,23 @@ LOG_FORMAT = env.str("LOG_FORMAT", "json")
 if LOG_FORMAT not in LOG_FORMATTERS:
     raise ImproperlyConfigured(f"LOG_FORMAT must be json or text, not {LOG_FORMAT!r}")
 
-# The formatter also hides feed tokens, which appear in the path of every logged 404.
+# Feed tokens appear in the path of every logged 404: the filter and the formatter both hide them.
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "filters": {"redact_feed_token": {"()": "rssphaser.core.logging.RedactTokenFilter"}},
     "formatters": {"default": {"()": LOG_FORMATTERS[LOG_FORMAT]}},
-    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "default"}},
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "default",
+            "filters": ["redact_feed_token"],
+        }
+    },
+    "loggers": {
+        # Django gives runserver's logger its own handler; send it through ours.
+        "django.server": {"handlers": ["console"], "propagate": False},
+    },
     "root": {"handlers": ["console"], "level": env.str("LOG_LEVEL", "INFO")},
 }
 

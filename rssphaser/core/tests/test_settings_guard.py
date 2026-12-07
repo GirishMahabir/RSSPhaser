@@ -64,3 +64,37 @@ def test_secret_key_fallbacks_may_come_from_a_file(tmp_path):
 def test_build_mode_needs_no_configuration():
     result = _run_setup({"DJANGO_BUILD": "1"})
     assert result.returncode == 0, result.stderr
+
+
+LOGGING_CHECK = """
+import io, logging, logging.config, sys
+from django.conf import settings
+logging.config.dictConfig(settings.LOGGING)
+loggers = [logging.getLogger(n) for n in ("rssphaser.x", "django.request", "django.server")]
+streams = []
+for logger in loggers:
+    for handler in logger.handlers or logging.getLogger().handlers:
+        handler.setStream(io.StringIO())
+        streams.append(handler.stream)
+for logger in loggers:
+    try:
+        raise ValueError("failed for /f/TRAceTOKEN-1_x/rss.xml")
+    except ValueError:
+        logger.error("Not Found: %s", "/f/ARGtoken-2/rss.xml", exc_info=True)
+sys.stdout.write("".join(stream.getvalue() for stream in streams))
+"""
+
+
+@pytest.mark.parametrize("log_format", ["json", "text"])
+def test_every_configured_log_handler_hides_feed_tokens(log_format):
+    result = _run_setup({**VALID, "DB_ENGINE": "sqlite", "LOG_FORMAT": log_format}, LOGGING_CHECK)
+    assert result.returncode == 0, result.stderr
+    assert "/f/[redacted]/" in result.stdout
+    assert "TRAceTOKEN" not in result.stdout and "ARGtoken" not in result.stdout
+    assert result.stdout.count("Not Found") == 3
+
+
+def test_unknown_log_format_refuses_to_start():
+    result = _run_setup({**VALID, "DB_ENGINE": "sqlite", "LOG_FORMAT": "xml"})
+    assert result.returncode != 0
+    assert "LOG_FORMAT must be json or text" in result.stderr

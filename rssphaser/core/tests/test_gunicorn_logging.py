@@ -3,7 +3,8 @@ from types import SimpleNamespace
 
 from gunicorn.config import Config
 
-from rssphaser.core.gunicorn_logging import RedactingLogger, redact
+from rssphaser.core.gunicorn_logging import RedactingLogger
+from rssphaser.core.redaction import redact
 
 
 def test_redact_replaces_token():

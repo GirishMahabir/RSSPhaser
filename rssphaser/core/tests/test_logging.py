@@ -1,11 +1,13 @@
 import json
 import logging
 import sys
+from datetime import UTC, datetime
 
 import pytest
 from django.http import HttpResponse
 from django.test import RequestFactory
 
+from rssphaser.accounts.models import User
 from rssphaser.core.logging import (
     JsonFormatter,
     RequestIdMiddleware,
@@ -87,7 +89,7 @@ def test_log_line_carries_request_id():
 
 
 @pytest.mark.parametrize("formatter_class", [JsonFormatter, TextFormatter])
-def test_feed_token_redacted_in_json_lines(formatter_class):
+def test_formatters_redact_feed_token_in_message(formatter_class):
     line = formatter_class().format(make_record("fetched /f/secretTOKEN_1-2/rss.xml"))
     assert "secretTOKEN" not in line and "/f/[redacted]/rss.xml" in line
 
@@ -101,3 +103,22 @@ def test_text_formatter_shows_request_id():
 
     run_middleware("abc-123", view)
     assert "abc-123" in lines[0] and "hello" in lines[0]
+
+
+def test_extras_that_json_cannot_encode_do_not_drop_the_line():
+    user = User(username="alice")
+    when = datetime(2026, 1, 2, tzinfo=UTC)
+    data = json.loads(JsonFormatter().format(make_record(source_id=when, user_id=user)))
+    assert data["source_id"] == str(when) and data["user_id"] == str(user)
+
+
+def test_request_id_does_not_leak_after_a_failing_view():
+    def failing_view(request):
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError):
+        run_middleware("req-1", failing_view)
+    assert current_request_id() == ""
+    seen = []
+    run_middleware(None, lambda request: seen.append(current_request_id()) or HttpResponse())
+    assert seen[0] != "req-1"

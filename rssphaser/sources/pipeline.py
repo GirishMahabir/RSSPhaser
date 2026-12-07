@@ -30,6 +30,12 @@ from rssphaser.sources.services import active_subscriptions, rule_set_for
 
 logger = logging.getLogger(__name__)
 
+
+def poll_context(source_id: int) -> dict:
+    """The ``extra`` for log lines about polling one source."""
+    return {"source_id": source_id, "job": "poll"}
+
+
 MAX_JITTER = 0.1
 INTERNAL_ERROR = "internal error"
 UNKNOWN_SOURCE_TYPE = "unknown source type"
@@ -123,7 +129,7 @@ def poll_source(
         logger.exception(
             "Storing the poll of source %s failed",
             source_id,
-            extra={"source_id": source_id, "job": "poll"},
+            extra=poll_context(source_id),
         )
         source = Source.objects.get(pk=source_id)
         failure = FetchResult("error", error=INTERNAL_ERROR)
@@ -153,7 +159,7 @@ def _fetch(adapter: SourceAdapter | None, source: Source, http: SafeHttpClient) 
             "The %s adapter failed on source %s",
             source.kind,
             source.pk,
-            extra={"source_id": source.pk, "job": "poll"},
+            extra=poll_context(source.pk),
         )
         return FetchResult("error", error=INTERNAL_ERROR)
 
