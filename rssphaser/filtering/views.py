@@ -16,6 +16,8 @@ from rssphaser.filtering.models import Keyword, KeywordList
 from rssphaser.sources.preview import preview_list
 
 MAX_REJECTED_SHOWN = 10
+# The navigation entry these pages belong to (see includes/nav.html).
+NAV_SECTION = "wordlists"
 
 
 def _load_list(request, slug, pk) -> KeywordList:
@@ -35,6 +37,7 @@ def _detail_context(keyword_list, **extra) -> dict:
         "modes": Keyword.Mode.choices,
         "kinds": Keyword.Kind.choices,
         "subscriptions": services.subscriptions_using(keyword_list),
+        "nav_section": NAV_SECTION,
         **extra,
     }
 
@@ -74,7 +77,12 @@ def wordlist_list(request, slug):
         )
         .order_by("name_key")
     )
-    context = {"workspace": workspace, "wordlists": wordlists, "form": form}
+    context = {
+        "workspace": workspace,
+        "wordlists": wordlists,
+        "form": form,
+        "nav_section": NAV_SECTION,
+    }
     return render(request, "filtering/list.html", context)
 
 

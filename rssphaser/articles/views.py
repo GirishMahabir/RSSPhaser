@@ -23,6 +23,8 @@ MARK_ACTIONS = {
     "undo": services.undo_dismiss,
 }
 BULK_ACTIONS = ("read", "dismiss")
+# The navigation entry these pages belong to (see includes/nav.html).
+NAV_SECTION = "inbox"
 
 
 def _load_item(request, slug, pk):
@@ -50,6 +52,7 @@ def _list_context(request, workspace) -> dict:
         "filter_query": query.urlencode(),
         "return_query": request.GET.urlencode(),
         "selected_pk": None,
+        "nav_section": NAV_SECTION,
     }
 
 

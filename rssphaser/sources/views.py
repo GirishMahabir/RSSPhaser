@@ -24,6 +24,8 @@ from rssphaser.sources.services import AdapterDisabledError, rule_set_for, subsc
 
 DEFAULT_KIND = RSS_KIND
 DISCOVER_ACTION = "discover"
+# The navigation entry these pages belong to (see includes/nav.html).
+NAV_SECTION = "sources"
 
 
 def make_http_client() -> SafeHttpClient:
@@ -51,6 +53,7 @@ def source_list(request, slug):
         "workspace": workspace,
         "subscriptions": subscriptions.order_by("label"),
         "upload_form": OpmlUploadForm(),
+        "nav_section": NAV_SECTION,
     }
     return render(request, "sources/list.html", context)
 
@@ -122,6 +125,7 @@ def source_new(request, slug):
         "form": form,
         "can_discover": adapter.supports_discovery,
         "discovered": attempt.discovered,
+        "nav_section": NAV_SECTION,
     }
     return render(request, "sources/new.html", context)
 
@@ -138,6 +142,7 @@ def _detail_context(subscription, **extra) -> dict:
         "source": subscription.source,
         "attached_lists": attached,
         "attachable_lists": attachable.order_by("name_key"),
+        "nav_section": NAV_SECTION,
         **extra,
     }
 

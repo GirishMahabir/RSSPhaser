@@ -18,6 +18,8 @@ from rssphaser.sources.models import Subscription
 logger = logging.getLogger("rssphaser.core")
 
 PLAIN = "text/plain; charset=utf-8"
+# The navigation entry these pages belong to (see includes/nav.html).
+NAV_SECTION = "overview"
 
 
 @require_safe
@@ -54,7 +56,11 @@ def home(request):
 @login_required
 def workspace_dashboard(request, slug):
     workspace = member_workspace_or_404(request.user, slug)
-    context = {"workspace": workspace, "counts": dashboard_counts(workspace, request.user)}
+    context = {
+        "workspace": workspace,
+        "counts": dashboard_counts(workspace, request.user),
+        "nav_section": NAV_SECTION,
+    }
     return render(request, "core/dashboard.html", context)
 
 

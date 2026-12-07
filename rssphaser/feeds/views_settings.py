@@ -20,6 +20,8 @@ def _feed_url(token: str) -> str:
 
 
 NEW_URL_SESSION_KEY = "new_feed_link_url"
+# The navigation entry these pages belong to (see includes/nav.html).
+NAV_SECTION = "feed_links"
 
 
 def _render_page(request, form):
@@ -32,9 +34,8 @@ def _render_page(request, form):
         .order_by("-created_at", "-pk")
     )
     new_url = request.session.pop(NEW_URL_SESSION_KEY, "")
-    return render(
-        request, "feeds/settings.html", {"links": links, "form": form, "new_url": new_url}
-    )
+    context = {"links": links, "form": form, "new_url": new_url, "nav_section": NAV_SECTION}
+    return render(request, "feeds/settings.html", context)
 
 
 @login_required

@@ -1,15 +1,16 @@
 {% load i18n %}
+{# Each page's view sets `nav_section` to the entry it belongs to. #}
 <div class="menu-body">
   <nav class="main" aria-label="{% translate 'Main' %}">
     {% if workspace %}
-    <a href="{% url 'inbox' slug=workspace.slug %}" {% if request.resolver_match.url_name|slice:":5" == "inbox" %}class="active" aria-current="page"{% endif %}>{% translate "Inbox" %}</a>
+    <a href="{% url 'inbox' slug=workspace.slug %}" {% if nav_section == "inbox" %}class="active" aria-current="page"{% endif %}>{% translate "Inbox" %}</a>
     {% endif %}
-    <a href="{% url 'home' %}" {% if request.resolver_match.url_name == 'workspace_dashboard' %}class="active" aria-current="page"{% endif %}>{% translate "Overview" %}</a>
+    <a href="{% url 'home' %}" {% if nav_section == "overview" %}class="active" aria-current="page"{% endif %}>{% translate "Overview" %}</a>
     {% if workspace %}
-    <a href="{% url 'source_list' slug=workspace.slug %}" {% if request.resolver_match.url_name|slice:":6" == "source" or request.resolver_match.url_name|slice:":4" == "opml" %}class="active" aria-current="page"{% endif %}>{% translate "Sources" %}</a>
-    <a href="{% url 'wordlist_list' slug=workspace.slug %}" {% if request.resolver_match.url_name|slice:":8" == "wordlist" %}class="active" aria-current="page"{% endif %}>{% translate "Wordlists" %}</a>
+    <a href="{% url 'source_list' slug=workspace.slug %}" {% if nav_section == "sources" %}class="active" aria-current="page"{% endif %}>{% translate "Sources" %}</a>
+    <a href="{% url 'wordlist_list' slug=workspace.slug %}" {% if nav_section == "wordlists" %}class="active" aria-current="page"{% endif %}>{% translate "Wordlists" %}</a>
     {% endif %}
-    <a href="{% url 'feed_settings' %}" {% if request.resolver_match.url_name == "feed_settings" %}class="active" aria-current="page"{% endif %}>{% translate "Feed links" %}</a>
+    <a href="{% url 'feed_settings' %}" {% if nav_section == "feed_links" %}class="active" aria-current="page"{% endif %}>{% translate "Feed links" %}</a>
   </nav>
   {% if user_workspaces|length > 1 %}
   <ul class="switcher" aria-label="{% translate 'Workspaces' %}">

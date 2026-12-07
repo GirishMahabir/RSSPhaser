@@ -1,3 +1,6 @@
+import re
+
+import pytest
 from django.urls import reverse
 
 
@@ -106,3 +109,51 @@ def test_project_static_files_are_discoverable():
 
     assert finders.find("css/app.css")
     assert finders.find("vendor/htmx-2.0.11.min.js")
+
+
+MAIN_NAV = re.compile(r'<nav class="main".*?</nav>', re.DOTALL)
+ACTIVE_LINK = re.compile(r'<a [^>]*aria-current="page"[^>]*>([^<]*)</a>')
+
+
+@pytest.mark.parametrize(
+    ("page", "section"),
+    [
+        ("workspace_dashboard", "Overview"),
+        ("inbox", "Inbox"),
+        ("source_list", "Sources"),
+        ("source_new", "Sources"),
+        ("source_detail", "Sources"),
+        ("source_unsubscribe", "Sources"),
+        ("wordlist_list", "Wordlists"),
+        ("wordlist_detail", "Wordlists"),
+        ("wordlist_delete", "Wordlists"),
+        ("feed_settings", "Feed links"),
+    ],
+)
+def test_navigation_marks_the_current_section(client, db, django_user_model, page, section):
+    from rssphaser.filtering.models import KeywordList
+    from rssphaser.sources.models import Source, Subscription
+
+    user = django_user_model.objects.create_user("una")
+    client.force_login(user)
+    workspace = user.personal_workspace
+    source = Source.objects.create(kind="rss", config={"url": "https://e.org/f"}, fetch_key="a")
+    subscription = Subscription.objects.create(workspace=workspace, source=source, label="F")
+    wordlist = KeywordList.objects.create(workspace=workspace, name="Linux")
+    args = {
+        "workspace_dashboard": [workspace.slug],
+        "inbox": [workspace.slug],
+        "source_list": [workspace.slug],
+        "source_new": [workspace.slug],
+        "source_detail": [workspace.slug, subscription.pk],
+        "source_unsubscribe": [workspace.slug, subscription.pk],
+        "wordlist_list": [workspace.slug],
+        "wordlist_detail": [workspace.slug, wordlist.pk],
+        "wordlist_delete": [workspace.slug, wordlist.pk],
+        "feed_settings": [],
+    }[page]
+
+    content = client.get(reverse(page, args=args)).content.decode()
+
+    navigation = "".join(MAIN_NAV.findall(content))
+    assert set(ACTIVE_LINK.findall(navigation)) == {section}
