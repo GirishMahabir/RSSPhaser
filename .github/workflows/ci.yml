@@ -99,7 +99,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cp .env.v2.ci .env.v2
+      - name: Prepare the env file with freshly generated secrets
+        run: |
+          cp .env.v2.ci .env.v2
+          for name in SECRET_KEY DB_PASSWORD ADMIN_PASSWORD; do
+            echo "$name=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" >> .env.v2
+          done
       - run: docker compose --env-file .env.v2 -f compose.v2.yml up -d --build --wait
       - name: Health and readiness
         run: |
@@ -111,9 +116,18 @@ jobs:
           css=$(curl -fsS http://127.0.0.1:8000/accounts/login/ | grep -o '/static/css/app[^"]*\.css' | head -n 1)
           test -n "$css"
           curl -fsS -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:8000$css" | grep -x 200
+      - name: Backup writes a dump and a success marker
+        run: |
+          docker compose --env-file .env.v2 -f compose.v2.yml --profile backup run --rm backup once
+          listing=$(docker compose --env-file .env.v2 -f compose.v2.yml --profile backup run --rm --entrypoint ls backup /backups)
+          echo "$listing"
+          echo "$listing" | grep -E '^rssphaser-.*\.sql\.gz$'
+          echo "$listing" | grep -x 'last-success'
+      - name: Web still answers with the read-only filesystem
+        run: test "$(curl -fsS http://127.0.0.1:8000/healthz)" = "ok"
       - name: Show logs on failure
         if: failure()
-        run: docker compose --env-file .env.v2 -f compose.v2.yml logs
+        run: docker compose --env-file .env.v2 -f compose.v2.yml --profile backup logs
       - name: Tear down
         if: always()
-        run: docker compose --env-file .env.v2 -f compose.v2.yml down -v
+        run: docker compose --env-file .env.v2 -f compose.v2.yml --profile backup down -v

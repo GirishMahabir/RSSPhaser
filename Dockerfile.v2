@@ -1,5 +1,6 @@
 # RSSPhaser v2 image. Build: docker build -f Dockerfile.v2 -t rssphaser-v2 .
-FROM python:3.15-slim AS builder
+# Base image pinned by digest; Dependabot (docker ecosystem) proposes updates.
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
@@ -7,7 +8,7 @@ WORKDIR /build
 COPY requirements/base.txt requirements/base.txt
 RUN pip install --no-cache-dir --require-hashes --prefix=/install -r requirements/base.txt
 
-FROM python:3.15-slim AS runtime
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libmariadb3 \
     && rm -rf /var/lib/apt/lists/*
@@ -20,4 +21,4 @@ RUN DJANGO_BUILD=1 python manage.py collectstatic --noinput
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 USER 10001
 EXPOSE 8000
-CMD ["gunicorn", "rssphaser.wsgi:application", "--bind", "0.0.0.0:8000", "--worker-class", "gthread", "--workers", "3", "--threads", "4", "--access-logfile", "-", "--logger-class", "rssphaser.core.gunicorn_logging.RedactingLogger"]
+CMD ["gunicorn", "rssphaser.wsgi:application", "--bind", "0.0.0.0:8000", "--worker-class", "gthread", "--workers", "3", "--worker-tmp-dir", "/dev/shm", "--threads", "4", "--access-logfile", "-", "--logger-class", "rssphaser.core.gunicorn_logging.RedactingLogger"]

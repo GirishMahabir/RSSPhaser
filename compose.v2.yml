@@ -2,23 +2,58 @@
 #   docker compose --env-file .env.v2 -f compose.v2.yml up -d --build
 name: rssphaser-v2
 
+# Pinned by digest so a rebuild cannot pull a different image than the one that was tested.
+# Dependabot does not read compose files: refresh this digest by hand (docker buildx imagetools
+# inspect mariadb:11.4) when MariaDB 11.4 gets a security release.
+x-mariadb-image: &mariadb_image mariadb:11.4@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476
+
+x-app-environment: &app_environment
+  DB_HOST: db
+
+# Variables that only first-time bootstrap (the migrate service) may see. web and scheduler
+# blank them so a compromised web process cannot read the administrator password.
+x-bootstrap-blanked: &bootstrap_blanked
+  ADMIN_USER: ""
+  ADMIN_EMAIL: ""
+  ADMIN_PASSWORD: ""
+  ADMIN_PASSWORD_FILE: ""
+  ADMIN_PASSWORD_HASH: ""
+  ADMIN_PASSWORD_HASH_FILE: ""
+
+# Container hardening shared by the application services: nothing writable except /tmp (RAM),
+# no extra privileges, no Linux capabilities, bounded process count. Memory limits are set per
+# service.
+x-hardened: &hardened
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - "no-new-privileges:true"
+  cap_drop:
+    - ALL
+  pids_limit: 256
+
 x-app: &app
+  <<: *hardened
   build:
     context: .
     dockerfile: Dockerfile.v2
   image: rssphaser-v2:local
   env_file: .env.v2
-  environment:
-    DB_HOST: db
+  environment: *app_environment
 
 services:
   db:
-    image: mariadb:11.4
+    image: *mariadb_image
     environment:
       MARIADB_DATABASE: ${DB_NAME:?}
       MARIADB_USER: ${DB_USER:?}
       MARIADB_PASSWORD: ${DB_PASSWORD:?}
       MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    # The database keeps its default capabilities (it needs them to start and drop privileges).
+    security_opt:
+      - "no-new-privileges:true"
+    mem_limit: 1g
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
@@ -30,6 +65,7 @@ services:
 
   migrate:
     <<: *app
+    mem_limit: 256m
     command: sh -c "python manage.py migrate --noinput && python manage.py bootstrap_admin"
     depends_on:
       db:
@@ -38,6 +74,13 @@ services:
 
   web:
     <<: *app
+    mem_limit: 512m
+    environment:
+      <<: [*app_environment, *bootstrap_blanked]
+      # Where the backup status files are read from (empty would mean "not configured").
+      BACKUP_STATUS_DIR: /backups
+    volumes:
+      - backups:/backups:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -54,11 +97,40 @@ services:
   scheduler:
     <<: *app
     command: ["python", "manage.py", "run_scheduler"]
+    mem_limit: 512m
+    environment:
+      <<: [*app_environment, *bootstrap_blanked]
+      BACKUP_STATUS_DIR: /backups
+    volumes:
+      - backups:/backups:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
     stop_grace_period: 60s
     restart: unless-stopped
 
+  # Database backups: docker compose --profile backup up -d backup   (daily at 02:15 UTC)
+  # or one now: docker compose --profile backup run --rm backup once
+  backup:
+    <<: *hardened
+    profiles: ["backup"]
+    image: *mariadb_image
+    entrypoint: ["/bin/bash", "/usr/local/bin/backup.sh"]
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:?}
+      DB_USER: ${DB_USER:?}
+      # The MariaDB tools read the password from MYSQL_PWD.
+      MYSQL_PWD: ${DB_PASSWORD:?}
+    mem_limit: 256m
+    volumes:
+      - ./deploy/backup.sh:/usr/local/bin/backup.sh:ro
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   db_data:
+  backups:
