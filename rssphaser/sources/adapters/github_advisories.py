@@ -95,7 +95,7 @@ class GitHubAdvisoriesAdapter(SourceAdapter):
             )
         except FetchError as error:
             return FetchResult("error", error=str(error))
-        newest = max([updated_since, *map(_updated_at, advisories)])
+        newest = _newest_update(updated_since, advisories)
         items = [normalize_advisory(advisory) for advisory in advisories]
         return FetchResult("ok", items=items, state={"updated_since": newest.isoformat()})
 
@@ -139,6 +139,14 @@ def _updated_since(cursor: dict, now: datetime) -> datetime:
 
 def _updated_at(advisory: dict) -> datetime:
     return datetime.fromisoformat(advisory["updated_at"])
+
+
+def _newest_update(updated_since: datetime, advisories: list[dict]) -> datetime:
+    """The cursor for the next poll: the latest update seen, never before the current cursor."""
+    newest = updated_since
+    for advisory in advisories:
+        newest = max(newest, _updated_at(advisory))
+    return newest
 
 
 def _request_headers() -> dict:

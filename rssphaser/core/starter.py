@@ -121,22 +121,32 @@ def _add_sources(workspace, sources) -> int:
 def _add_keywords(workspace, keywords) -> int:
     """Add the new enabled keywords to the general list as include terms."""
     general_list = ensure_general_list(workspace)
-    known = {
-        (normalized_key(term), mode)
-        for term, mode in general_list.keywords.values_list("term", "mode")
-    }
+    known = _known_terms(general_list)
     added = 0
     for mode in Keyword.Mode.values:
-        terms = [
-            keyword.term
-            for keyword in keywords
-            if keyword.enabled
-            and keyword.mode == mode
-            and (normalized_key(keyword.term), mode) not in known
-        ]
+        terms = _new_terms(keywords, mode, known)
         if terms:
             result = add_keywords_from_text(
                 general_list, "\n".join(terms), mode=mode, kind=Keyword.Kind.INCLUDE
             )
             added += result.saved
     return added
+
+
+def _known_terms(keyword_list) -> set[tuple[str, str]]:
+    """The (key, mode) of every term the list has."""
+    known = set()
+    for term, mode in keyword_list.keywords.values_list("term", "mode"):
+        known.add((normalized_key(term), mode))
+    return known
+
+
+def _new_terms(keywords, mode: str, known: set[tuple[str, str]]) -> list[str]:
+    """The enabled pack terms of ``mode`` that the list does not have yet."""
+    terms = []
+    for keyword in keywords:
+        is_wanted = keyword.enabled and keyword.mode == mode
+        is_known = (normalized_key(keyword.term), mode) in known
+        if is_wanted and not is_known:
+            terms.append(keyword.term)
+    return terms

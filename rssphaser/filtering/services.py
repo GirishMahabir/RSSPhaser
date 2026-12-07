@@ -35,7 +35,10 @@ def compile_lists(lists: Iterable[KeywordList], *, keep_all: bool = False) -> Ru
             if not keyword.enabled:
                 continue
             term = Term.of(keyword.term, keyword.mode, keyword.weight)
-            (exclude if keyword.kind == Keyword.Kind.EXCLUDE else include).append(term)
+            if keyword.kind == Keyword.Kind.EXCLUDE:
+                exclude.append(term)
+            else:
+                include.append(term)
         rules.append(ListRule(keyword_list.pk, tuple(include), tuple(exclude)))
     return RuleSet(tuple(rules), keep_all)
 
