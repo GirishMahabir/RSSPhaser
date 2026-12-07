@@ -127,10 +127,14 @@ jobs:
           docker compose --env-file .env.v2 -f compose.v2.yml --profile backup run --rm --entrypoint gzip backup -t "/backups/$dump"
       - name: Web still answers with the read-only filesystem
         run: test "$(curl -fsS http://127.0.0.1:8000/healthz)" = "ok"
+      - name: Web can read the backup status written by another container
+        run: |
+          docker compose --env-file .env.v2 -f compose.v2.yml exec -T web cat /backups/last-success
       - name: Web does not see the bootstrap password
         run: |
-          value=$(docker compose --env-file .env.v2 -f compose.v2.yml exec -T web printenv ADMIN_PASSWORD || true)
-          test -z "$value"
+          # The shell runs with -e, so a failing exec stops the step before the comparison.
+          out=$(docker compose --env-file .env.v2 -f compose.v2.yml exec -T web sh -c 'echo "${ADMIN_PASSWORD-unset}"')
+          test "$out" = "unset" -o -z "$out"
       - name: Show logs on failure
         if: failure()
         run: docker compose --env-file .env.v2 -f compose.v2.yml --profile backup logs

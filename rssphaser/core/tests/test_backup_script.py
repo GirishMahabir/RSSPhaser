@@ -54,6 +54,10 @@ def run_backup(tmp_path, dump_command, old_dumps=False):
     return backup_dir, old_names, result
 
 
+def mode_of(path):
+    return path.stat().st_mode & 0o777
+
+
 def dumps_in(backup_dir):
     return sorted(path.name for path in backup_dir.glob("rssphaser-*.sql.gz"))
 
@@ -71,6 +75,9 @@ def test_success_keeps_the_newest_fourteen_and_writes_last_success(tmp_path):
     assert remaining[-1] == new_dump[0]
     assert old_names[0] not in remaining
     assert (backup_dir / "last-success").read_text().strip().endswith(new_dump[0])
+    # Other containers read the status files; the dumps themselves stay private.
+    assert mode_of(backup_dir / "last-success") == 0o644
+    assert mode_of(backup_dir / new_dump[0]) == 0o600
     assert not (backup_dir / "last-failure").exists()
 
 
@@ -81,4 +88,5 @@ def test_failure_leaves_no_new_dump_or_partial_and_writes_last_failure(tmp_path)
     assert dumps_in(backup_dir) == []
     assert list(backup_dir.glob("*.partial")) == []
     assert "mariadb-dump failed" in (backup_dir / "last-failure").read_text()
+    assert mode_of(backup_dir / "last-failure") == 0o644
     assert not (backup_dir / "last-success").exists()

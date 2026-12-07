@@ -31,6 +31,9 @@ write_status() {
     local name=$1 reason=$2
     local temporary="$BACKUP_DIR/.last-$name.tmp"
     echo "$(now_iso) $reason" > "$temporary"
+    # The umask above would make this file private, but the web and scheduler containers run
+    # as another user and must read it; it holds only a time and a reason.
+    chmod 644 "$temporary"
     mv "$temporary" "$BACKUP_DIR/last-$name"
 }
 
