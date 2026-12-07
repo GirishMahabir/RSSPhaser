@@ -47,6 +47,11 @@ def enabled_adapters() -> dict[str, SourceAdapter]:
     return enabled
 
 
+def switched_off_kinds() -> set[str]:
+    """Installed kinds whose instance switch is off: their sources are not polled."""
+    return set(all_adapters()) - set(enabled_adapters())
+
+
 def get_adapter(kind: str) -> SourceAdapter:
     """The adapter for ``kind``, whether or not it is enabled."""
     try:

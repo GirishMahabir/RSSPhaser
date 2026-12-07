@@ -50,6 +50,7 @@ def build_scheduler(runner: Runner) -> BlockingScheduler:
     scheduler.add_job(
         with_fresh_connections(run_retention),
         "cron",
+        args=[runner],
         hour=3,
         minute=15,
         id="retention",
@@ -58,8 +59,11 @@ def build_scheduler(runner: Runner) -> BlockingScheduler:
     return scheduler
 
 
-def run_retention() -> None:
-    """Delete what is no longer kept, including expired sessions (they live in the database)."""
+def run_retention(runner: Runner) -> None:
+    """Delete what is no longer kept, including expired sessions (they live in the database).
+    Only the lease holder prunes, so two processes never delete the same rows at once."""
+    if not runner.holds_lease:
+        return
     retention.prune()
     call_command("clearsessions")
 

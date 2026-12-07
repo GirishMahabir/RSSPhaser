@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.services import acquire_lease, release_lease
+from rssphaser.sources.adapters import switched_off_kinds
 from rssphaser.sources.models import Source
 from rssphaser.sources.pipeline import poll_source
 
@@ -62,8 +63,15 @@ class Runner:
             self._submit(source_id)
         return len(source_ids)
 
+    @property
+    def holds_lease(self) -> bool:
+        """Whether the last tick held the lease; housekeeping runs only on the holder."""
+        return self._holds_lease
+
     def heartbeat(self, now: datetime | None = None) -> None:
-        """Record that the scheduler is alive, for the health display."""
+        """Record that the polling scheduler is alive, for the health display."""
+        if not self.holds_lease:
+            return  # a standby process must not look like the one polling
         settings = InstanceSettings.get()
         settings.scheduler_heartbeat_at = now or timezone.now()
         settings.save(update_fields=["scheduler_heartbeat_at"])
@@ -78,6 +86,7 @@ class Runner:
         has_enabled_subscription = Q(subscriptions__enabled=True)
         ids = (
             Source.objects.filter(due, has_enabled_subscription)
+            .exclude(kind__in=switched_off_kinds())
             .exclude(id__in=self._in_flight_snapshot())
             .order_by(F("next_poll_at").asc(nulls_first=True))
             .values_list("id", flat=True)

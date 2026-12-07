@@ -39,9 +39,9 @@ def make_runner(holder="host-a:1"):
     return Runner(holder, fetch_workers=2, executor=executor), executor
 
 
-def make_source(suffix, *, next_poll_at, subscribed=True, enabled=True):
+def make_source(suffix, *, next_poll_at, subscribed=True, enabled=True, kind="rss"):
     source = Source.objects.create(
-        kind="rss", config={"url": f"https://example.org/{suffix}"}, fetch_key=suffix * 64
+        kind=kind, config={"url": f"https://example.org/{suffix}"}, fetch_key=suffix * 64
     )
     source.next_poll_at = next_poll_at
     source.save(update_fields=["next_poll_at"])
@@ -139,8 +139,43 @@ def test_only_due_sources_with_subscriptions_are_submitted():
 
 
 @pytest.mark.django_db
+def test_sources_of_a_switched_off_type_are_not_submitted():
+    github = make_source("g", next_poll_at=NOW - timedelta(minutes=1), kind="github_advisories")
+    uninstalled = make_source("u", next_poll_at=NOW - timedelta(minutes=1), kind="uninstalled")
+    runner, executor = make_runner()
+
+    assert runner.tick(NOW) == 1  # the switch is off by default
+    assert executor.source_ids == [uninstalled.id]  # polled, so its error is recorded
+
+    InstanceSettings.objects.update(adapter_github_advisories_enabled=True)
+    runner.tick(NOW + timedelta(seconds=30))
+    assert executor.source_ids == [uninstalled.id, github.id]
+
+
+@pytest.mark.django_db
+def test_heartbeat_and_retention_run_only_on_the_lease_holder(monkeypatch):
+    pruned = []
+    monkeypatch.setattr(run_scheduler.retention, "prune", lambda: pruned.append(True))
+    holder, _holder_executor = make_runner("host-a:1")
+    standby, _standby_executor = make_runner("host-b:2")
+    holder.tick(NOW)
+    standby.tick(NOW)
+
+    standby.heartbeat(NOW)
+    run_scheduler.run_retention(standby)
+    assert InstanceSettings.get().scheduler_heartbeat_at is None
+    assert pruned == []
+
+    holder.heartbeat(NOW)
+    run_scheduler.run_retention(holder)
+    assert InstanceSettings.get().scheduler_heartbeat_at == NOW
+    assert pruned == [True]
+
+
+@pytest.mark.django_db
 def test_heartbeat_written():
     runner, _executor = make_runner()
+    runner.tick(NOW)
 
     runner.heartbeat(NOW)
 
@@ -170,7 +205,10 @@ def test_retention_job_also_clears_expired_sessions():
         session_key="valid", session_data="x", expire_date=datetime.now(UTC) + timedelta(days=1)
     )
 
-    run_scheduler.run_retention()
+    runner, _executor = make_runner()
+    runner.tick(NOW)
+
+    run_scheduler.run_retention(runner)
 
     assert list(Session.objects.values_list("session_key", flat=True)) == ["valid"]
 
@@ -266,7 +304,7 @@ def test_stop_handler_is_safe_before_start_and_when_repeated():
 def test_every_registered_job_refreshes_connections(monkeypatch):
     calls = []
     monkeypatch.setattr(scheduler, "close_old_connections", lambda: calls.append("close"))
-    monkeypatch.setattr(run_scheduler, "run_retention", lambda: calls.append("retention"))
+    monkeypatch.setattr(run_scheduler, "run_retention", lambda runner: calls.append("retention"))
     runner = SimpleNamespace(
         tick=lambda: calls.append("tick"), heartbeat=lambda: calls.append("heartbeat")
     )
