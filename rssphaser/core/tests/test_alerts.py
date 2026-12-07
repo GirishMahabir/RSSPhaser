@@ -100,6 +100,15 @@ def test_polling_stalled_detected(healthy_scheduler):
     assert _keys() == set()
 
 
+def test_never_polled_source_is_stalled_only_after_twice_the_interval(healthy_scheduler):
+    subscription = _subscribe(_source())
+    Subscription.objects.filter(pk=subscription.pk).update(created_at=NOW - timedelta(hours=3))
+    assert _keys() == {"polling_stalled"}
+
+    Subscription.objects.update(created_at=NOW - timedelta(minutes=5))
+    assert _keys() == set()
+
+
 def test_polling_stalled_when_scheduler_heartbeat_is_stale(db):
     assert _keys() == {"polling_stalled"}
 

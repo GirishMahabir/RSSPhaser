@@ -12,6 +12,7 @@ from smtplib import SMTPException
 
 from django.conf import settings
 from django.core.mail import EmailMessage
+from django.db.models import Min
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
@@ -69,11 +70,25 @@ def _polling_alerts(report: HealthReport, now: datetime) -> list[Alert]:
 
 
 def _polling_overdue(report: HealthReport, now: datetime) -> bool:
-    # A source never polled yet is not overdue: a stopped scheduler is caught by its heartbeat.
-    if report.last_poll_at is None or not Subscription.objects.filter(enabled=True).exists():
+    baseline = _polling_baseline(report)
+    if baseline is None:
         return False
     interval = timedelta(minutes=InstanceSettings.get().poll_interval_minutes)
-    return now - report.last_poll_at > 2 * interval
+    return now - baseline > 2 * interval
+
+
+def _polling_baseline(report: HealthReport) -> datetime | None:
+    """When polling last made progress; None while there is nothing to poll.
+
+    With no poll ever recorded, the clock starts at the oldest enabled subscription, so a
+    broken tick is caught, yet a source added moments ago is not reported as stalled.
+    """
+    oldest_subscription = Subscription.objects.filter(enabled=True).aggregate(
+        oldest=Min("created_at")
+    )["oldest"]
+    if oldest_subscription is None:
+        return None
+    return report.last_poll_at or oldest_subscription
 
 
 def _source_alerts(report: HealthReport) -> list[Alert]:
