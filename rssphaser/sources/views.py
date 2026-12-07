@@ -250,9 +250,12 @@ def _describe_import(result: ImportResult) -> str:
         "existing": result.existing,
         "invalid": result.invalid,
     }
+    if result.skipped_for_quota:
+        skipped = _("%(count)d skipped because the subscription limit was reached.")
+        text = f"{text} {skipped % {'count': result.skipped_for_quota}}"
     if result.ignored:
         limit = _("Only the first %(limit)d feeds were read.") % {"limit": result.read}
-        return f"{text} {limit}"
+        text = f"{text} {limit}"
     return text
 
 

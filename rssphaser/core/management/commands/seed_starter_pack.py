@@ -25,7 +25,9 @@ class Command(BaseCommand):
             raise CommandError(f"No workspace has the slug {workspace!r}.") from None
         try:
             pack = load_starter_pack(config)
-            sources, keywords = apply_starter_pack(target, pack)
+            result = apply_starter_pack(target, pack)
         except StarterPackError as error:
             raise CommandError(str(error)) from None
-        self.stdout.write(f"Added {sources} sources and {keywords} keywords.")
+        self.stdout.write(f"Added {result.sources} sources and {result.keywords} keywords.")
+        if result.skipped_for_quota:
+            self.stdout.write(f"{result.skipped_for_quota} skipped because a limit was reached.")

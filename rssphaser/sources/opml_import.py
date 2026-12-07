@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
 
+from rssphaser.core.quotas import QuotaExceeded
 from rssphaser.sources.adapters import get_adapter
 from rssphaser.sources.adapters.rss import RSS_KIND
 from rssphaser.sources.models import Subscription
@@ -19,11 +20,12 @@ class ImportResult:
     existing: int = 0
     invalid: int = 0
     ignored: int = 0  # feeds beyond the limit, not read
+    skipped_for_quota: int = 0  # read, but the workspace's subscription limit was reached
 
     @property
     def read(self) -> int:
         """How many feeds of the file were read."""
-        return self.created + self.existing + self.invalid
+        return self.created + self.existing + self.invalid + self.skipped_for_quota
 
 
 def import_feeds(workspace, feeds: list[tuple[str, str]]) -> ImportResult:
@@ -31,8 +33,9 @@ def import_feeds(workspace, feeds: list[tuple[str, str]]) -> ImportResult:
 
     Raises AdapterDisabledError when the instance has switched RSS sources off.
     """
-    created = existing = invalid = 0
-    for title, address in feeds[:MAX_IMPORTED_OUTLINES]:
+    created = existing = invalid = skipped_for_quota = 0
+    to_read = feeds[:MAX_IMPORTED_OUTLINES]
+    for position, (title, address) in enumerate(to_read):
         config = _valid_config(address)
         if config is None:
             invalid += 1
@@ -41,6 +44,9 @@ def import_feeds(workspace, feeds: list[tuple[str, str]]) -> ImportResult:
             _subscription, is_new = subscribe_with_status(
                 workspace, RSS_KIND, config, label=title[:LABEL_MAX_LENGTH]
             )
+        except QuotaExceeded:
+            skipped_for_quota = len(to_read) - position  # this feed and all that follow
+            break
         except ValidationError:  # an address with a user name or password, for one
             invalid += 1
             continue
@@ -49,7 +55,7 @@ def import_feeds(workspace, feeds: list[tuple[str, str]]) -> ImportResult:
         else:
             existing += 1
     ignored = max(len(feeds) - MAX_IMPORTED_OUTLINES, 0)
-    return ImportResult(created, existing, invalid, ignored)
+    return ImportResult(created, existing, invalid, ignored, skipped_for_quota)
 
 
 def _valid_config(address: str) -> dict | None:

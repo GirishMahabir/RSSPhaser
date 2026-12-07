@@ -6,6 +6,7 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from rssphaser.accounts.models import WorkspaceMember
+from rssphaser.core.quotas import check_room
 from rssphaser.filtering.engine import RuleSet
 from rssphaser.filtering.models import KeywordList
 from rssphaser.filtering.services import compile_lists
@@ -32,13 +33,17 @@ def subscribe(workspace, kind: str, raw_config: dict, *, label: str = "") -> Sub
 def subscribe_with_status(
     workspace, kind: str, raw_config: dict, *, label: str = ""
 ) -> tuple[Subscription, bool]:
-    """Like ``subscribe``, and says whether the subscription is new."""
+    """Like ``subscribe``, and says whether the subscription is new.
+
+    Raises QuotaExceeded (a ValidationError) when a new subscription would pass the limit.
+    """
     adapter = get_adapter(kind)
     if kind not in enabled_adapters():
         raise AdapterDisabledError(kind)
     config = adapter.canonical_config(raw_config)
     with transaction.atomic():
         source, source_is_new = _get_or_create_source(adapter, config)
+        _check_subscription_room(workspace, source)
         subscription, created = Subscription.objects.get_or_create(
             workspace=workspace,
             source=source,
@@ -47,6 +52,15 @@ def subscribe_with_status(
         if created and not source_is_new:
             _fetch_everything_now(source)
         return subscription, created
+
+
+def _check_subscription_room(workspace, source: Source) -> None:
+    """Refuse a subscription that would be new when the workspace is full; an existing one is
+    returned as it is, whatever the limit."""
+    workspace_subscriptions = Subscription.objects.filter(workspace=workspace)
+    if workspace_subscriptions.filter(source=source).exists():
+        return
+    check_room("subscriptions", used=workspace_subscriptions.count())
 
 
 def active_subscriptions() -> QuerySet[Subscription]:

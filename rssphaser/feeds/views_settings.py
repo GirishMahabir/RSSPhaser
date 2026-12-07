@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -48,12 +49,16 @@ def feed_settings(request):
     form = FeedLinkForm(request.POST, user=request.user)
     if not form.is_valid():
         return _render_page(request, form)
-    _link, token = services.create_feed_link(
-        request.user,
-        form.cleaned_data["workspace"],
-        form.cleaned_data["label"].strip(),
-        request=request,
-    )
+    try:
+        _link, token = services.create_feed_link(
+            request.user,
+            form.cleaned_data["workspace"],
+            form.cleaned_data["label"].strip(),
+            request=request,
+        )
+    except ValidationError as error:  # the user has all the links they may have
+        form.add_error(None, error)
+        return _render_page(request, form)
     # Sessions live in the database, so the address never travels in a cookie.
     request.session[NEW_URL_SESSION_KEY] = _feed_url(token)
     return redirect("feed_settings")

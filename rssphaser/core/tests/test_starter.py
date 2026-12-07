@@ -34,7 +34,7 @@ def test_the_pack_matches_v1_config_yaml():
 
 def test_apply_subscribes_and_adds_terms_to_the_general_list(workspace):
     pack = starter.load_starter_pack(str(V1_CONFIG))
-    assert starter.apply_starter_pack(workspace, pack) == (5, 6)
+    assert starter.apply_starter_pack(workspace, pack) == starter.StarterResult(5, 6, 0)
     assert Subscription.objects.filter(workspace=workspace).count() == 5
     general = ensure_general_list(workspace)
     terms = {(k.term, k.mode) for k in general.keywords.all()}
@@ -45,7 +45,7 @@ def test_apply_subscribes_and_adds_terms_to_the_general_list(workspace):
 def test_apply_twice_adds_nothing_the_second_time(workspace):
     pack = starter.load_starter_pack(str(V1_CONFIG))
     starter.apply_starter_pack(workspace, pack)
-    assert starter.apply_starter_pack(workspace, pack) == (0, 0)
+    assert starter.apply_starter_pack(workspace, pack) == starter.StarterResult(0, 0, 0)
     assert Subscription.objects.filter(workspace=workspace).count() == 5
     assert ensure_general_list(workspace).keywords.count() == 6
 
@@ -61,7 +61,7 @@ def test_disabled_entries_are_skipped(workspace, tmp_path):
         "  - {term: dropped, mode: word, enabled: false}\n"
     )
     pack = starter.load_starter_pack(str(config))
-    assert starter.apply_starter_pack(workspace, pack) == (1, 1)
+    assert starter.apply_starter_pack(workspace, pack) == starter.StarterResult(1, 1, 0)
 
 
 def test_the_command_prints_both_counts(workspace):

@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from rssphaser.core.audit import AuditAction, record
 from rssphaser.core.hashing import sha256_hex
+from rssphaser.core.quotas import check_room
 from rssphaser.feeds.models import FeedLink
 
 LAST_USED_UPDATE_INTERVAL = timedelta(hours=1)
@@ -18,7 +19,12 @@ def hash_token(token: str) -> str:
 
 
 def create_feed_link(user, workspace, label: str, *, request=None) -> tuple[FeedLink, str]:
-    """Create a link and return it with its plain token, which is shown only once."""
+    """Create a link and return it with its plain token, which is shown only once.
+
+    Raises QuotaExceeded (a ValidationError) when the user has the most links allowed.
+    """
+    active_links = FeedLink.objects.filter(user=user, revoked_at__isnull=True)
+    check_room("feed_links", used=active_links.count())
     token = secrets.token_urlsafe(32)
     with transaction.atomic():
         link = FeedLink.objects.create(

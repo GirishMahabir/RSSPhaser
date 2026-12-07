@@ -64,6 +64,17 @@ def workspace_dashboard(request, slug):
     return render(request, "core/dashboard.html", context)
 
 
+def _describe_starter_result(result: starter.StarterResult) -> str:
+    text = _("Added %(sources)d sources and %(keywords)d keywords.") % {
+        "sources": result.sources,
+        "keywords": result.keywords,
+    }
+    if result.skipped_for_quota:
+        skipped = _("%(count)d skipped because a limit was reached.")
+        return f"{text} {skipped % {'count': result.skipped_for_quota}}"
+    return text
+
+
 @login_required
 @require_POST
 def starter_pack_apply(request, slug):
@@ -74,13 +85,9 @@ def starter_pack_apply(request, slug):
         return redirect("workspace_dashboard", slug=slug)
     try:
         pack = starter.load_starter_pack(starter.default_pack_path())
-        sources, keywords = starter.apply_starter_pack(workspace, pack)
+        result = starter.apply_starter_pack(workspace, pack)
     except starter.StarterPackError as error:
         messages.error(request, str(error))
         return redirect("workspace_dashboard", slug=slug)
-    messages.success(
-        request,
-        _("Added %(sources)d sources and %(keywords)d keywords.")
-        % {"sources": sources, "keywords": keywords},
-    )
+    messages.success(request, _describe_starter_result(result))
     return redirect("workspace_dashboard", slug=slug)

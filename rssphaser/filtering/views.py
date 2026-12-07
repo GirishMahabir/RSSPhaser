@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.messages.utils import get_level_tags
+from django.core.exceptions import ValidationError
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
@@ -70,9 +71,13 @@ def wordlist_list(request, slug):
     workspace = member_workspace_or_404(request.user, slug)
     form = WordlistForm(request.POST or None, workspace=workspace)
     if request.method == "POST" and form.is_valid():
-        keyword_list = services.create_list(workspace, form.cleaned_data["name"])
-        messages.success(request, _("Wordlist created."))
-        return redirect("wordlist_detail", slug=slug, pk=keyword_list.pk)
+        try:
+            keyword_list = services.create_list(workspace, form.cleaned_data["name"])
+        except ValidationError as error:  # the workspace has all the wordlists it may have
+            form.add_error(None, error)
+        else:
+            messages.success(request, _("Wordlist created."))
+            return redirect("wordlist_detail", slug=slug, pk=keyword_list.pk)
     context = {
         "workspace": workspace,
         "wordlists": services.lists_with_counts(workspace),
@@ -134,9 +139,16 @@ def wordlist_term_add(request, slug, pk):
         return _terms_response(
             request, keyword_list, messages.ERROR, error_text(form), new_term=_typed_term(form)
         )
-    keyword = form.save(commit=False)
-    keyword.keyword_list = keyword_list
-    keyword.save()
+    try:
+        services.add_keyword(keyword_list, form.save(commit=False))
+    except ValidationError as error:  # the list has all the terms it may have
+        return _terms_response(
+            request,
+            keyword_list,
+            messages.ERROR,
+            " ".join(error.messages),
+            new_term=_typed_term(form),
+        )
     return _terms_response(request, keyword_list, messages.SUCCESS, _("Term added."))
 
 
@@ -149,6 +161,9 @@ def _describe_bulk_result(result: services.BulkResult) -> str:
     text = ngettext("Saved %(count)d term.", "Saved %(count)d terms.", result.saved) % {
         "count": result.saved
     }
+    if result.skipped_for_quota:
+        over_quota = _("%(count)d skipped because the list's term limit was reached.")
+        text = f"{text} {over_quota % {'count': result.skipped_for_quota}}"
     if not result.rejected:
         return text
     lines = [f"{item.line} ({item.reason})" for item in result.rejected[:MAX_REJECTED_SHOWN]]
@@ -171,7 +186,8 @@ def wordlist_term_bulk(request, slug, pk):
     result = services.add_keywords_from_text(
         keyword_list, data["lines"], mode=data["mode"], kind=data["kind"]
     )
-    level = messages.WARNING if result.rejected else messages.SUCCESS
+    is_partial = result.rejected or result.skipped_for_quota
+    level = messages.WARNING if is_partial else messages.SUCCESS
     return _terms_response(request, keyword_list, level, _describe_bulk_result(result))
 
 

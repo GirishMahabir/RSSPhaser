@@ -35,6 +35,11 @@ class InstanceSettings(models.Model):
         default=False,
         help_text=_("Administrators always need a second factor; this asks it of every user."),
     )
+    # Quotas: 0 means unlimited.
+    quota_subscriptions_per_workspace = models.PositiveIntegerField(default=200)
+    quota_wordlists_per_workspace = models.PositiveIntegerField(default=50)
+    quota_terms_per_list = models.PositiveIntegerField(default=500)
+    quota_feed_links_per_user = models.PositiveIntegerField(default=20)
     scheduler_heartbeat_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

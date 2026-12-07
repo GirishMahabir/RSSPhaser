@@ -7,6 +7,7 @@ import yaml
 from django.conf import settings
 from django.utils.translation import gettext as _
 
+from rssphaser.core.quotas import QuotaExceeded
 from rssphaser.filtering.engine import normalized_key
 from rssphaser.filtering.models import Keyword
 from rssphaser.filtering.services import add_keywords_from_text, ensure_general_list
@@ -26,6 +27,13 @@ class StarterKeyword:
     term: str
     mode: str
     enabled: bool
+
+
+@dataclass(frozen=True)
+class StarterResult:
+    sources: int  # subscriptions added
+    keywords: int  # terms added
+    skipped_for_quota: int  # sources and terms left out because a limit was reached
 
 
 @dataclass(frozen=True)
@@ -94,35 +102,41 @@ def _parse_keyword(entry: dict) -> StarterKeyword:
     return StarterKeyword(term, mode, bool(entry.get("enabled", True)))
 
 
-def apply_starter_pack(workspace, pack: StarterPack) -> tuple[int, int]:
-    """Add the pack's enabled sources and keywords; returns how many of each were new.
+def apply_starter_pack(workspace, pack: StarterPack) -> StarterResult:
+    """Add the pack's enabled sources and keywords, up to the quotas.
 
     Raises StarterPackError when RSS sources are switched off.
     """
     try:
-        return _add_sources(workspace, pack.sources), _add_keywords(workspace, pack.keywords)
+        sources, skipped_sources = _add_sources(workspace, pack.sources)
     except AdapterDisabledError:
         raise StarterPackError(_("RSS sources are switched off on this server.")) from None
+    keywords, skipped_keywords = _add_keywords(workspace, pack.keywords)
+    return StarterResult(sources, keywords, skipped_sources + skipped_keywords)
 
 
-def _add_sources(workspace, sources) -> int:
+def _add_sources(workspace, sources) -> tuple[int, int]:
+    """Subscribe to the enabled sources; returns (added, left out at the quota)."""
+    wanted = [source for source in sources if source.enabled]
     added = 0
-    for source in sources:
-        if not source.enabled:
-            continue
-        _subscription, created = subscribe_with_status(
-            workspace, RSS_KIND, {"url": source.url}, label=source.name
-        )
+    for position, source in enumerate(wanted):
+        try:
+            _subscription, created = subscribe_with_status(
+                workspace, RSS_KIND, {"url": source.url}, label=source.name
+            )
+        except QuotaExceeded:
+            return added, len(wanted) - position
         if created:
             added += 1
-    return added
+    return added, 0
 
 
-def _add_keywords(workspace, keywords) -> int:
-    """Add the new enabled keywords to the general list as include terms."""
+def _add_keywords(workspace, keywords) -> tuple[int, int]:
+    """Add the new enabled keywords to the general list as include terms; returns (added, left
+    out at the quota)."""
     general_list = ensure_general_list(workspace)
     known = _known_terms(general_list)
-    added = 0
+    added = skipped = 0
     for mode in Keyword.Mode.values:
         terms = _new_terms(keywords, mode, known)
         if terms:
@@ -130,7 +144,8 @@ def _add_keywords(workspace, keywords) -> int:
                 general_list, "\n".join(terms), mode=mode, kind=Keyword.Kind.INCLUDE
             )
             added += result.saved
-    return added
+            skipped += result.skipped_for_quota
+    return added, skipped
 
 
 def _known_terms(keyword_list) -> set[tuple[str, str]]:

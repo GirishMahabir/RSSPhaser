@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Count, OuterRef, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 
+from rssphaser.core.quotas import check_room, room_left
 from rssphaser.filtering.engine import ListRule, RuleSet, Term, normalized_key
 from rssphaser.filtering.models import Keyword, KeywordList, validate_list_name
 
@@ -50,8 +51,10 @@ def is_general_list(keyword_list: KeywordList) -> bool:
 
 
 def create_list(workspace, name: str) -> KeywordList:
-    """Create a list; raises ValidationError when the name's key does not fit."""
+    """Create a list; raises ValidationError when the name's key does not fit or the workspace
+    already has the most lists allowed (QuotaExceeded)."""
     validate_list_name(name)
+    check_room("wordlists", used=KeywordList.objects.filter(workspace=workspace).count())
     return KeywordList.objects.create(workspace=workspace, name=name.strip())
 
 
@@ -102,6 +105,13 @@ def delete_list(keyword_list: KeywordList) -> None:
     keyword_list.delete()
 
 
+def add_keyword(keyword_list: KeywordList, keyword: Keyword) -> None:
+    """Save a validated term into the list; raises QuotaExceeded when the list is full."""
+    check_room("terms", used=keyword_list.keywords.count())
+    keyword.keyword_list = keyword_list
+    keyword.save()
+
+
 def toggle_keyword(keyword: Keyword) -> None:
     keyword.enabled = not keyword.enabled
     keyword.save(update_fields=["enabled"])
@@ -117,6 +127,7 @@ class RejectedLine:
 class BulkResult:
     saved: int
     rejected: tuple[RejectedLine, ...]
+    skipped_for_quota: int = 0  # valid lines left out because the list is full
 
 
 def _split_weight(line: str) -> tuple[str, int]:
@@ -128,7 +139,10 @@ def _split_weight(line: str) -> tuple[str, int]:
 
 
 def add_keywords_from_text(keyword_list: KeywordList, text: str, *, mode: str, kind: str):
-    """Save one term per non-empty line, skipping and reporting the lines that fail validation."""
+    """Save one term per non-empty line, skipping and reporting the lines that fail validation.
+
+    Stops at the list's term limit; the valid lines left over are counted in ``skipped_for_quota``.
+    """
     valid = []
     rejected = []
     for raw_line in text.splitlines():
@@ -145,5 +159,11 @@ def add_keywords_from_text(keyword_list: KeywordList, text: str, *, mode: str, k
             rejected.append(RejectedLine(line, " ".join(error.messages)))
         else:
             valid.append(keyword)
-    Keyword.objects.bulk_create(valid)
-    return BulkResult(saved=len(valid), rejected=tuple(rejected))
+    room = room_left("terms", used=keyword_list.keywords.count())
+    fits = valid if room is None else valid[:room]
+    Keyword.objects.bulk_create(fits)
+    return BulkResult(
+        saved=len(fits),
+        rejected=tuple(rejected),
+        skipped_for_quota=len(valid) - len(fits),
+    )
