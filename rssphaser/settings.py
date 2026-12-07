@@ -150,7 +150,8 @@ ACCOUNT_EMAIL_NOTIFICATIONS = True
 ACCOUNT_UNIQUE_EMAIL = True
 # allauth merges these over its own limits for the other actions. Failed sign-ins: 10 a minute
 # per address and 5 per 5 minutes per login name; reset requests: 20 a minute per address and 5
-# a minute per email address.
+# a minute per email address. login_failed deliberately equals allauth's own default; it is
+# written out so the limit is visible here.
 ACCOUNT_RATE_LIMITS = {"login_failed": "10/m/ip,5/5m/key", "reset_password": "20/m/ip,5/m/key"}
 ACCOUNT_LOGOUT_ON_GET = False
 # allauth would derive the name in subjects and mail bodies from the request's Host header.

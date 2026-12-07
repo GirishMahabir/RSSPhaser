@@ -1,6 +1,6 @@
 """Per-caller limits on expensive actions.
 
-Counts live in the database cache, which every web worker shares. A fixed window is enough
+Counts live in the database, which every web worker shares. A fixed window is enough
 here: a caller can at worst make twice the limit around a window boundary.
 """
 
@@ -8,9 +8,11 @@ import time
 from functools import wraps
 from typing import NamedTuple
 
-from django.core.cache import cache
+from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.shortcuts import render
 
+from rssphaser.core.models import ThrottleCounter
 from rssphaser.core.net import client_ip
 
 
@@ -26,22 +28,54 @@ DISCOVERY = Limit("discovery", 20, 10 * 60)
 OPML_IMPORT = Limit("opml-import", 10, 60 * 60)
 DATA_EXPORT = Limit("data-export", 5, 60 * 60)
 
+# Counters of windows older than this are of no use any more (see retention.prune).
+LONGEST_WINDOW_SECONDS = max(
+    rule.window_seconds for rule in (PREVIEW, DISCOVERY, OPML_IMPORT, DATA_EXPORT)
+)
+
+
+def _now(now: float | None) -> float:
+    return time.time() if now is None else now
+
 
 def allow(scope: str, key: str, *, limit: int, window_seconds: int, now: float | None = None):
     """Count one use of ``scope`` by ``key``; False once ``limit`` uses fit no longer.
 
     ``now`` (seconds since the epoch) is a parameter so tests need not wait for a window.
     """
-    window_number = int((time.time() if now is None else now) // window_seconds)
-    cache_key = f"throttle:{scope}:{key}:{window_number}"
-    cache.add(cache_key, 0, timeout=window_seconds)
-    return cache.incr(cache_key) <= limit
+    window_start = int(_now(now) // window_seconds) * window_seconds
+    return _count_use(f"{scope}:{key}", window_start) <= limit
+
+
+def _count_use(key: str, window_start: int) -> int:
+    """Add one use to the counter of this window and return the count after it.
+
+    The increment is a single UPDATE, so workers counting at the same moment lose nothing.
+    """
+    counters = ThrottleCounter.objects.filter(key=key, window_start=window_start)
+    if not _increment(counters):
+        _first_use(key, window_start)
+        _increment(counters)  # the row starts at 0, so this use is counted exactly once
+    return counters.values_list("count", flat=True).get()
+
+
+def _increment(counters) -> int:
+    """Rows changed: 0 when this window has no counter yet."""
+    return counters.update(count=F("count") + 1)
+
+
+def _first_use(key: str, window_start: int) -> None:
+    """Create the window's counter; another worker may have created it a moment ago."""
+    try:
+        with transaction.atomic():  # a savepoint: the failed insert must not poison a caller's
+            ThrottleCounter.objects.create(key=key, window_start=window_start, count=0)
+    except IntegrityError:
+        pass
 
 
 def seconds_until_window_ends(window_seconds: int, now: float | None = None) -> int:
     """When the counter restarts, so the earliest a caller can try again."""
-    now = time.time() if now is None else now
-    return window_seconds - int(now % window_seconds)
+    return window_seconds - int(_now(now) % window_seconds)
 
 
 def caller_key(request) -> str:

@@ -1,12 +1,17 @@
+from datetime import datetime
+
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 from django.urls import reverse
+from django.utils import timezone
 
 from rssphaser.accounts.models import User
 from rssphaser.core import throttle
+from rssphaser.core.models import ThrottleCounter
 from rssphaser.filtering.models import KeywordList
+from rssphaser.sources.retention import prune
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
 
@@ -114,3 +119,41 @@ def test_429_page_has_no_inline_script_or_style(client, wordlist):
     assert " style=" not in html
     assert "<script>" not in html
     assert "onclick" not in html
+
+
+def test_a_long_window_keeps_counting_after_the_cache_default_timeout(db):
+    window = 3600
+    start = 1_000_000 * window
+    kwargs = {"limit": 2, "window_seconds": window}
+
+    assert throttle.allow("t", "a", now=start, **kwargs)
+    assert throttle.allow("t", "a", now=start + 600, **kwargs)  # 10 minutes in
+    assert not throttle.allow("t", "a", now=start + 1200, **kwargs)
+
+
+def test_losing_the_race_to_create_the_counter_does_not_raise(db, monkeypatch):
+    window_start = 1_000_000 * 600
+    ThrottleCounter.objects.create(key="t:a", window_start=window_start, count=1)
+    real_increment = throttle._increment
+    calls = []
+
+    def misses_the_row_once(counters):
+        # As if another worker created the row right after this one looked for it.
+        calls.append(1)
+        return 0 if len(calls) == 1 else real_increment(counters)
+
+    monkeypatch.setattr(throttle, "_increment", misses_the_row_once)
+
+    assert throttle.allow("t", "a", now=window_start, limit=5, window_seconds=600)
+    assert ThrottleCounter.objects.get().count == 2
+
+
+def test_prune_removes_counters_of_past_windows(db):
+    now = 1_000_000 * 3600 + 10
+    ThrottleCounter.objects.create(key="t:old", window_start=now - 7200)
+    kept = ThrottleCounter.objects.create(key="t:current", window_start=now - 10)
+
+    counts = prune(now=timezone.make_aware(datetime.fromtimestamp(now)))
+
+    assert list(ThrottleCounter.objects.all()) == [kept]
+    assert counts["throttle_counters"] == 1

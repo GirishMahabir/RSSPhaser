@@ -10,6 +10,8 @@ from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from rssphaser.core.fields import ExactCharField
+
 
 class InstanceSettings(models.Model):
     """Instance-wide settings: a single row, always pk=1."""
@@ -105,3 +107,19 @@ class SchedulerLease(models.Model):
 
     def __str__(self):
         return f"{self.name} held by {self.holder}"
+
+
+class ThrottleCounter(models.Model):
+    """How often a caller used one throttled action in one window (see core.throttle)."""
+
+    key = ExactCharField(max_length=128)  # the action's scope and who is counted
+    window_start = models.BigIntegerField()  # seconds since the epoch
+    count = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["key", "window_start"], name="throttle_counter_once")
+        ]
+
+    def __str__(self):
+        return f"{self.key} x{self.count}"
