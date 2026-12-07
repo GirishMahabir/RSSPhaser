@@ -11,7 +11,7 @@ urlpatterns = [
     path("accounts/", include("allauth.urls")),
     path("w/<slug:slug>/inbox/", include("rssphaser.articles.urls")),
     path("w/<slug:slug>/wordlists/", include("rssphaser.filtering.urls")),
-    path("w/<slug:slug>/sources/", include("rssphaser.sources.routes")),
+    path("w/<slug:slug>/sources/", include("rssphaser.sources.urls")),
     path("", include("rssphaser.feeds.urls")),
     path("", include("rssphaser.core.urls")),
 ]
