@@ -11,6 +11,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
+from rssphaser.core.forms import error_messages
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
 from rssphaser.sources.adapters.common import ERROR_STATUS_START, retry_after_seconds
 from rssphaser.sources.content import extract_identifiers, safe_link, sanitize_html
@@ -73,10 +74,7 @@ class GitHubAdvisoriesAdapter(SourceAdapter):
     def canonical_config(self, raw: dict) -> dict:
         form = GitHubAdvisoriesConfigForm(raw)
         if not form.is_valid():
-            messages = []
-            for errors in form.errors.values():
-                messages.extend(errors)
-            raise ValidationError(messages)
+            raise ValidationError(error_messages(form))
         config = {"type": form.cleaned_data["type"] or "reviewed"}
         for name in ("ecosystem", "severity"):
             if form.cleaned_data[name]:
