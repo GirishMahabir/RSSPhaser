@@ -2,11 +2,14 @@ from allauth.account.decorators import secure_admin_login
 from django.contrib import admin
 from django.urls import include, path
 
+from rssphaser.core.admin import health_view
+
 # The admin has no sign-in of its own: allauth's flow applies the failed-login limit and,
 # from M3, the second factor.
 admin.site.login = secure_admin_login(admin.site.login)
 
 urlpatterns = [
+    path("admin/health/", admin.site.admin_view(health_view), name="instance_health"),
     path("admin/", admin.site.urls),
     path("accounts/", include("allauth.urls")),
     path("w/<slug:slug>/inbox/", include("rssphaser.articles.urls")),

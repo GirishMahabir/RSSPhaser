@@ -20,11 +20,13 @@ class AuditAction(models.TextChoices):
     RECOVERY_CODES_USED = "recovery_codes_used"
     USER_INVITED = "user_invited"
     USER_DEACTIVATED = "user_deactivated"
+    USER_REACTIVATED = "user_reactivated"
     USER_DELETED = "user_deleted"
     INSTANCE_SETTINGS_CHANGED = "instance_settings_changed"
     FEED_LINK_CREATED = "feed_link_created"
     FEED_LINK_REVOKED = "feed_link_revoked"
     DATA_EXPORTED = "data_exported"
+    TEST_EMAIL_SENT = "test_email_sent"
 
 
 def record(

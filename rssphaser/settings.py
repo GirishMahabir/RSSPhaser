@@ -193,6 +193,9 @@ MAILERS = mailers_config(env, DEBUG)
 EMAIL_CONFIGURED = bool(env.str("EMAIL_HOST"))
 DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", "rssphaser@localhost")
 
+# Where the backup job leaves its last-success and last-failure files; empty means no backups.
+BACKUP_STATUS_DIR = env.str("BACKUP_STATUS_DIR", "")
+
 LANGUAGE_CODE = "en"
 TIME_ZONE = "UTC"
 USE_I18N = True

@@ -1,20 +1,7 @@
-from urllib.parse import urlsplit
-
 from django.contrib import admin
 
+from rssphaser.sources.masking import masked_url
 from rssphaser.sources.models import Source
-
-
-def masked_url(url: str) -> str:
-    """The address without credentials, and with the query string replaced by ``?…``."""
-    if not url:
-        return ""
-    parts = urlsplit(url)
-    host_and_port = parts.netloc.rpartition("@")[2]
-    masked = f"{parts.scheme}://{host_and_port}{parts.path}"
-    if parts.query:
-        masked += "?…"
-    return masked
 
 
 @admin.register(Source)

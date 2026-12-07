@@ -11,7 +11,7 @@ from django.utils.translation import gettext as _
 from rssphaser.accounts.forms import AdminUserChangeForm, InviteUserForm
 from rssphaser.accounts.invitations import invite_user
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
-from rssphaser.accounts.services import store_verified_email
+from rssphaser.accounts.services import deactivate_user, reactivate_user, store_verified_email
 from rssphaser.core.audit import AuditAction, record, second_factor_detail
 
 
@@ -22,7 +22,27 @@ class UserAdmin(BaseUserAdmin):
         *BaseUserAdmin.fieldsets,
         ("Preferences", {"fields": ("display_name", "time_zone")}),
     )
-    list_display = ("username", "email", "display_name", "is_staff")
+    list_display = ("username", "email", "display_name", "is_staff", "is_active")
+    actions = ["deactivate_users", "reactivate_users"]
+
+    @admin.action(description=_("Deactivate selected users and revoke their feed links"))
+    def deactivate_users(self, request, queryset):
+        # Never the administrator doing it: that would lock the instance out of itself.
+        users = queryset.filter(is_active=True).exclude(pk=request.user.pk)
+        for user in users:
+            deactivate_user(user, request=request)
+        self.message_user(
+            request, _("%(count)d user(s) deactivated.") % {"count": len(users)}, messages.SUCCESS
+        )
+
+    @admin.action(description=_("Reactivate selected users"))
+    def reactivate_users(self, request, queryset):
+        users = queryset.filter(is_active=False)
+        for user in users:
+            reactivate_user(user, request=request)
+        self.message_user(
+            request, _("%(count)d user(s) reactivated.") % {"count": len(users)}, messages.SUCCESS
+        )
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)

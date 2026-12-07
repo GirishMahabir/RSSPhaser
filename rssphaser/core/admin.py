@@ -1,11 +1,76 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.template.response import TemplateResponse
+from django.utils.translation import gettext as _
 
 from rssphaser.core.audit import AuditAction, record
+from rssphaser.core.email_check import EmailCheckError, send_test_email
+from rssphaser.core.health import instance_health
 from rssphaser.core.models import AuditEntry, Event, InstanceSettings
+
+
+def health_view(request):
+    """The instance health page; urls.py serves it at /admin/health/ behind the admin's login."""
+    context = {
+        **admin.site.each_context(request),
+        "title": _("Instance health"),
+        "report": instance_health(),
+    }
+    return TemplateResponse(request, "admin/health.html", context)
 
 
 @admin.register(InstanceSettings)
 class InstanceSettingsAdmin(admin.ModelAdmin):
+    change_list_template = "admin/core/instancesettings/change_list.html"
+    actions = ["send_test_email"]
+    readonly_fields = ("scheduler_heartbeat_at",)
+    fieldsets = (
+        (_("Polling"), {"fields": ("poll_interval_minutes", "flood_guard_per_poll")}),
+        (
+            _("Retention"),
+            {
+                "fields": (
+                    "retention_inbox_days",
+                    "retention_inbox_max_items",
+                    "recent_item_days",
+                    "retention_audit_days",
+                )
+            },
+        ),
+        (
+            _("Quotas (0 means unlimited)"),
+            {
+                "fields": (
+                    "quota_subscriptions_per_workspace",
+                    "quota_wordlists_per_workspace",
+                    "quota_terms_per_list",
+                    "quota_feed_links_per_user",
+                )
+            },
+        ),
+        (_("Security"), {"fields": ("require_second_factor",)}),
+        (
+            _("Features"),
+            {
+                "fields": (
+                    "adapter_rss_enabled",
+                    "adapter_github_advisories_enabled",
+                    "legacy_feed_user",
+                )
+            },
+        ),
+        (_("Scheduler"), {"fields": ("scheduler_heartbeat_at",)}),
+    )
+
+    @admin.action(description=_("Send a test email to myself"))
+    def send_test_email(self, request, queryset):
+        try:
+            send_test_email(request.user)
+        except EmailCheckError as error:
+            self.message_user(request, str(error), messages.ERROR)
+            return
+        record(AuditAction.TEST_EMAIL_SENT, request=request)
+        self.message_user(request, _("A test email was sent to you."), messages.SUCCESS)
+
     def get_queryset(self, request):
         InstanceSettings.get()
         return super().get_queryset(request)

@@ -1,0 +1,51 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block content %}
+<div id="content-main">
+  <p>{% blocktranslate with time=report.checked_at|date:"Y-m-d H:i:s" %}Checked at {{ time }}.{% endblocktranslate %}</p>
+
+  <h2>{% translate "Scheduler" %}</h2>
+  <table>
+    <tr><th scope="row">{% translate "Status" %}</th>
+      <td>{% if report.scheduler_stale %}{% translate "Not running (no recent heartbeat)" %}{% else %}{% translate "Running" %}{% endif %}</td></tr>
+    <tr><th scope="row">{% translate "Last heartbeat" %}</th>
+      <td>{% if report.heartbeat_at %}{{ report.heartbeat_at|date:"Y-m-d H:i:s" }} ({% blocktranslate with seconds=report.heartbeat_age_seconds %}{{ seconds }} s ago{% endblocktranslate %}){% else %}{% translate "never" %}{% endif %}</td></tr>
+    <tr><th scope="row">{% translate "Lease holder" %}</th><td>{{ report.lease_holder|default:"-" }}</td></tr>
+    <tr><th scope="row">{% translate "Last poll" %}</th>
+      <td>{% if report.last_poll_at %}{{ report.last_poll_at|date:"Y-m-d H:i:s" }}{% else %}{% translate "never" %}{% endif %}</td></tr>
+    <tr><th scope="row">{% translate "Sources" %}</th><td>{{ report.sources_total }}</td></tr>
+  </table>
+
+  <h2>{% translate "Failing sources" %}</h2>
+  {% if report.failing_sources %}
+  <table>
+    <thead><tr>
+      <th scope="col">{% translate "Kind" %}</th><th scope="col">{% translate "Address" %}</th>
+      <th scope="col">{% translate "Failures in a row" %}</th><th scope="col">{% translate "Last error" %}</th>
+    </tr></thead>
+    <tbody>
+    {% for source in report.failing_sources %}
+    <tr><td>{{ source.kind }}</td><td>{{ source.masked_url }}</td><td>{{ source.failures }}</td><td>{{ source.last_error }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>{% translate "No source is failing." %}</p>
+  {% endif %}
+
+  <h2>{% translate "Backups" %}</h2>
+  {% if report.backup.configured %}
+  <table>
+    <tr><th scope="row">{% translate "Last success" %}</th>
+      <td>{% if report.backup.last_success_at %}{{ report.backup.last_success_at|date:"Y-m-d H:i:s" }}{% else %}{% translate "unknown" %}{% endif %}</td></tr>
+    <tr><th scope="row">{% translate "Last failure" %}</th>
+      <td>{% if report.backup.last_failure_at %}{{ report.backup.last_failure_at|date:"Y-m-d H:i:s" }} {{ report.backup.failure_reason }}{% else %}{% translate "none recorded" %}{% endif %}</td></tr>
+  </table>
+  {% else %}
+  <p>{% translate "Backups are not configured for this instance." %}</p>
+  {% endif %}
+
+  <h2>{% translate "Email" %}</h2>
+  <p>{% if report.email_configured %}{% translate "Email is configured." %}{% else %}{% translate "Email is not configured." %}{% endif %}</p>
+</div>
+{% endblock %}

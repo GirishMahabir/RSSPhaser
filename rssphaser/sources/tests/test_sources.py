@@ -18,7 +18,8 @@ from rssphaser.sources.adapters import (
     register_adapter,
 )
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter, fetch_key
-from rssphaser.sources.admin import SourceAdmin, masked_url
+from rssphaser.sources.admin import SourceAdmin
+from rssphaser.sources.masking import masked_url
 from rssphaser.sources.models import Source, Subscription
 from rssphaser.sources.services import AdapterDisabledError, lists_for, rule_set_for, subscribe
 

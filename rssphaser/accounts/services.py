@@ -4,6 +4,9 @@ from django.db.models import Q, QuerySet
 from django.utils.text import slugify
 
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
+from rssphaser.core.audit import AuditAction, record
+from rssphaser.feeds.models import FeedLink
+from rssphaser.feeds.services import revoke
 from rssphaser.filtering.services import ensure_general_list
 
 
@@ -50,3 +53,21 @@ def store_verified_email(user: User) -> None:
     EmailAddress.objects.filter(user=user).filter(replaced).delete()
     if user.email:
         EmailAddress.objects.create(user=user, email=user.email, primary=True, verified=True)
+
+
+def deactivate_user(user: User, *, request=None) -> None:
+    """Stop the user signing in and revoke their feed links, which would otherwise keep working
+    until the next poll of the inbox."""
+    with transaction.atomic():
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+        for link in FeedLink.objects.filter(user=user, revoked_at__isnull=True):
+            revoke(link, request=request)
+        record(AuditAction.USER_DEACTIVATED, request=request, target=user.get_username())
+
+
+def reactivate_user(user: User, *, request=None) -> None:
+    """Let the user sign in again. Revoked feed links stay revoked: they need new ones."""
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+    record(AuditAction.USER_REACTIVATED, request=request, target=user.get_username())
