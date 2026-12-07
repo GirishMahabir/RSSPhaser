@@ -194,6 +194,16 @@ def test_legacy_feed_serves_legacy_user(client, user, workspace, source):
     assert title == "RSSPhaser — Filtered Security Feed"
 
 
+def test_legacy_feed_404_when_its_user_is_inactive(client, user, workspace, source):
+    add_item(workspace, source, "legacy-item")
+    settings_row = InstanceSettings.get()
+    settings_row.legacy_feed_user = user
+    settings_row.save()
+    user.is_active = False
+    user.save()
+    assert client.get("/feed.xml").status_code == 404
+
+
 def test_legacy_feed_404_when_unset(client, db):
     assert client.get("/feed.xml").status_code == 404
 

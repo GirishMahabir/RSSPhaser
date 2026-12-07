@@ -58,6 +58,6 @@ def feed_rss(request, token):
 def legacy_feed(request):
     """The feed of the imported administrator's personal workspace, kept for existing readers."""
     legacy_user = InstanceSettings.get().legacy_feed_user
-    if legacy_user is None:
+    if legacy_user is None or not legacy_user.is_active:
         raise Http404
     return _feed_response(request, legacy_user.personal_workspace, LEGACY_FEED_TITLE)
