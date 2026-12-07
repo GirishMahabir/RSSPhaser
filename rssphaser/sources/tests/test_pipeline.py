@@ -418,7 +418,7 @@ def test_pruned_match_still_in_the_feed_is_not_filed_again(adapter, source, alic
     outcome = poll(source, now=NOW + timedelta(days=91))
     assert (outcome.new_articles, outcome.new_inbox_items) == (0, 0)
     assert not InboxItem.objects.exists()
-    assert Event.objects.count() == 1
+    assert not Event.objects.exists()  # the first match's event was pruned; no new one
 
 
 def test_pruned_match_of_an_unchanged_feed_is_not_filed_again(adapter, source, alice):

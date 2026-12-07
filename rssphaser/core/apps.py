@@ -13,6 +13,8 @@ class CoreConfig(AppConfig):
     label = "core"
 
     def ready(self):
+        from rssphaser.core import audit_recorders  # noqa: F401  (connects the receivers)
+
         # sender=self: post_migrate is sent once per app, this keeps it to one run per migrate.
         post_migrate.connect(
             create_cache_table, sender=self, dispatch_uid="core_create_cache_table"

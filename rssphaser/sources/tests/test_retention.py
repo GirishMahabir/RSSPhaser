@@ -90,13 +90,13 @@ def test_recent_items_older_than_the_recent_item_days_are_removed(source):
     assert counts["recent_items"] == 1
 
 
-def test_processed_events_older_than_thirty_days_are_removed(db):
+def test_events_older_than_thirty_days_are_removed(db):
     old = NOW - timedelta(days=31)
     Event.objects.create(kind="article.matched", created_at=old, processed_at=old)
-    unprocessed = Event.objects.create(kind="article.matched", created_at=old)
+    Event.objects.create(kind="article.matched", created_at=old)
     recent = Event.objects.create(
         kind="article.matched", created_at=NOW - timedelta(days=29), processed_at=NOW
     )
     counts = prune(now=NOW)
-    assert set(Event.objects.all()) == {unprocessed, recent}
-    assert counts["events"] == 1
+    assert set(Event.objects.all()) == {recent}
+    assert counts["events"] == 2

@@ -1,4 +1,4 @@
-"""Deleting what the instance no longer keeps: old inbox items, recent items, articles, events."""
+"""Deleting what the instance no longer keeps: old inbox items, articles, events, audit."""
 
 from datetime import datetime, timedelta
 
@@ -6,7 +6,7 @@ from django.db.models import Count, Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from rssphaser.articles.models import Article, InboxItem, RecentItem
-from rssphaser.core.models import Event, InstanceSettings
+from rssphaser.core.models import AuditEntry, Event, InstanceSettings
 
 EVENT_RETENTION_DAYS = 30
 
@@ -25,10 +25,13 @@ def prune(*, now: datetime | None = None) -> dict[str, int]:
     )
     # After the inbox and the recent items, so the articles they just released go too.
     counts["articles"] = _delete(_articles_no_longer_needed())
+    # Events are pruned processed or not: no consumer exists yet, so they would pile up.
     counts["events"] = _delete(
-        Event.objects.filter(
-            processed_at__isnull=False,
-            created_at__lt=now - timedelta(days=EVENT_RETENTION_DAYS),
+        Event.objects.filter(created_at__lt=now - timedelta(days=EVENT_RETENTION_DAYS))
+    )
+    counts["audit_entries"] = _delete(
+        AuditEntry.objects.filter(
+            created_at__lt=now - timedelta(days=settings.retention_audit_days)
         )
     )
     return counts

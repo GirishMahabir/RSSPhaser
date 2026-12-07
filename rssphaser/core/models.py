@@ -1,4 +1,4 @@
-"""Core models: instance settings, domain events and the scheduler lease.
+"""Core models: instance settings, domain events, the audit log and the scheduler lease.
 
 The module must exist for Django to send post_migrate for this app; CoreConfig relies on that
 signal to create the cache table.
@@ -19,6 +19,7 @@ class InstanceSettings(models.Model):
     retention_inbox_days = models.PositiveIntegerField(default=90)
     retention_inbox_max_items = models.PositiveIntegerField(default=5000)
     recent_item_days = models.PositiveIntegerField(default=7)
+    retention_audit_days = models.PositiveIntegerField(default=365)
     flood_guard_per_poll = models.PositiveIntegerField(default=200)
     legacy_feed_user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -62,6 +63,30 @@ class Event(models.Model):
 
     def __str__(self):
         return f"{self.kind} #{self.pk}"
+
+
+class AuditEntry(models.Model):
+    """One security-relevant action. Rows are only added; the actor is kept as a label so the
+    entry stays readable after the user is deleted. ``detail`` never holds secrets or content."""
+
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    actor_label = models.CharField(max_length=150, blank=True)
+    action = models.CharField(max_length=64)
+    target = models.CharField(max_length=255, blank=True)
+    workspace = models.ForeignKey(
+        "accounts.Workspace", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    detail = models.JSONField(default=dict)
+
+    class Meta:
+        verbose_name_plural = "audit entries"
+
+    def __str__(self):
+        return f"{self.action} by {self.actor_label or 'nobody'}"
 
 
 class SchedulerLease(models.Model):

@@ -49,7 +49,10 @@ def feed_settings(request):
     if not form.is_valid():
         return _render_page(request, form)
     _link, token = services.create_feed_link(
-        request.user, form.cleaned_data["workspace"], form.cleaned_data["label"].strip()
+        request.user,
+        form.cleaned_data["workspace"],
+        form.cleaned_data["label"].strip(),
+        request=request,
     )
     # Sessions live in the database, so the address never travels in a cookie.
     request.session[NEW_URL_SESSION_KEY] = _feed_url(token)
@@ -60,6 +63,6 @@ def feed_settings(request):
 @require_POST
 def feed_link_revoke(request, pk):
     link = get_object_or_404(FeedLink, pk=pk, user=request.user)
-    services.revoke(link)
+    services.revoke(link, request=request)
     messages.success(request, _("Feed link revoked."))
     return redirect("feed_settings")
