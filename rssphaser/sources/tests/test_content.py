@@ -8,7 +8,6 @@ from rssphaser.sources.content import (
     html_to_text,
     safe_link,
     sanitize_html,
-    url_hash,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -73,11 +72,6 @@ def test_canonical_url_keeps_other_ports_and_drops_tracking_parameters():
 
 def test_canonical_url_drops_default_http_port_and_keeps_blank_values():
     assert canonical_url("http://example.org:80/p?flag=&z=1") == "http://example.org/p?flag=&z=1"
-
-
-def test_url_hash_is_sha256_hex():
-    expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    assert url_hash("abc") == expected
 
 
 def test_content_hash_joins_with_newlines():

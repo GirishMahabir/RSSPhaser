@@ -1,6 +1,5 @@
 """The RSS and Atom source type."""
 
-import hashlib
 import io
 from calendar import timegm
 from datetime import UTC, datetime
@@ -11,6 +10,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
+from rssphaser.core.hashing import sha256_hex
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
 from rssphaser.sources.adapters.common import ERROR_STATUS_START, retry_after_seconds
 from rssphaser.sources.content import (
@@ -124,7 +124,7 @@ def _dedup_id(entry) -> str:
         basis = raw_id
     else:
         basis = entry.get("link", "") + "\n" + entry.get("title", "")
-    return hashlib.sha256(basis.encode("utf-8", "replace")).hexdigest()
+    return sha256_hex(basis)
 
 
 def _entry_body(entry) -> str:

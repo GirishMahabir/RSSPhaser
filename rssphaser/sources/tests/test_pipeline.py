@@ -6,12 +6,13 @@ from django import forms
 
 from rssphaser.accounts.models import User
 from rssphaser.articles.models import EXCERPT_MAX_LENGTH, Article, InboxItem, RecentItem
+from rssphaser.core.hashing import sha256_hex
 from rssphaser.core.models import Event, InstanceSettings
 from rssphaser.filtering.models import Keyword
 from rssphaser.sources import adapters, pipeline, retention, services
 from rssphaser.sources.adapters import register_adapter
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
-from rssphaser.sources.content import content_hash, url_hash
+from rssphaser.sources.content import content_hash
 from rssphaser.sources.errors import BlockedAddressError
 from rssphaser.sources.models import Source, Subscription
 from rssphaser.sources.pipeline import poll_source
@@ -192,7 +193,7 @@ def test_article_fields_come_from_the_item(adapter, source, alice):
     poll(source)
     article = Article.objects.get()
     assert article.canonical_url == "https://example.com/a?b=1"
-    assert article.canonical_url_hash == url_hash("https://example.com/a?b=1")
+    assert article.canonical_url_hash == sha256_hex("https://example.com/a?b=1")
     assert article.content_hash == content_hash(item.title, item.link, item.text)
     assert article.identifiers == ["CVE-2026-1234"]
     assert (article.html, article.text, article.author) == (item.html, item.text, "Ann")

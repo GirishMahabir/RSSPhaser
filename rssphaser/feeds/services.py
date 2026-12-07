@@ -1,10 +1,10 @@
-import hashlib
 import secrets
 from datetime import timedelta
 
 from django.db.models import F
 from django.utils import timezone
 
+from rssphaser.core.hashing import sha256_hex
 from rssphaser.feeds.models import FeedLink
 
 LAST_USED_UPDATE_INTERVAL = timedelta(hours=1)
@@ -12,7 +12,7 @@ LAST_USED_UPDATE_INTERVAL = timedelta(hours=1)
 
 def hash_token(token: str) -> str:
     """The value stored and looked up for ``token``: the token itself is never kept."""
-    return hashlib.sha256(token.encode()).hexdigest()
+    return sha256_hex(token)
 
 
 def create_feed_link(user, workspace, label: str) -> tuple[FeedLink, str]:

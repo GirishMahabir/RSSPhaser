@@ -15,12 +15,13 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from rssphaser.articles.models import Article, InboxItem, RecentItem, truncate_excerpt
+from rssphaser.core.hashing import sha256_hex
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.services import record_event
 from rssphaser.filtering.engine import MatchResult, RuleSet, match
 from rssphaser.sources.adapters import UnknownAdapterError, get_adapter
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
-from rssphaser.sources.content import canonical_url, content_hash, safe_link, url_hash
+from rssphaser.sources.content import canonical_url, content_hash, safe_link
 from rssphaser.sources.http import FetchError, SafeHttpClient
 from rssphaser.sources.models import Source, Subscription
 from rssphaser.sources.scheduling import next_poll_at
@@ -331,7 +332,7 @@ def _article_fields(item: NormalizedItem) -> dict:
     canonical = _fitting(canonical_url(item.link), URL_MAX_LENGTH)
     return {
         "canonical_url": canonical,
-        "canonical_url_hash": url_hash(canonical) if canonical else "",
+        "canonical_url_hash": sha256_hex(canonical) if canonical else "",
         "identifiers": list(item.identifiers),
         "title": item.title,
         "link": item.link,

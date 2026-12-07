@@ -1,4 +1,3 @@
-import hashlib
 from datetime import datetime
 
 from django.conf import settings
@@ -9,6 +8,7 @@ from django.utils.http import http_date, quote_etag
 from django.views.decorators.http import require_safe
 
 from rssphaser.articles.models import InboxItem
+from rssphaser.core.hashing import sha256_hex
 from rssphaser.core.models import InstanceSettings
 from rssphaser.feeds import services
 from rssphaser.feeds.builder import build_rss
@@ -25,7 +25,7 @@ def _inbox_state(workspace) -> tuple[str, datetime | None]:
     newest = totals["newest"]
     newest_text = newest.isoformat() if newest else ""
     basis = f"{newest_text}:{totals['count']}:{workspace.id}"
-    return quote_etag(hashlib.sha256(basis.encode()).hexdigest()), newest
+    return quote_etag(sha256_hex(basis)), newest
 
 
 def _feed_response(request, workspace, title):

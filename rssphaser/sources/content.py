@@ -4,13 +4,13 @@ The pipeline stores what ``sanitize_html`` and ``html_to_text`` return, and page
 only through ``safe_link``.
 """
 
-import hashlib
 import re
 from html.parser import HTMLParser
 from urllib.parse import SplitResult, parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import nh3
 
+from rssphaser.core.hashing import sha256_hex
 from rssphaser.sources.urls import DEFAULT_PORTS
 
 ALLOWED_TAGS = {
@@ -123,14 +123,9 @@ def _is_tracking_parameter(name: str) -> bool:
     return lowered.startswith(TRACKING_PREFIX) or lowered in TRACKING_PARAMETERS
 
 
-def url_hash(url: str) -> str:
-    """SHA-256 hex digest of ``url``."""
-    return hashlib.sha256(url.encode("utf-8", "replace")).hexdigest()
-
-
 def content_hash(title: str, link: str, text: str) -> str:
     """SHA-256 hex digest of the parts of an item that identify its content."""
-    return url_hash("\n".join([title, link, text]))
+    return sha256_hex("\n".join([title, link, text]))
 
 
 def extract_identifiers(text: str) -> tuple[str, ...]:

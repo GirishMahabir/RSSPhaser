@@ -1,6 +1,5 @@
 """The interface every source type implements, and the data it exchanges with the poller."""
 
-import hashlib
 import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -9,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from django import forms
 
+from rssphaser.core.hashing import sha256_hex
 from rssphaser.sources.http import SafeHttpClient
 
 if TYPE_CHECKING:
@@ -70,4 +70,4 @@ class SourceAdapter(ABC):
 def fetch_key(kind: str, canonical: dict) -> str:
     """The identity of a source: two subscriptions with the same key share one Source row."""
     canonical_json = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(f"{kind}\n{canonical_json}".encode()).hexdigest()
+    return sha256_hex(f"{kind}\n{canonical_json}")
