@@ -12,6 +12,7 @@ from rssphaser.filtering import services as filtering_services
 from rssphaser.filtering.models import KeywordList
 from rssphaser.sources import importing, opml
 from rssphaser.sources.adapters import enabled_adapters
+from rssphaser.sources.adapters.rss import RSS_KIND
 from rssphaser.sources.discovery import check_address
 from rssphaser.sources.errors import FetchError
 from rssphaser.sources.forms import ListChoiceForm, OpmlUploadForm, SubscriptionSettingsForm
@@ -19,7 +20,7 @@ from rssphaser.sources.http import SafeHttpClient
 from rssphaser.sources.models import Source, Subscription
 from rssphaser.sources.services import AdapterDisabledError, rule_set_for, subscribe
 
-DEFAULT_KIND = "rss"
+DEFAULT_KIND = RSS_KIND
 DISCOVER_ACTION = "discover"
 
 
@@ -99,7 +100,7 @@ def source_new(request, slug):
     kinds = enabled_adapters()
     kind = _chosen_kind(request, kinds)
     form = kinds[kind].config_form_class()(request.POST or None)
-    can_discover = kind == "rss"
+    can_discover = kinds[kind].supports_discovery
     discovered = []
     if request.method == "POST" and form.is_valid():
         if can_discover and request.POST.get("action") == DISCOVER_ACTION:
@@ -214,7 +215,7 @@ def source_unsubscribe(request, slug, pk):
 @require_GET
 def opml_export(request, slug):
     workspace = member_workspace_or_404(request.user, slug)
-    subscriptions = Subscription.objects.filter(workspace=workspace, source__kind="rss")
+    subscriptions = Subscription.objects.filter(workspace=workspace, source__kind=RSS_KIND)
     data = opml.export_opml(subscriptions.select_related("source").order_by("label"))
     response = HttpResponse(data, content_type="text/x-opml; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="rssphaser-{workspace.slug}.opml"'

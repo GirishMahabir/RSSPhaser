@@ -10,9 +10,8 @@ from django.utils.translation import gettext as _
 from rssphaser.filtering.engine import normalized_key
 from rssphaser.filtering.models import Keyword
 from rssphaser.filtering.services import add_keywords_from_text, ensure_general_list
+from rssphaser.sources.adapters.rss import RSS_KIND
 from rssphaser.sources.services import AdapterDisabledError, subscribe_with_status
-
-STARTER_SOURCE_KIND = "rss"
 
 
 @dataclass(frozen=True)
@@ -112,7 +111,7 @@ def _add_sources(workspace, sources) -> int:
         if not source.enabled:
             continue
         _subscription, created = subscribe_with_status(
-            workspace, STARTER_SOURCE_KIND, {"url": source.url}, label=source.name
+            workspace, RSS_KIND, {"url": source.url}, label=source.name
         )
         if created:
             added += 1

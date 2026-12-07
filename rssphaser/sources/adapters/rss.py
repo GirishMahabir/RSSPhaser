@@ -23,6 +23,7 @@ from rssphaser.sources.content import (
 from rssphaser.sources.errors import FetchError
 from rssphaser.sources.http import HttpResult, SafeHttpClient
 
+RSS_KIND = "rss"
 MAX_TEXT_LENGTH = 100_000
 NOT_MODIFIED = 304
 
@@ -36,10 +37,11 @@ class RssConfigForm(forms.Form):
 class RssAdapter(SourceAdapter):
     """Reads RSS and Atom feeds through the safe HTTP client."""
 
-    kind = "rss"
+    kind = RSS_KIND
     label = "RSS or Atom feed"
     minimum_interval_minutes = 5
     sample_config = {"url": "https://github.blog/security/feed/"}
+    supports_discovery = True
 
     def config_form_class(self) -> type[forms.Form]:
         return RssConfigForm

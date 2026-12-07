@@ -128,6 +128,14 @@ def test_new_page_offers_enabled_kinds(logged_in, workspace, github_enabled):
     assert set(response.context["kinds"]) == {"rss", "github_advisories"}
 
 
+def test_only_kinds_that_support_discovery_offer_it(logged_in, workspace, github_enabled):
+    rss_page = logged_in.get(url("source_new", workspace), {"kind": "rss"})
+    github_page = logged_in.get(url("source_new", workspace), {"kind": "github_advisories"})
+
+    assert rss_page.context["can_discover"] is True
+    assert github_page.context["can_discover"] is False
+
+
 def test_subscribe_rss_by_address_does_not_fetch(logged_in, workspace, monkeypatch):
     fake = use_http(monkeypatch, RuntimeError("must not fetch"))
 

@@ -49,6 +49,8 @@ class SourceAdapter(ABC):
     minimum_interval_minutes: int
     # A valid configuration for ``manage.py check_adapters``; None skips the adapter there.
     sample_config: dict | None = None
+    # Whether the new-source page can look for feeds on a web page typed in its config form.
+    supports_discovery: bool = False
 
     @abstractmethod
     def config_form_class(self) -> type[forms.Form]:

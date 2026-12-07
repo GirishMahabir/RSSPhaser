@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from django.core.exceptions import ValidationError
 
 from rssphaser.sources.adapters import get_adapter
+from rssphaser.sources.adapters.rss import RSS_KIND
 from rssphaser.sources.models import Subscription
 from rssphaser.sources.services import subscribe_with_status
 
@@ -33,7 +34,7 @@ def import_feeds(workspace, feeds: list[tuple[str, str]]) -> ImportResult:
             continue
         try:
             _subscription, is_new = subscribe_with_status(
-                workspace, "rss", config, label=title[:LABEL_MAX_LENGTH]
+                workspace, RSS_KIND, config, label=title[:LABEL_MAX_LENGTH]
             )
         except ValidationError:  # an address with a user name or password, for one
             invalid += 1
@@ -48,7 +49,7 @@ def import_feeds(workspace, feeds: list[tuple[str, str]]) -> ImportResult:
 
 def _valid_config(address: str) -> dict | None:
     """The adapter form's cleaned data for the address, or None when the form refuses it."""
-    form = get_adapter("rss").config_form_class()({"url": address})
+    form = get_adapter(RSS_KIND).config_form_class()({"url": address})
     if not form.is_valid():
         return None
     return form.cleaned_data
