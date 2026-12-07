@@ -305,13 +305,14 @@ def test_every_registered_job_refreshes_connections(monkeypatch):
     calls = []
     monkeypatch.setattr(scheduler, "close_old_connections", lambda: calls.append("close"))
     monkeypatch.setattr(run_scheduler, "run_retention", lambda runner: calls.append("retention"))
+    monkeypatch.setattr(run_scheduler, "run_alerts", lambda runner: calls.append("alerts"))
     runner = SimpleNamespace(
         tick=lambda: calls.append("tick"), heartbeat=lambda: calls.append("heartbeat")
     )
 
     jobs = run_scheduler.build_scheduler(runner).get_jobs()
 
-    assert {job.id for job in jobs} == {"tick", "heartbeat", "retention"}
+    assert {job.id for job in jobs} == {"tick", "heartbeat", "alerts", "retention"}
     for job in jobs:
         calls.clear()
         job.func(*job.args, **job.kwargs)

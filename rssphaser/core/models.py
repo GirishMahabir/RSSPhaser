@@ -128,3 +128,15 @@ class ThrottleCounter(models.Model):
 
     def __str__(self):
         return f"{self.key} x{self.count}"
+
+
+class AlertState(models.Model):
+    """Where one administrator alert stands, so it is emailed once, reminded daily and resolved."""
+
+    key = ExactCharField(max_length=128, unique=True)  # for example "source_failing:12"
+    raised_at = models.DateTimeField()
+    last_sent_at = models.DateTimeField()
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return self.key

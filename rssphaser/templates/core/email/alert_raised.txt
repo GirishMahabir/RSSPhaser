@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{{ alert.body }}
+
+{% translate "Details and current status:" %}
+{{ health_url }}
+{% endautoescape %}

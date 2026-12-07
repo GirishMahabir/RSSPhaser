@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}This alert is resolved: {{ title }}{% endblocktranslate %}
+
+{% translate "Current status:" %}
+{{ health_url }}
+{% endautoescape %}

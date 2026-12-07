@@ -1,4 +1,4 @@
-"""Runs the scheduler process: polling, heartbeat and daily retention. One replica only."""
+"""Runs the scheduler process: polling, heartbeat, alerts and daily retention. One replica only."""
 
 import logging
 import os
@@ -11,6 +11,7 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 
+from rssphaser.core import alerts
 from rssphaser.core.env import Env
 from rssphaser.sources import retention
 from rssphaser.sources.scheduler import Runner, with_fresh_connections
@@ -35,7 +36,7 @@ class Command(BaseCommand):
 
 
 def build_scheduler(runner: Runner) -> BlockingScheduler:
-    """The APScheduler with the tick, heartbeat and retention jobs."""
+    """The APScheduler with the tick, heartbeat, alerts and retention jobs."""
     scheduler = BlockingScheduler(timezone="UTC", executors={"default": ThreadPoolExecutor(4)})
     scheduler.add_job(
         with_fresh_connections(runner.tick), "interval", seconds=30, id="tick", **JOB_OPTIONS
@@ -48,6 +49,14 @@ def build_scheduler(runner: Runner) -> BlockingScheduler:
         **JOB_OPTIONS,
     )
     scheduler.add_job(
+        with_fresh_connections(run_alerts),
+        "interval",
+        args=[runner],
+        minutes=5,
+        id="alerts",
+        **JOB_OPTIONS,
+    )
+    scheduler.add_job(
         with_fresh_connections(run_retention),
         "cron",
         args=[runner],
@@ -57,6 +66,14 @@ def build_scheduler(runner: Runner) -> BlockingScheduler:
         **JOB_OPTIONS,
     )
     return scheduler
+
+
+def run_alerts(runner: Runner) -> None:
+    """Email administrators about what needs them. Only the lease holder does, so two
+    processes never send the same alert twice."""
+    if not runner.holds_lease:
+        return
+    alerts.process_alerts()
 
 
 def run_retention(runner: Runner) -> None:
