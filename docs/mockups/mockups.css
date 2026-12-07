@@ -21,24 +21,16 @@
 .h2-small{font-size:17px; margin:0 0 10px}
 .h3-small{font-size:15px; margin:0 0 8px}
 .lead{margin:0 0 12px; color:var(--ink-soft)}
-input[type=checkbox],input[type=radio]{width:17px; height:17px; accent-color:var(--accent-ink); flex:none; margin:0}
-.check{display:flex; align-items:flex-start; gap:10px; font-size:14px}
-.check small{display:block; color:var(--muted); font-size:12.5px}
 fieldset{border:1px solid var(--line); border-radius:var(--radius); padding:12px 14px; margin:0; min-width:0}
 legend{font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var(--muted); font-weight:600; padding:0 6px}
 .badge.ok{color:#fff; background:var(--ok); border-color:var(--ok)}
 .badge.warn{color:#5c3f0c; background:#f7ead0; border-color:#ecd5a3}
 .badge.danger{color:#fff; background:var(--danger); border-color:var(--danger)}
 .badge.kev{color:#fff; background:var(--danger); border-color:var(--danger)}
-.meta{color:var(--muted); font-size:13px}
-.meta .sep{margin:0 6px}
 
 /* chips: matched terms, attached wordlists */
-.chip.list{font-family:var(--sans); font-weight:600; background:#fff; color:var(--ink-soft); border-color:var(--line-strong); padding:3px 4px 3px 11px}
 .chip.exclude{background:#fff; color:var(--danger); border-color:#e3bdb7; text-decoration:line-through}
 .chip .w{font-size:10.5px; background:var(--accent-ink); color:#fff; border-radius:999px; padding:0 6px}
-.chip button{background:transparent; color:var(--muted); border:none; padding:0 6px; font-size:15px; line-height:1; border-radius:999px}
-.chip button:hover{background:var(--accent-soft); color:var(--ink)}
 
 /* tabs (anchor links to sections of the same page) */
 .tabs{display:flex; gap:22px; border-bottom:1px solid var(--line-strong); margin:0 0 20px; padding:0; list-style:none; overflow-x:auto}
@@ -151,10 +143,6 @@ legend{font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var
 .drawer-body .chips{margin-bottom:12px}
 
 /* spacing fixes found in screenshot review */
-.panel .chips{margin-bottom:12px}
-.panel .chips + .form-grid{margin-top:0}
-.panel .form-grid + .stack{margin-top:18px}
-.panel .stack + .hint{margin-top:14px}
 section[aria-labelledby]{margin-bottom:30px}
 section[aria-labelledby] > .h2-small{margin-bottom:14px}
 .drawer-head,.tabs{flex-wrap:nowrap}
@@ -165,3 +153,5 @@ section[aria-labelledby] > .h2-small{margin-bottom:14px}
 @media (max-width:719px){
   table:not(.terms) th,table:not(.terms) td{white-space:nowrap}
 }
+.panel .form-grid + .stack{margin-top:18px}
+.panel .stack + .hint{margin-top:14px}

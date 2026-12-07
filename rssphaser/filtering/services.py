@@ -136,16 +136,14 @@ class PreviewResult:
     samples: tuple[PreviewSample, ...]
 
 
-def preview_list(keyword_list: KeywordList) -> PreviewResult:
-    """Run this list alone over the workspace's recent items of the last seven days."""
-    subscribed = Subscription.objects.filter(workspace=keyword_list.workspace)
+def preview_recent_items(sources, rule_set: RuleSet) -> PreviewResult:
+    """Run the rules over the last seven days of recent items of ``sources`` (a queryset)."""
     since = timezone.now() - timedelta(days=PREVIEW_DAYS)
     items = (
-        RecentItem.objects.filter(source__in=subscribed.values("source"), fetched_at__gte=since)
+        RecentItem.objects.filter(source__in=sources, fetched_at__gte=since)
         .order_by("-fetched_at", "-id")
         .only("title", "excerpt", "link")[:PREVIEW_MAX_ITEMS]
     )
-    rule_set = compile_lists([keyword_list])
     matched = 0
     samples = []
     examined = 0
@@ -158,3 +156,9 @@ def preview_list(keyword_list: KeywordList) -> PreviewResult:
         if len(samples) < PREVIEW_MAX_SAMPLES:
             samples.append(PreviewSample(item.title, safe_link(item.link), result.terms))
     return PreviewResult(examined, matched, tuple(samples))
+
+
+def preview_list(keyword_list: KeywordList) -> PreviewResult:
+    """Run this list alone over the workspace's recent items of the last seven days."""
+    subscribed = Subscription.objects.filter(workspace=keyword_list.workspace)
+    return preview_recent_items(subscribed.values("source"), compile_lists([keyword_list]))

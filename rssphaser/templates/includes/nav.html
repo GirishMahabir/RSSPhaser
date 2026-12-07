@@ -3,6 +3,7 @@
   <nav class="main" aria-label="{% translate 'Main' %}">
     <a href="{% url 'home' %}" {% if request.resolver_match.url_name == 'workspace_dashboard' %}class="active" aria-current="page"{% endif %}>{% translate "Overview" %}</a>
     {% if workspace %}
+    <a href="{% url 'source_list' slug=workspace.slug %}" {% if request.resolver_match.url_name|slice:":6" == "source" or request.resolver_match.url_name|slice:":4" == "opml" %}class="active" aria-current="page"{% endif %}>{% translate "Sources" %}</a>
     <a href="{% url 'wordlist_list' slug=workspace.slug %}" {% if request.resolver_match.url_name|slice:":8" == "wordlist" %}class="active" aria-current="page"{% endif %}>{% translate "Wordlists" %}</a>
     {% endif %}
   </nav>

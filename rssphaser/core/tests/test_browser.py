@@ -116,3 +116,35 @@ def test_wordlist_terms_change_in_place(
     assert not [m for m in messages if "Content Security Policy" in m], messages
     _assert_layout(page, width)
     page.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_source_pages_load_and_the_test_preview_runs_in_place(
+    browser_page, live_server, django_user_model, width, height
+):
+    from rssphaser.sources.models import Source, Subscription
+
+    user = django_user_model.objects.create_user("rowan", password="a-long-password-4")
+    workspace = user.personal_workspace
+    source = Source.objects.create(
+        kind="rss", config={"url": "https://example.org/f.xml"}, fetch_key="b" * 64
+    )
+    subscription = Subscription.objects.create(workspace=workspace, source=source, label="Wire")
+    page = browser_page.new_page(viewport={"width": width, "height": height})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    _sign_in(page, live_server, "rowan")
+    base = f"{live_server.url}/w/{workspace.slug}/sources/"
+    for address in (base, f"{base}new/", f"{base}{subscription.pk}/"):
+        page.goto(address)
+        page.wait_for_load_state("networkidle")
+        _assert_layout(page, width)
+    page.evaluate("window.sameDocument = true")
+
+    page.click("button:has-text('Run test')")
+    page.wait_for_selector("#test-result .result")
+
+    assert page.evaluate("window.sameDocument") is True
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    page.close()

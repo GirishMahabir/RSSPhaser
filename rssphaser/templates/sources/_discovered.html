@@ -1,0 +1,18 @@
+{% load i18n %}
+{# Feeds found on the page the member typed; each button subscribes without fetching again. #}
+<section class="panel" aria-labelledby="found-heading">
+  <div class="panel-head"><h2 id="found-heading">{% translate "Feeds found on that page" %}</h2></div>
+  <ul class="checklist">
+    {% for feed in discovered %}
+    <li>
+      <form method="post" action="{% url 'source_new' slug=workspace.slug %}" class="actions">
+        {% csrf_token %}
+        <input type="hidden" name="kind" value="{{ kind }}">
+        <input type="hidden" name="url" value="{{ feed }}">
+        <span class="mono">{{ feed }}</span>
+        <button type="submit" name="action" value="subscribe">{% translate "Subscribe" %}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>

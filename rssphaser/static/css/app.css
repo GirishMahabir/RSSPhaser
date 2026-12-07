@@ -196,6 +196,18 @@ textarea:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-sof
 .samples li{padding:9px 0; border-bottom:1px solid var(--line); font-size:14px}
 .samples li:last-child{border-bottom:none}
 
+/* checkboxes with help text, secondary meta text, attached-list chips */
+input[type=checkbox],input[type=radio]{width:17px; height:17px; accent-color:var(--accent-ink); flex:none; margin:0}
+.check{display:flex; align-items:flex-start; gap:10px; font-size:14px}
+.check small{display:block; color:var(--muted); font-size:12.5px}
+.meta{color:var(--muted); font-size:13px}
+.meta .sep{margin:0 6px}
+.chip.list{font-family:var(--sans); font-weight:600; background:#fff; color:var(--ink-soft); border-color:var(--line-strong); padding:3px 4px 3px 11px}
+.chip button{background:transparent; color:var(--muted); border:none; padding:0 6px; font-size:15px; line-height:1; border-radius:999px}
+.chip button:hover{background:var(--accent-soft); color:var(--ink)}
+.panel .chips{margin-bottom:12px}
+.panel .chips + .form-grid{margin-top:0}
+
 /* terms table inputs */
 .terms td{padding:8px 10px}
 .terms input,.terms select{padding:6px 9px}

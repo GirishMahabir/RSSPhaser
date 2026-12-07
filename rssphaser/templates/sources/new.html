@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Add a source" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow"><a href="{% url 'source_list' slug=workspace.slug %}">{% translate "Sources" %}</a></p>
+  <h1>{% translate "Add a source" %}</h1>
+</div>
+<nav aria-label="{% translate 'Source type' %}">
+  <ul class="chips">
+    {% for kind_name, adapter in kinds.items %}
+    <li><a class="chip" href="{% url 'source_new' slug=workspace.slug %}?kind={{ kind_name }}" {% if kind_name == kind %}aria-current="page"{% endif %}>{{ adapter.label }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>
+<section class="panel" aria-labelledby="details-heading">
+  <div class="panel-head"><h2 id="details-heading">{% translate "Details" %}</h2></div>
+  <form method="post" action="{% url 'source_new' slug=workspace.slug %}" class="stack">
+    {% csrf_token %}
+    <input type="hidden" name="kind" value="{{ kind }}">
+    {% for error in form.non_field_errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+    {% for field in form %}
+    <label class="field" for="{{ field.id_for_label }}">
+      <span class="eyebrow">{{ field.label }}</span>
+      {{ field }}
+      {% for error in field.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
+    </label>
+    {% endfor %}
+    <div class="actions">
+      <button type="submit" name="action" value="subscribe">{% translate "Subscribe" %}</button>
+      {% if can_discover %}
+      <button type="submit" name="action" value="discover" class="ghost">{% translate "Look for feeds on this page" %}</button>
+      {% endif %}
+    </div>
+    {% if can_discover %}
+    <p class="hint">{% translate "Subscribing does not contact the address. Looking for feeds fetches it once." %}</p>
+    {% endif %}
+  </form>
+</section>
+{% if discovered %}{% include "sources/_discovered.html" %}{% endif %}
+{% endblock %}

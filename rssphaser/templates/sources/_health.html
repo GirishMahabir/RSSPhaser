@@ -1,0 +1,13 @@
+{% load i18n %}
+{# The state of one source's last poll. Expects `source`. #}
+<span class="dot {% if source.last_status == 'error' %}err{% elif source.last_status == 'never' %}idle{% else %}ok{% endif %}">
+  {% if source.last_status == 'error' %}{% translate "Failing" %}{% elif source.last_status == 'never' %}{% translate "Not polled yet" %}{% else %}{% translate "Working" %}{% endif %}
+</span>
+<span class="meta">
+  {% if source.last_polled_at %}
+  {% blocktranslate with ago=source.last_polled_at|timesince %}polled {{ ago }} ago{% endblocktranslate %}<span class="sep">·</span>{% blocktranslate count count=source.last_new_items %}{{ count }} new item{% plural %}{{ count }} new items{% endblocktranslate %}
+  {% endif %}
+</span>
+{% if source.last_status == 'error' and source.last_error %}
+<p class="field-error">{{ source.last_error }}</p>
+{% endif %}

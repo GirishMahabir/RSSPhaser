@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Sources" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% translate "Sources" %}</h1>
+  <p>{% translate "The feeds and advisory streams your workspace reads." %}</p>
+</div>
+<section class="panel" aria-labelledby="sources-heading">
+  <div class="panel-head">
+    <h2 id="sources-heading">{% translate "Your sources" %}</h2>
+    <a class="btn" href="{% url 'source_new' slug=workspace.slug %}">{% translate "Add a source" %}</a>
+  </div>
+  <table>
+    <caption class="sr">{% translate "Sources" %}</caption>
+    <thead><tr>
+      <th scope="col">{% translate "Name" %}</th>
+      <th scope="col">{% translate "Type" %}</th>
+      <th scope="col">{% translate "Health" %}</th>
+    </tr></thead>
+    <tbody>
+      {% for subscription in subscriptions %}
+      <tr>
+        <td>
+          <a href="{% url 'source_detail' slug=workspace.slug pk=subscription.pk %}">{{ subscription.label }}</a>
+          {% if not subscription.enabled %}<span class="badge off">{% translate "Paused" %}</span>{% endif %}
+          <span class="sub mono">{{ subscription.source.display_url }}</span>
+        </td>
+        <td>{{ subscription.source.kind }}</td>
+        <td>{% include "sources/_health.html" with source=subscription.source %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="3" class="empty">{% translate "No sources yet. Add the first one." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="panel" aria-labelledby="opml-heading">
+  <div class="panel-head"><h2 id="opml-heading">{% translate "Import and export" %}</h2><span class="eyebrow">OPML</span></div>
+  <div class="cols-2">
+    <form method="post" action="{% url 'opml_import' slug=workspace.slug %}" enctype="multipart/form-data" class="stack">
+      {% csrf_token %}
+      <label class="field" for="opml-file">
+        <span class="eyebrow">{% translate "OPML file, at most 1 MB" %}</span>
+        <input id="opml-file" type="file" name="file" accept=".opml,.xml,text/xml,text/x-opml" required>
+      </label>
+      <div><button type="submit" class="ghost">{% translate "Import feeds" %}</button></div>
+    </form>
+    <div class="stack">
+      <p class="hint">{% translate "Download your RSS subscriptions to use in another reader." %}</p>
+      <div><a class="btn ghost" href="{% url 'opml_export' slug=workspace.slug %}">{% translate "Export OPML" %}</a></div>
+    </div>
+  </div>
+</section>
+{% endblock %}

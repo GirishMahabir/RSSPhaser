@@ -11,3 +11,4 @@ certifi==2026.11.20
 feedparser==6.0.14
 nh3==0.3.8
 APScheduler==3.11.3
+defusedxml==0.7.1

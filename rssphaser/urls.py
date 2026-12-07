@@ -10,6 +10,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/", include("allauth.urls")),
     path("w/<slug:slug>/wordlists/", include("rssphaser.filtering.urls")),
+    path("w/<slug:slug>/sources/", include("rssphaser.sources.routes")),
     path("", include("rssphaser.feeds.urls")),
     path("", include("rssphaser.core.urls")),
 ]

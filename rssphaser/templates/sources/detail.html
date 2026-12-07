@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{{ subscription.label }} · {% translate "Sources" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow"><a href="{% url 'source_list' slug=workspace.slug %}">{% translate "Sources" %}</a></p>
+  <h1>{{ subscription.label }}</h1>
+  <p>{% include "sources/_health.html" %}</p>
+</div>
+<section class="panel" aria-labelledby="address-heading">
+  <div class="panel-head"><h2 id="address-heading">{% translate "Address" %}</h2><span class="badge">{{ source.kind }}</span></div>
+  <p class="mono">{{ source.display_url }}</p>
+</section>
+<form method="post" action="{% url 'source_detail' slug=workspace.slug pk=subscription.pk %}" class="panel stack">
+  {% csrf_token %}
+  <div class="panel-head"><h2>{% translate "Settings" %}</h2></div>
+  {% for error in settings_form.non_field_errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+  <label class="field" for="{{ settings_form.label.id_for_label }}">
+    <span class="eyebrow">{{ settings_form.label.label }}</span>
+    {{ settings_form.label }}
+    {% for error in settings_form.label.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
+  </label>
+  <label class="check" for="{{ settings_form.enabled.id_for_label }}">{{ settings_form.enabled }}<span>{% translate "Polling enabled" %}<small>{% translate "Off keeps the source but stops new articles from reaching your inbox." %}</small></span></label>
+  <label class="check" for="{{ settings_form.use_general_list.id_for_label }}">{{ settings_form.use_general_list }}<span>{% translate "Also apply my general list" %}<small>{% translate "On by default. Off means only the lists attached below are used." %}</small></span></label>
+  <label class="check" for="{{ settings_form.keep_all_items.id_for_label }}">{{ settings_form.keep_all_items }}<span>{% translate "Keep every item" %}<small>{% translate "Skips filtering, for catalogs such as a government vulnerability list. Off by default." %}</small></span></label>
+  <p class="hint">{% translate "A list keeps an item when one of its include terms matches and none of its own exclude terms does. An exclude term never cancels another list's match." %}</p>
+  <div class="actions"><button type="submit">{% translate "Save source" %}</button></div>
+</form>
+<section class="panel" aria-labelledby="lists-heading">
+  <div class="panel-head"><h2 id="lists-heading">{% translate "Which articles to keep" %}</h2><span class="eyebrow">{% translate "Wordlists" %}</span></div>
+  <p class="eyebrow">{% translate "Attached wordlists" %}</p>
+  <ul class="chips" aria-label="{% translate 'Attached wordlists' %}">
+    {% for keyword_list in attached_lists %}
+    <li class="chip list">
+      <a href="{% url 'wordlist_detail' slug=workspace.slug pk=keyword_list.pk %}">{{ keyword_list.name }}</a>
+      <form method="post" action="{% url 'source_detach' slug=workspace.slug pk=subscription.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="keyword_list" value="{{ keyword_list.pk }}">
+        <button type="submit" aria-label="{% blocktranslate with name=keyword_list.name %}Detach {{ name }}{% endblocktranslate %}">&times;</button>
+      </form>
+    </li>
+    {% empty %}
+    <li class="empty">{% translate "No wordlists attached." %}</li>
+    {% endfor %}
+  </ul>
+  {% if attachable_lists %}
+  <form method="post" action="{% url 'source_attach' slug=workspace.slug pk=subscription.pk %}" class="form-grid">
+    {% csrf_token %}
+    <label class="field" for="attach-list"><span class="eyebrow">{% translate "Attach another wordlist" %}</span>
+      <select id="attach-list" name="keyword_list" required>
+        <option value="">{% translate "Choose..." %}</option>
+        {% for keyword_list in attachable_lists %}<option value="{{ keyword_list.pk }}">{{ keyword_list.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <div><button type="submit" class="ghost">{% translate "Attach" %}</button></div>
+  </form>
+  {% endif %}
+</section>
+<section class="panel" aria-labelledby="test-heading">
+  <div class="panel-head"><h2 id="test-heading">{% translate "Test against the last 7 days" %}</h2></div>
+  <form method="get" action="{% url 'source_test' slug=workspace.slug pk=subscription.pk %}"
+        hx-get="{% url 'source_test' slug=workspace.slug pk=subscription.pk %}" hx-target="#test-result" hx-swap="innerHTML">
+    <button type="submit">{% translate "Run test" %}</button>
+  </form>
+  <div id="test-result" role="status">{% if result %}{% include "sources/_test_result.html" %}{% endif %}</div>
+</section>
+<form method="get" action="{% url 'source_unsubscribe' slug=workspace.slug pk=subscription.pk %}">
+  <button type="submit" class="link-danger">{% translate "Unsubscribe" %}</button>
+</form>
+{% endblock %}

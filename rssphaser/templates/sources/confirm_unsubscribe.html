@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Unsubscribe" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% blocktranslate with name=subscription.label %}Unsubscribe from "{{ name }}"?{% endblocktranslate %}</h1>
+</div>
+<section class="panel">
+  <p>{% translate "New articles from this source stop arriving. Articles already in your inbox are kept." %}</p>
+  <form method="post" action="{% url 'source_unsubscribe' slug=workspace.slug pk=subscription.pk %}" class="actions">
+    {% csrf_token %}
+    <button type="submit" class="link-danger">{% translate "Unsubscribe" %}</button>
+    <a href="{% url 'source_detail' slug=workspace.slug pk=subscription.pk %}">{% translate "Cancel" %}</a>
+  </form>
+</section>
+{% endblock %}

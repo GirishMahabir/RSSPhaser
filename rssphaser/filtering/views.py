@@ -9,6 +9,7 @@ from django.utils.translation import ngettext
 from django.views.decorators.http import require_GET, require_POST
 
 from rssphaser.accounts.permissions import workspace_role_or_404
+from rssphaser.core.forms import error_text
 from rssphaser.filtering import services
 from rssphaser.filtering.forms import BulkTermsForm, KeywordForm, WordlistForm
 from rssphaser.filtering.models import Keyword, KeywordList
@@ -26,17 +27,6 @@ def _load_list(request, slug, pk) -> KeywordList:
     return get_object_or_404(
         KeywordList.objects.select_related("workspace"), pk=pk, workspace=workspace
     )
-
-
-def _is_htmx(request) -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
-def _form_error_text(form) -> str:
-    texts = []
-    for field_errors in form.errors.values():
-        texts.extend(field_errors)
-    return " ".join(texts)
 
 
 def _detail_context(keyword_list, **extra) -> dict:
@@ -62,7 +52,7 @@ def _render_detail(request, keyword_list, **extra):
 
 def _terms_response(request, keyword_list, level, text):
     """Show a term change's outcome: the terms partial for htmx, else redirect with a message."""
-    if _is_htmx(request):
+    if request.htmx:
         context = _detail_context(
             keyword_list, feedback_class=get_level_tags()[level], feedback_text=text
         )
@@ -128,7 +118,7 @@ def wordlist_delete(request, slug, pk):
 def wordlist_test(request, slug, pk):
     keyword_list = _load_list(request, slug, pk)
     result = services.preview_list(keyword_list)
-    if _is_htmx(request):
+    if request.htmx:
         return render(request, "filtering/_test_result.html", {"result": result})
     return _render_detail(request, keyword_list, result=result)
 
@@ -139,7 +129,7 @@ def wordlist_term_add(request, slug, pk):
     keyword_list = _load_list(request, slug, pk)
     form = KeywordForm(request.POST)
     if not form.is_valid():
-        return _terms_response(request, keyword_list, messages.ERROR, _form_error_text(form))
+        return _terms_response(request, keyword_list, messages.ERROR, error_text(form))
     keyword = form.save(commit=False)
     keyword.keyword_list = keyword_list
     keyword.save()
@@ -166,7 +156,7 @@ def wordlist_term_bulk(request, slug, pk):
     keyword_list = _load_list(request, slug, pk)
     form = BulkTermsForm(request.POST)
     if not form.is_valid():
-        return _terms_response(request, keyword_list, messages.ERROR, _form_error_text(form))
+        return _terms_response(request, keyword_list, messages.ERROR, error_text(form))
     data = form.cleaned_data
     result = services.add_keywords_from_text(
         keyword_list, data["lines"], mode=data["mode"], kind=data["kind"]
@@ -178,7 +168,7 @@ def wordlist_term_bulk(request, slug, pk):
 def _save_term(request, keyword_list, keyword):
     form = KeywordForm(request.POST, instance=keyword)
     if not form.is_valid():
-        return _terms_response(request, keyword_list, messages.ERROR, _form_error_text(form))
+        return _terms_response(request, keyword_list, messages.ERROR, error_text(form))
     form.save()
     return _terms_response(request, keyword_list, messages.SUCCESS, _("Term saved."))
 

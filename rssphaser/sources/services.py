@@ -24,18 +24,25 @@ def subscribe(workspace, kind: str, raw_config: dict, *, label: str = "") -> Sub
     Raises UnknownAdapterError, AdapterDisabledError or the adapter's ValidationError.
     An existing subscription is returned unchanged.
     """
+    subscription, _created = subscribe_with_status(workspace, kind, raw_config, label=label)
+    return subscription
+
+
+def subscribe_with_status(
+    workspace, kind: str, raw_config: dict, *, label: str = ""
+) -> tuple[Subscription, bool]:
+    """Like ``subscribe``, and says whether the subscription is new."""
     adapter = get_adapter(kind)
     if kind not in enabled_adapters():
         raise AdapterDisabledError(kind)
     config = adapter.canonical_config(raw_config)
     with transaction.atomic():
         source = _get_or_create_source(adapter, config)
-        subscription, _created = Subscription.objects.get_or_create(
+        return Subscription.objects.get_or_create(
             workspace=workspace,
             source=source,
             defaults={"label": label or source.display_url},
         )
-    return subscription
 
 
 def active_subscriptions() -> QuerySet[Subscription]:
