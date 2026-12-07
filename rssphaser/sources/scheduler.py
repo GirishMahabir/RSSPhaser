@@ -17,6 +17,8 @@ from rssphaser.sources.models import Source
 from rssphaser.sources.pipeline import poll_source
 
 logger = logging.getLogger(__name__)
+# Context of the log lines that are about the scheduler itself, not one source.
+SCHEDULER_JOB = {"job": "scheduler"}
 
 LEASE_NAME = "scheduler"
 LEASE_TTL_SECONDS = 90
@@ -117,14 +119,16 @@ class Runner:
         try:
             poll_source(source_id)
         except Exception:
-            logger.exception("Polling source %s failed", source_id)
+            logger.exception(
+                "Polling source %s failed", source_id, extra={"source_id": source_id, "job": "poll"}
+            )
         finally:
             self._leave_flight(source_id)
             close_connections()
 
     def _log_lease_change(self, acquired: bool) -> None:
         if acquired and not self._holds_lease:
-            logger.info("Scheduler lease acquired by %s; polling", self.holder)
+            logger.info("Scheduler lease acquired by %s; polling", self.holder, extra=SCHEDULER_JOB)
         elif self._holds_lease and not acquired:
-            logger.warning("Scheduler lease lost by %s; idle", self.holder)
+            logger.warning("Scheduler lease lost by %s; idle", self.holder, extra=SCHEDULER_JOB)
         self._holds_lease = acquired

@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from rssphaser.accounts.models import User
 from rssphaser.articles.models import Article, InboxItem
+from rssphaser.core.logging import JsonFormatter
 from rssphaser.core.models import InstanceSettings
 from rssphaser.feeds import services
 from rssphaser.feeds.models import FeedLink
@@ -224,6 +225,7 @@ def test_feeds_accept_get_and_head_only(client, user, workspace):
 def test_django_request_log_redacts_token(client, user, workspace, caplog):
     link, token = services.create_feed_link(user, workspace, "Slack")
     services.revoke(link)
+    caplog.handler.setFormatter(JsonFormatter())  # the formatter the console handler uses
     with caplog.at_level(logging.WARNING, "django.request"):
         client.get(feed_url(token))
     assert caplog.records

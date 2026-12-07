@@ -120,7 +120,11 @@ def poll_source(
             return _save_poll(source, adapter, result, duration_ms, now, rng)
     except Exception:
         # The failed write was rolled back: record the failure on a fresh copy of the source.
-        logger.exception("Storing the poll of source %s failed", source_id)
+        logger.exception(
+            "Storing the poll of source %s failed",
+            source_id,
+            extra={"source_id": source_id, "job": "poll"},
+        )
         source = Source.objects.get(pk=source_id)
         failure = FetchResult("error", error=INTERNAL_ERROR)
         with transaction.atomic():
@@ -145,7 +149,12 @@ def _fetch(adapter: SourceAdapter | None, source: Source, http: SafeHttpClient) 
         return FetchResult("error", error=str(error))
     except Exception:
         # The message could carry anything (a body, a token): log it, store a fixed text.
-        logger.exception("The %s adapter failed on source %s", source.kind, source.pk)
+        logger.exception(
+            "The %s adapter failed on source %s",
+            source.kind,
+            source.pk,
+            extra={"source_id": source.pk, "job": "poll"},
+        )
         return FetchResult("error", error=INTERNAL_ERROR)
 
 

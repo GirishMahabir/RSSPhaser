@@ -1,6 +1,5 @@
 """Keep feed tokens out of logs: the token is part of the URL path."""
 
-import logging
 import re
 
 from gunicorn.glogging import Logger
@@ -25,12 +24,3 @@ class RedactingLogger(Logger):
         for name in PATH_ATOMS:
             atoms[name] = redact(atoms[name])
         return atoms
-
-
-class RedactTokenFilter(logging.Filter):
-    """Log filter that redacts tokens in the arguments of a record, such as a 404 path."""
-
-    def filter(self, record):
-        if isinstance(record.args, tuple):
-            record.args = tuple(redact(a) if isinstance(a, str) else a for a in record.args)
-        return True

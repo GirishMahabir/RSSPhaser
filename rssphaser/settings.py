@@ -66,6 +66,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     # First, so that responses returned early (redirects, static files) carry its header too.
     "rssphaser.core.middleware.NoIndexMiddleware",
+    "rssphaser.core.logging.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -177,15 +178,20 @@ STORAGES = {
     },
 }
 
+LOG_FORMATTERS = {
+    "json": "rssphaser.core.logging.JsonFormatter",
+    "text": "rssphaser.core.logging.TextFormatter",
+}
+LOG_FORMAT = env.str("LOG_FORMAT", "json")
+if LOG_FORMAT not in LOG_FORMATTERS:
+    raise ImproperlyConfigured(f"LOG_FORMAT must be json or text, not {LOG_FORMAT!r}")
+
+# The formatter also hides feed tokens, which appear in the path of every logged 404.
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "filters": {"redact_feed_token": {"()": "rssphaser.core.gunicorn_logging.RedactTokenFilter"}},
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {
-        # Django logs the path of every 404, and a feed link's token is part of its path.
-        "django.request": {"filters": ["redact_feed_token"]},
-    },
+    "formatters": {"default": {"()": LOG_FORMATTERS[LOG_FORMAT]}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "default"}},
     "root": {"handlers": ["console"], "level": env.str("LOG_LEVEL", "INFO")},
 }
 
