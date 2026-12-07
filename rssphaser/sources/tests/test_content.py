@@ -1,16 +1,11 @@
-from pathlib import Path
-
 from rssphaser.sources.content import (
     canonical_url,
     content_hash,
-    discover_feeds,
     extract_identifiers,
     html_to_text,
     safe_link,
     sanitize_html,
 )
-
-FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def test_sanitize_html_removes_scripts_and_event_handlers():
@@ -96,19 +91,3 @@ def test_extract_identifiers_ignores_near_misses():
 def test_extract_identifiers_stops_at_fifty():
     text = " ".join(f"CVE-2026-{number:05d}" for number in range(60))
     assert len(extract_identifiers(text)) == 50
-
-
-def test_discover_feeds_resolves_dedupes_and_skips_unsafe_links():
-    html = (FIXTURES / "page_with_feeds.html").read_text()
-    assert discover_feeds(html, "https://example.org/blog/") == [
-        "https://example.org/feed.xml",
-        "https://example.org/atom.xml",
-    ]
-
-
-def test_discover_feeds_returns_at_most_ten():
-    links = "".join(
-        f'<link rel="alternate" type="application/rss+xml" href="/f{number}.xml">'
-        for number in range(15)
-    )
-    assert len(discover_feeds(links, "https://example.org/")) == 10

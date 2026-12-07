@@ -1,4 +1,5 @@
-"""Helpers for the text and links of fetched items: sanitizing, link safety, hashing, discovery.
+"""Helpers for the text and links of fetched items: sanitizing, text, link safety, canonical
+URLs, content hashes and identifiers.
 
 The pipeline stores what ``sanitize_html`` and ``html_to_text`` return, and pages render links
 only through ``safe_link``.
@@ -6,7 +7,7 @@ only through ``safe_link``.
 
 import re
 from html.parser import HTMLParser
-from urllib.parse import SplitResult, parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit, urlunsplit
 
 import nh3
 
@@ -30,9 +31,6 @@ IDENTIFIER_PATTERN = re.compile(
     re.IGNORECASE,
 )
 MAX_IDENTIFIERS = 50
-
-FEED_TYPES = {"application/rss+xml", "application/atom+xml"}
-MAX_DISCOVERED_FEEDS = 10
 
 
 def sanitize_html(html: str) -> str:
@@ -138,31 +136,3 @@ def extract_identifiers(text: str) -> tuple[str, ...]:
             identifier = "GHSA" + match.group("ghsa")[4:].lower()
         found[identifier] = None
     return tuple(found)[:MAX_IDENTIFIERS]
-
-
-class _FeedLinkFinder(HTMLParser):
-    """Collects the addresses of ``<link rel="alternate">`` elements that announce a feed."""
-
-    def __init__(self, base_url: str):
-        super().__init__()
-        self.base_url = base_url
-        self.feeds: list[str] = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag != "link":
-            return
-        attributes = dict(attrs)
-        relations = (attributes.get("rel") or "").lower().split()
-        feed_type = (attributes.get("type") or "").lower()
-        if "alternate" not in relations or feed_type not in FEED_TYPES:
-            return
-        address = safe_link(urljoin(self.base_url, attributes.get("href") or ""))
-        if address and address not in self.feeds:
-            self.feeds.append(address)
-
-
-def discover_feeds(html: str, base_url: str) -> list[str]:
-    """Return the feed addresses a web page announces, resolved against ``base_url``."""
-    finder = _FeedLinkFinder(base_url)
-    finder.feed(html)
-    return finder.feeds[:MAX_DISCOVERED_FEEDS]
