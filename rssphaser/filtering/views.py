@@ -9,6 +9,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.core.forms import error_text
+from rssphaser.core.throttle import PREVIEW, throttled
 from rssphaser.filtering import services
 from rssphaser.filtering.forms import BulkTermsForm, KeywordForm, WordlistForm
 from rssphaser.filtering.models import Keyword, KeywordList
@@ -115,6 +116,7 @@ def wordlist_delete(request, slug, pk):
 
 @login_required
 @require_GET
+@throttled(*PREVIEW)
 def wordlist_test(request, slug, pk):
     keyword_list = _load_list(request, slug, pk)
     result = preview_list(keyword_list)

@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from rssphaser.accounts.models import User
 from rssphaser.articles.models import Article, InboxItem, RecentItem
+from rssphaser.core import throttle
 from rssphaser.core.models import InstanceSettings
 from rssphaser.filtering.models import Keyword, KeywordList
 from rssphaser.sources import views
@@ -455,3 +456,23 @@ def test_opml_import_reads_at_most_500_outlines(logged_in, workspace, monkeypatc
     messages = " ".join(str(m) for m in response.context["messages"])
     assert Subscription.objects.filter(workspace=workspace).count() == 2
     assert "2 added" in messages and "Only the first 2" in messages
+
+
+def test_discovery_is_throttled_but_adding_by_address_is_not(logged_in, workspace, monkeypatch):
+    monkeypatch.setattr(views, "DISCOVERY", throttle.Limit("discovery", 0, 600))
+    new_url = reverse("source_new", args=[workspace.slug])
+    address = {"kind": "rss", "url": "https://example.org/feed.xml"}
+
+    discovering = logged_in.post(new_url, {**address, "action": views.DISCOVER_ACTION})
+    adding = logged_in.post(new_url, address)
+
+    assert discovering.status_code == 429
+    assert adding.status_code == 302
+
+
+def test_opml_import_is_throttled(logged_in, workspace):
+    import_url = reverse("opml_import", args=[workspace.slug])
+    for _ in range(throttle.OPML_IMPORT.limit):
+        assert logged_in.post(import_url).status_code == 302
+
+    assert logged_in.post(import_url).status_code == 429

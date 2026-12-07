@@ -10,6 +10,14 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.core.forms import error_text
+from rssphaser.core.throttle import (
+    DISCOVERY,
+    OPML_IMPORT,
+    PREVIEW,
+    allow_request,
+    throttled,
+    too_many_requests,
+)
 from rssphaser.filtering.models import KeywordList
 from rssphaser.sources import opml
 from rssphaser.sources.adapters import enabled_adapters
@@ -111,6 +119,8 @@ def source_new(request, slug):
     form = adapter.config_form_class()(request.POST or None)
     attempt = _AddAttempt()
     if request.method == "POST" and form.is_valid():
+        if _wants_discovery(request, adapter) and not allow_request(request, DISCOVERY):
+            return too_many_requests(request, DISCOVERY)
         attempt = _attempt_add(request, workspace, adapter, form)
     if attempt.subscription is not None:
         if attempt.is_new:
@@ -201,6 +211,7 @@ def source_detach(request, slug, pk):
 
 @login_required
 @require_GET
+@throttled(*PREVIEW)
 def source_test(request, slug, pk):
     subscription = _load_subscription(request, slug, pk)
     sources = Source.objects.filter(pk=subscription.source_id)
@@ -262,6 +273,7 @@ def _import_file(request, workspace, uploaded) -> None:
 
 @login_required
 @require_POST
+@throttled(*OPML_IMPORT)
 def opml_import(request, slug):
     workspace = member_workspace_or_404(request.user, slug)
     form = OpmlUploadForm(request.POST, request.FILES)

@@ -148,6 +148,10 @@ ACCOUNT_CHANGE_EMAIL = True
 # Tells the old address when it is replaced, and sends the other security notices allauth has.
 ACCOUNT_EMAIL_NOTIFICATIONS = True
 ACCOUNT_UNIQUE_EMAIL = True
+# allauth merges these over its own limits for the other actions. Failed sign-ins: 10 a minute
+# per address and 5 per 5 minutes per login name; reset requests: 20 a minute per address and 5
+# a minute per email address.
+ACCOUNT_RATE_LIMITS = {"login_failed": "10/m/ip,5/5m/key", "reset_password": "20/m/ip,5/m/key"}
 ACCOUNT_LOGOUT_ON_GET = False
 # allauth would derive the name in subjects and mail bodies from the request's Host header.
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "[RSSPhaser] "
