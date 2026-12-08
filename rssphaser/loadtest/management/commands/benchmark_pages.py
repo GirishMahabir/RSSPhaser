@@ -5,6 +5,10 @@ from django.core.management.base import BaseCommand, CommandError
 from rssphaser.loadtest import benchmarks
 from rssphaser.loadtest.seeding import load_test_users
 
+STATIC_FILES_NOTE = (
+    "Static files must be collected first (collectstatic), as in the deployed image."
+)
+
 
 class Command(BaseCommand):
     help = (
@@ -17,6 +21,7 @@ class Command(BaseCommand):
             raise CommandError("No load-test user; run seed_load_test first.")
         client, user = benchmarks.benchmark_user_client()
         self.stdout.write(benchmarks.MEASURED_HERE)
+        self.stdout.write(STATIC_FILES_NOTE)
         self._report_inbox(benchmarks.time_inbox(client, user))
         self._report_feed(*benchmarks.feed_statuses(client, user))
 

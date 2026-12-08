@@ -23,7 +23,7 @@ class Command(BaseCommand):
         self.stdout.write(f"{benchmarks.MEASURED_HERE} {benchmarks.NETWORK_NOT_MEASURED}")
         first = benchmarks.poll_round(client, workers)
         if not first.sources:
-            raise CommandError("No source has an enabled subscription; run seed_load_test first.")
+            raise CommandError("No load-test sources; run seed_load_test first.")
         self._report("Round 1 (full fetch)", first, workers)
         self._report(
             "Round 2 (conditional requests)", benchmarks.poll_round(client, workers), workers

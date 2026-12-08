@@ -15,7 +15,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--allow-admin",
             action="store_true",
-            help="seed even though the bootstrap administrator exists",
+            help="also allow exactly one other user, who must be an active superuser",
         )
         parser.add_argument(
             "--remove", action="store_true", help="delete what an earlier run created"

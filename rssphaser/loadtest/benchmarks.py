@@ -13,9 +13,8 @@ from django.urls import reverse
 
 from rssphaser.feeds.services import create_feed_link, revoke
 from rssphaser.loadtest.canned_feeds import CannedFeedClient
-from rssphaser.loadtest.seeding import load_test_users
+from rssphaser.loadtest.seeding import load_test_sources, load_test_users
 from rssphaser.sources.adapters import switched_off_kinds
-from rssphaser.sources.models import Source
 from rssphaser.sources.pipeline import poll_source
 from rssphaser.sources.scheduler import close_connections
 
@@ -58,8 +57,10 @@ def percentile(values: list[float], percent: int) -> float:
 
 
 def pollable_source_ids() -> list[int]:
-    """Every source with an enabled subscription, whatever its ``next_poll_at``."""
-    sources = Source.objects.filter(subscriptions__enabled=True)
+    """Every load-test source with an enabled subscription, whatever its ``next_poll_at``.
+    Real sources are never listed: the canned client would fail on them and the pipeline would
+    record that failure in their health."""
+    sources = load_test_sources().filter(subscriptions__enabled=True)
     sources = sources.exclude(kind__in=switched_off_kinds())
     return list(sources.values_list("id", flat=True).distinct())
 

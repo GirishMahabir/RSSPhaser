@@ -1,12 +1,13 @@
 from io import StringIO
 
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 
 from rssphaser.accounts.models import User
+from rssphaser.articles.models import Article
 from rssphaser.feeds.models import FeedLink
 from rssphaser.loadtest import benchmarks
-from rssphaser.sources.models import Source
+from rssphaser.sources.models import Source, Subscription
 
 SEED = ("--users", "2", "--sources", "5", "--items-per-workspace", "30")
 
@@ -49,6 +50,7 @@ def test_benchmark_pages_measures_inbox_and_feed_304(seeded):
     assert "feed first request: 200" in output
     assert "feed second request: 304" in output
     assert "Measured on the machine it ran on" in output
+    assert "collectstatic" in output
     assert not FeedLink.objects.filter(revoked_at__isnull=True).exists()
     assert User.objects.filter(username="loadtest-1").exists()
 
@@ -68,3 +70,43 @@ def test_percentile_uses_the_nearest_rank():
 
     assert benchmarks.percentile(values, 95) == 19.0
     assert benchmarks.percentile(values, 50) == 10.0
+
+
+POLL_FIELDS = (
+    "etag",
+    "last_modified",
+    "cursor",
+    "next_poll_at",
+    "consecutive_failures",
+    "last_polled_at",
+    "last_status",
+    "last_error",
+    "last_duration_ms",
+    "last_new_items",
+    "skipped_by_flood_guard",
+)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_benchmark_poll_leaves_real_sources_alone(seeded):
+    owner = User.objects.create_user("real-user").personal_workspace
+    real = Source.objects.create(
+        kind="rss",
+        config={"url": "https://example.com/rss"},
+        display_url="https://example.com/rss",
+        fetch_key="c" * 64,
+    )
+    Subscription.objects.create(workspace=owner, source=real)
+    before = Source.objects.filter(pk=real.pk).values(*POLL_FIELDS).get()
+    articles_before = Article.objects.filter(source=real).count()
+
+    run("benchmark_poll", "--workers", "1")
+
+    assert Source.objects.filter(pk=real.pk).values(*POLL_FIELDS).get() == before
+    assert Article.objects.filter(source=real).count() == articles_before
+
+
+@pytest.mark.django_db
+def test_benchmark_poll_needs_load_test_sources():
+    with pytest.raises(CommandError, match="No load-test sources; run seed_load_test first."):
+        run("benchmark_poll")

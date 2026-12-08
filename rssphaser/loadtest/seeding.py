@@ -9,6 +9,7 @@ have a host under ``SOURCE_HOST_SUFFIX`` (an example domain, never contacted).
 from dataclasses import dataclass
 from datetime import timedelta
 
+from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.db import transaction
 from django.utils import timezone
 
@@ -23,6 +24,8 @@ from rssphaser.sources.services import subscribe_with_status
 USERNAME_PATTERN = r"^loadtest-[0-9]+$"
 SOURCE_HOST_SUFFIX = ".loadtest.example.org"
 SOURCE_URL = "https://feed-{number}" + SOURCE_HOST_SUFFIX + "/rss.xml"
+# Anchored, so an address that merely mentions the host (in a query string, say) is not ours.
+SOURCE_URL_PATTERN = r"^https://feed-[0-9]+\.loadtest\.example\.org/"
 SUBSCRIPTIONS_PER_USER = 200  # the design's per-workspace size (§5)
 SEEDED_ARTICLE_PREFIX = "loadtest-article-"
 BULK_BATCH_SIZE = 1000
@@ -65,11 +68,16 @@ class SeedPlan:
 
 
 def load_test_users():
-    return User.objects.filter(username__regex=USERNAME_PATTERN)
+    """Users the seed made: its name pattern and no password. A real account that happens to
+    be called ``loadtest-3`` has a password, so it is never taken for one of ours."""
+    named = User.objects.filter(username__regex=USERNAME_PATTERN)
+    return named.filter(password__startswith=UNUSABLE_PASSWORD_PREFIX)
 
 
 def load_test_sources():
-    return Source.objects.filter(display_url__contains=SOURCE_HOST_SUFFIX)
+    """Sources the seed made, by the address it stores in ``display_url`` (the subscription
+    service writes it from the address). The regex lookup works on all three databases."""
+    return Source.objects.filter(display_url__regex=SOURCE_URL_PATTERN)
 
 
 def source_url(number: int) -> str:
@@ -77,19 +85,29 @@ def source_url(number: int) -> str:
 
 
 def check_can_seed(*, allow_admin: bool) -> None:
-    """Raise SeedRefused unless the database holds nothing but load-test users (and, when
-    allowed, administrators). Runs before any write."""
-    others = User.objects.exclude(username__regex=USERNAME_PATTERN)
-    if allow_admin:
-        others = others.exclude(is_superuser=True)
-    if others.exists():
+    """Raise SeedRefused unless the database holds nothing but load-test users; with
+    ``allow_admin`` also one active superuser (the bootstrap administrator). Runs before any
+    write."""
+    others = list(User.objects.exclude(pk__in=load_test_users().values("pk")))
+    if not _only_the_administrator(others, allow_admin):
         raise SeedRefused("The database has other users; the load test seeds only an empty one.")
     if load_test_users().exists():
         raise SeedRefused("Load-test data is already there; run with --remove first.")
 
 
+def _only_the_administrator(others: list, allow_admin: bool) -> bool:
+    if not others:
+        return True
+    if not allow_admin or len(others) > 1:
+        return False
+    administrator = others[0]
+    return administrator.is_superuser and administrator.is_active
+
+
 @transaction.atomic
 def seed(plan: SeedPlan) -> None:
+    if plan.users < 1 or plan.sources < 1:
+        raise SeedRefused("--users and --sources must each be at least 1.")
     check_can_seed(allow_admin=plan.allow_admin)
     workspaces = [_create_workspace(number) for number in range(1, plan.users + 1)]
     for index, workspace in enumerate(workspaces):
