@@ -61,7 +61,10 @@ restore_dump() {
         'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; exec mariadb -uroot rssphaser_v1_import'
 }
 
-# Runs on every exit path: stop and remove the container together with its anonymous volume.
+# Stop and remove the container together with its anonymous volume. It is safe to call when
+# there is nothing to remove, and runs on every exit path (and once at the start: a run killed
+# by SIGKILL or a Docker crash leaves its container and volume, and the next run would meet a
+# server with the old random password).
 cleanup() {
     compose rm -s -f -v v1db
 }
@@ -89,6 +92,7 @@ export V1_IMPORT_PASSWORD V1_DB_PASSWORD
 
 # Set before "up" so a container that starts but never turns healthy is removed as well.
 trap cleanup EXIT
+cleanup
 compose up -d --wait v1db
 restore_dump "$DUMP"
 run_import "$OWNER" "$DRY_RUN"

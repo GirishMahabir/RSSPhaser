@@ -7,6 +7,18 @@ name: rssphaser-v2
 # inspect mariadb:11.4) when MariaDB 11.4 gets a security release.
 x-mariadb-image: &mariadb_image mariadb:11.4@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476
 
+# Shared by every service that must not gain privileges (the hardened app services and both
+# MariaDB servers).
+x-no-new-privileges: &no_new_privileges
+  - "no-new-privileges:true"
+
+# MariaDB's readiness check, shared by the database and the throwaway import server.
+x-mariadb-healthcheck: &mariadb_healthcheck
+  test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+  interval: 5s
+  timeout: 5s
+  retries: 30
+
 # Shared by all app services. A service that sets its own `environment:` replaces this map
 # wholesale (YAML merge does not combine nested maps), so web and scheduler list it again
 # with `<<:` and add their own entries.
@@ -30,8 +42,7 @@ x-hardened: &hardened
   read_only: true
   tmpfs:
     - /tmp
-  security_opt:
-    - "no-new-privileges:true"
+  security_opt: *no_new_privileges
   cap_drop:
     - ALL
   pids_limit: 256
@@ -54,16 +65,11 @@ services:
       MARIADB_PASSWORD: ${DB_PASSWORD:?}
       MARIADB_RANDOM_ROOT_PASSWORD: "1"
     # The database keeps its default capabilities (it needs them to start and drop privileges).
-    security_opt:
-      - "no-new-privileges:true"
+    security_opt: *no_new_privileges
     mem_limit: 1g
     volumes:
       - db_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
+    healthcheck: *mariadb_healthcheck
     restart: unless-stopped
 
   # A throwaway MariaDB server that holds a restored v1 dump while deploy/import-v1.sh runs
@@ -79,14 +85,9 @@ services:
       # to start, so a missing password cannot leave the server open.
       MARIADB_ROOT_PASSWORD: ${V1_IMPORT_PASSWORD:-}
       MARIADB_DATABASE: rssphaser_v1_import
-    security_opt:
-      - "no-new-privileges:true"
+    security_opt: *no_new_privileges
     mem_limit: 512m
-    healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
+    healthcheck: *mariadb_healthcheck
     restart: "no"
 
   migrate:

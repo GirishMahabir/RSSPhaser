@@ -135,18 +135,32 @@ jobs:
           # The shell runs with -e, so a failing exec stops the step before the comparison.
           out=$(docker compose --env-file .env.v2 -f compose.v2.yml exec -T web sh -c 'echo "${ADMIN_PASSWORD-unset}"')
           test "$out" = "unset" -o -z "$out"
-      - name: Import the v1 sample dump into the bootstrapped administrator
+      - name: Import the v1 sample dump (dry run, failure, real run) and check the cleanup
         run: |
-          deploy/import-v1.sh rssphaser/legacy_v1/tests/fixtures/v1-sample.sql admin
+          fixture=rssphaser/legacy_v1/tests/fixtures/v1-sample.sql
+          volumes_before=$(docker volume ls -q | sort)
+          # Nothing of the throwaway server may stay behind: no container, no volume.
+          assert_cleaned_up() {
+            services=$(docker compose --env-file .env.v2 -f compose.v2.yml --profile v1import ps -a --format '{{.Service}}')
+            ! echo "$services" | grep -x v1db
+            test "$(docker volume ls -q | sort)" = "$volumes_before"
+          }
+          guids="news-001 news-002 sec-001 sec-002 gone-001 gone-002"
+
+          deploy/import-v1.sh "$fixture" admin --dry-run
+          assert_cleaned_up
+          feed=$(curl -sS http://127.0.0.1:8000/feed.xml)
+          for dedup_id in $guids; do ! echo "$feed" | grep -F ">$dedup_id</guid>"; done
+
+          # An unknown owner fails after the dump is restored, inside the one-off web container.
+          if output=$(deploy/import-v1.sh "$fixture" nobody 2>&1); then echo "the import should have failed"; exit 1; fi
+          echo "$output" | grep -F "No user is named 'nobody'"
+          assert_cleaned_up
+
+          deploy/import-v1.sh "$fixture" admin
+          assert_cleaned_up
           feed=$(curl -fsS http://127.0.0.1:8000/feed.xml)
-          for dedup_id in news-001 news-002 sec-001 sec-002 gone-001 gone-002; do
-            echo "$feed" | grep -F "<guid isPermaLink=\"false\">$dedup_id</guid>"
-          done
-      - name: The throwaway v1 database container is gone
-        run: |
-          services=$(docker compose --env-file .env.v2 -f compose.v2.yml --profile v1import ps -a --format '{{.Service}}')
-          echo "$services"
-          ! echo "$services" | grep -x v1db
+          for dedup_id in $guids; do echo "$feed" | grep -F "<guid isPermaLink=\"false\">$dedup_id</guid>"; done
       - name: Show logs on failure
         if: failure()
         run: docker compose --env-file .env.v2 -f compose.v2.yml --profile backup logs

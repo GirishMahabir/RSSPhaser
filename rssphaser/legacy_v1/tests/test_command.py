@@ -8,6 +8,7 @@ from django.db import connections
 
 from rssphaser.accounts.models import User
 from rssphaser.articles.models import Article, InboxItem
+from rssphaser.core.models import InstanceSettings
 from rssphaser.filtering.models import Keyword
 from rssphaser.sources.models import Source, Subscription
 
@@ -47,12 +48,14 @@ def test_command_reports_counts(admin, v1_rows):
 
 def test_dry_run_and_failure_leave_no_rows(admin, v1_rows, monkeypatch):
     before = row_counts()
+    legacy_user_before = InstanceSettings.get().legacy_feed_user
 
     output = run_import("--owner", "admin", "--dry-run")
 
     assert "articles_created: 3" in output
     assert "dry run: nothing saved" in output
     assert row_counts() == before
+    assert InstanceSettings.get().legacy_feed_user == legacy_user_before
 
     def fail(*args, **kwargs):
         raise RuntimeError("injected failure after the sources")
@@ -90,6 +93,7 @@ def test_import_script_removes_the_container_on_every_exit():
     cleanup = re.search(rf"^{trap.group(1)}\(\) \{{.*?^\}}", script, re.MULTILINE | re.DOTALL)
     assert cleanup and "rm -s -f -v v1db" in cleanup.group(0)
     assert "GRANT" not in script
+    assert script.index("trap cleanup EXIT") < script.index("up -d --wait")
 
 
 def test_import_script_filters_the_database_statements_of_a_dump():
