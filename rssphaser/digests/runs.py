@@ -5,6 +5,7 @@ nothing in a run under review. Telling owners about drafts lives in `notify`.
 """
 
 from datetime import UTC, datetime
+from typing import NamedTuple
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -21,20 +22,34 @@ from rssphaser.library.models import SavedArticle
 # it only while the digest's "include summaries" option is on.
 SUMMARY_LENGTH = 300
 
-# A run never holds more than this many items: the newest ones win.
+# A run never holds more than this many items (rows saved at the very same instant stay
+# together). The oldest unsent articles go first and the rest wait for the next run.
 MAX_ITEMS_PER_RUN = 200
 
 Status = DigestRun.Status
 
 
+class Snapshot(NamedTuple):
+    items: list[DigestRunItem]
+    # `until`, or earlier when the item limit cut the window short: the next run starts there.
+    window_end: datetime
+
+
 def snapshot_items(
-    digest: Digest, since: datetime | None, until: datetime, *, unsent_only: bool = False
-) -> list[DigestRunItem]:
+    digest: Digest,
+    since: datetime | None,
+    until: datetime,
+    *,
+    unsent_only: bool = False,
+    limit: int | None = None,
+) -> Snapshot:
     """Unsaved items for the articles saved to the digest's collections in (since, until].
 
     Only collections of the digest's own workspace count, whatever is attached to the digest:
-    a collection another workspace owns is never read. Removed rows are left out. Past
-    MAX_ITEMS_PER_RUN the newest win; the result is ordered by collection name and position.
+    a collection another workspace owns is never read. Removed rows are left out. Past `limit`
+    (MAX_ITEMS_PER_RUN unless given) the oldest are taken and the window ends at the last of
+    them, so nothing is skipped; the
+    items are ordered by collection name and position.
     """
     own_collections = digest.collections.filter(workspace=digest.workspace)
     saved = SavedArticle.objects.filter(live(), collection__in=own_collections, added_at__lte=until)
@@ -42,10 +57,20 @@ def snapshot_items(
         saved = saved.filter(added_at__gt=since)
     if unsent_only:
         saved = saved.exclude(article_id__in=_frozen_article_ids(digest))
-    saved = saved.select_related("article", "collection")
-    newest = list(saved.order_by("-added_at", "-pk")[:MAX_ITEMS_PER_RUN])
-    newest.sort(key=lambda row: (row.collection.name, row.position, row.pk))
-    return [_item(row, position) for position, row in enumerate(newest)]
+    taken, window_end = _within_limit(saved, limit or MAX_ITEMS_PER_RUN, until)
+    rows = list(taken.select_related("article", "collection"))
+    rows.sort(key=lambda row: (row.collection.name, row.position, row.pk))
+    items = [_item(row, position) for position, row in enumerate(rows)]
+    return Snapshot(items, window_end)
+
+
+def _within_limit(saved, limit: int, until: datetime):
+    """The rows to take (`limit` is at least 1), and where their window ends: `until`, or the
+    added_at of the limit-th oldest row when more are waiting."""
+    cutoff = saved.order_by("added_at", "pk")[limit - 1 : limit].first()
+    if cutoff is None or not saved.filter(added_at__gt=cutoff.added_at).exists():
+        return saved, until
+    return saved.filter(added_at__lte=cutoff.added_at), cutoff.added_at
 
 
 def _frozen_article_ids(digest: Digest):
@@ -94,17 +119,17 @@ def freeze(digest: Digest, *, now: datetime | None = None) -> DigestRun | None:
 
 
 def _create_draft(digest: Digest, now: datetime) -> DigestRun | None:
-    items = snapshot_items(digest, digest.cursor, now, unsent_only=True)
-    if not items:
+    snapshot = snapshot_items(digest, digest.cursor, now, unsent_only=True)
+    if not snapshot.items:
         return None
     run = DigestRun.objects.create(
         digest=digest,
         window_start=digest.cursor,
-        window_end=now,
+        window_end=snapshot.window_end,
         subject=digest.subject,
         intro=digest.intro,
     )
-    _store_items(run, items, first_position=0)
+    _store_items(run, snapshot.items, first_position=0)
     record_event(
         "digest.drafted",
         workspace=digest.workspace,
@@ -114,13 +139,16 @@ def _create_draft(digest: Digest, now: datetime) -> DigestRun | None:
 
 
 def _extend_draft(digest: Digest, draft: DigestRun, now: datetime) -> DigestRun | None:
-    items = snapshot_items(digest, draft.window_end, now, unsent_only=True)
-    if not items:
+    room = MAX_ITEMS_PER_RUN - draft.items.count()
+    if room <= 0:
+        return None  # a full draft takes nothing more: approve or skip it first
+    snapshot = snapshot_items(digest, draft.window_end, now, unsent_only=True, limit=room)
+    if not snapshot.items:
         return None
     last = draft.items.order_by("-position").first()
     first_position = last.position + 1 if last else 0
-    _store_items(draft, items, first_position=first_position)
-    draft.window_end = now
+    _store_items(draft, snapshot.items, first_position=first_position)
+    draft.window_end = snapshot.window_end
     draft.save(update_fields=["window_end"])
     return draft
 

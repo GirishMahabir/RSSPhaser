@@ -238,10 +238,10 @@ def test_snapshot_skips_removed_foreign_and_out_of_window(workspace, collection,
     save(collection, "removed", removed_at=NOW)
     save(foreign, "foreign")
 
-    items = runs.snapshot_items(digest, None, NOW)
+    items = runs.snapshot_items(digest, None, NOW).items
 
     assert [item.title for item in items] == ["kept"]
-    assert runs.snapshot_items(digest, NOW, NOW) == []
+    assert runs.snapshot_items(digest, NOW, NOW).items == []
     assert all(isinstance(item, DigestRunItem) and item.pk is None for item in items)
 
 

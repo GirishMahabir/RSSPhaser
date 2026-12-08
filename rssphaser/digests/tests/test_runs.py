@@ -105,15 +105,39 @@ def test_freeze_takes_items_added_since_cursor_only(digest, collection, source):
     assert Event.objects.filter(kind="digest.drafted").count() == 1
 
 
-def test_first_run_takes_current_items_up_to_cap(digest, collection, source, monkeypatch):
+def test_a_capped_run_takes_the_oldest_and_the_rest_goes_in_the_next_run(
+    digest, collection, source, monkeypatch
+):
     monkeypatch.setattr(runs, "MAX_ITEMS_PER_RUN", 3)
     for number in range(5):
         add(collection, source, f"item{number}", T0 + timedelta(hours=number))
 
     run = runs.freeze(digest, now=T0 + DAY)
 
-    assert sorted(titles(run)) == ["item2", "item3", "item4"]
+    assert titles(run) == ["item0", "item1", "item2"]
     assert run.window_start is None
+    assert run.window_end == T0 + timedelta(hours=2)  # where the next run starts
+    assert approve(run)
+    digest.refresh_from_db()
+    assert digest.cursor == run.window_end
+    second = runs.freeze(digest, now=T0 + 2 * DAY)
+    assert titles(second) == ["item3", "item4"]
+    assert second.window_end == T0 + 2 * DAY
+
+
+def test_a_merge_never_grows_a_draft_past_the_cap(digest, collection, source, monkeypatch):
+    monkeypatch.setattr(runs, "MAX_ITEMS_PER_RUN", 3)
+    add(collection, source, "item0", T0)
+    draft = runs.freeze(digest, now=T0 + timedelta(minutes=30))
+    for number in range(1, 5):
+        add(collection, source, f"item{number}", T0 + timedelta(hours=number))
+
+    merged = runs.freeze(digest, now=T0 + DAY)
+
+    assert merged.pk == draft.pk
+    assert titles(merged) == ["item0", "item1", "item2"]
+    assert merged.window_end == T0 + timedelta(hours=2)
+    assert runs.freeze(digest, now=T0 + 2 * DAY) is None  # full: nothing more joins the draft
 
 
 def test_freeze_merges_into_pending_draft_keeping_choices(digest, collection, source):

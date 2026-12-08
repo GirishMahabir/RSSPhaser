@@ -38,7 +38,7 @@ class Message:
 
 def preview_items(digest: Digest, now: datetime):
     """The items the next run would hold if it were frozen at `now`."""
-    return runs.snapshot_items(digest, digest.cursor, now)
+    return runs.snapshot_items(digest, digest.cursor, now).items
 
 
 def preview_period(digest: Digest, now: datetime) -> str:
