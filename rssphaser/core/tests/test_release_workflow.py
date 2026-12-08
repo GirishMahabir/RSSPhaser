@@ -1,6 +1,8 @@
 """The release workflow, the image scan and the third-party notices script."""
 
 import importlib.metadata
+import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -76,14 +78,28 @@ def test_release_builds_both_architectures_with_sbom(release):
     assert with_["provenance"] is True
 
 
-def test_release_lowercases_the_image_owner(release_text):
-    assert "${GITHUB_REPOSITORY_OWNER,,}" in release_text
-    assert "steps.image.outputs.tags" in release_text
-
-
-def test_release_tags_latest_only_for_final_versions(release_text):
-    assert 'case "$GITHUB_REF_NAME" in' in release_text
-    assert "*-*)" in release_text
+@pytest.mark.parametrize(
+    ("ref_name", "expected_tags"),
+    [
+        ("v2.0.0", "ghcr.io/girishmahabir/rssphaser:v2.0.0,ghcr.io/girishmahabir/rssphaser:latest"),
+        ("v2.0.0-beta.1", "ghcr.io/girishmahabir/rssphaser:v2.0.0-beta.1"),
+        ("v2.1.0-rc1", "ghcr.io/girishmahabir/rssphaser:v2.1.0-rc1"),
+    ],
+)
+def test_release_tag_step_lowercases_owner_and_tags_latest_only_for_finals(
+    release, tmp_path, ref_name, expected_tags
+):
+    steps = release["jobs"]["image"]["steps"]
+    script = next(step["run"] for step in steps if step.get("id") == "image")
+    output_file = tmp_path / "github_output"
+    environment = {
+        "PATH": os.environ["PATH"],
+        "GITHUB_REF_NAME": ref_name,
+        "GITHUB_REPOSITORY_OWNER": "GirishMahabir",
+        "GITHUB_OUTPUT": str(output_file),
+    }
+    subprocess.run(["bash", "-e", "-c", script], env=environment, check=True)  # noqa: S603, S607
+    assert output_file.read_text().splitlines() == [f"tags={expected_tags}"]
 
 
 def test_ci_scans_the_built_image_for_fixable_critical_findings():
@@ -110,3 +126,52 @@ def test_notices_list_every_installed_distribution():
     ).stdout
     for distribution in importlib.metadata.distributions():
         assert distribution.metadata["Name"] in output
+
+
+@pytest.fixture(scope="module")
+def notices():
+    path = REPO_ROOT / "deploy/third_party_notices.py"
+    spec = importlib.util.spec_from_file_location("third_party_notices", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _write_dist_info(site, name, files):
+    dist_info = site / f"{name}-1.0.dist-info"
+    dist_info.mkdir(parents=True)
+    metadata = f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n" if name else ""
+    (dist_info / "METADATA").write_text(metadata)
+    records = []
+    for relative, text in files.items():
+        target = site / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+        records.append(f"{relative},,")
+    (dist_info / "RECORD").write_text("\n".join(records))
+    return importlib.metadata.PathDistribution(dist_info)
+
+
+def test_notices_read_only_declared_license_files(notices, tmp_path):
+    distribution = _write_dist_info(
+        tmp_path,
+        "demo",
+        {
+            "demo-1.0.dist-info/licenses/LICENSE": "declared in licenses",
+            "demo-1.0.dist-info/COPYING": "declared beside METADATA",
+            "demo/license.txt": "package data, not a declared licence",
+            "demo/notice_board.py": "code",
+        },
+    )
+    block = notices.notice_block(distribution)
+    assert "declared in licenses" in block
+    assert "declared beside METADATA" in block
+    assert "package data" not in block
+    assert "code" not in block.split("License:")[1]
+
+
+def test_notices_skip_a_distribution_without_a_name(notices, tmp_path, monkeypatch):
+    nameless = _write_dist_info(tmp_path, "", {})
+    named = _write_dist_info(tmp_path, "demo", {})
+    monkeypatch.setattr(importlib.metadata, "distributions", lambda: [nameless, named])
+    assert notices.distinct_distributions() == [named]

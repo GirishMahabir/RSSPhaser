@@ -7,7 +7,7 @@ Usage: python third_party_notices.py > THIRD_PARTY_NOTICES.txt
 import importlib.metadata
 import re
 
-LICENSE_FILE_NAME = re.compile(r"(licen[cs]e|copying|notice)", re.IGNORECASE)
+LICENSE_FILE_NAME = re.compile(r"^(licen[cs]e|copying|notice)", re.IGNORECASE)
 LICENSE_CLASSIFIER_PREFIX = "License :: "
 UNKNOWN = "UNKNOWN"
 SEPARATOR = "=" * 72
@@ -29,13 +29,19 @@ def license_summary(metadata):
     return "; ".join(classifiers) or UNKNOWN
 
 
+def is_declared_license_file(path):
+    """True for files in `<name>.dist-info/licenses/` or licence files directly in `.dist-info`."""
+    parts = path.parts
+    if len(parts) < 2 or not parts[0].endswith(".dist-info"):
+        return False
+    if parts[1] == "licenses":
+        return len(parts) > 2
+    return len(parts) == 2 and bool(LICENSE_FILE_NAME.match(path.name))
+
+
 def license_texts(distribution):
-    """The text of every licence file the distribution ships, in file-name order."""
-    paths = [
-        path
-        for path in distribution.files or []
-        if LICENSE_FILE_NAME.search(path.name) and path.suffix != ".py"
-    ]
+    """The text of every licence file the distribution declares, in file-name order."""
+    paths = [path for path in distribution.files or [] if is_declared_license_file(path)]
     files = [distribution.locate_file(path) for path in sorted(paths)]
     return [file.read_bytes().decode(errors="replace").strip() for file in files if file.is_file()]
 
@@ -57,7 +63,9 @@ def distinct_distributions():
     """One distribution per name, sorted by lower-cased name."""
     by_name = {}
     for distribution in importlib.metadata.distributions():
-        by_name.setdefault(distribution.metadata["Name"].lower(), distribution)
+        name = distribution.metadata.get("Name")
+        if name:  # a broken metadata directory has no Name; there is nothing to list
+            by_name.setdefault(name.lower(), distribution)
     return [by_name[name] for name in sorted(by_name)]
 
 
