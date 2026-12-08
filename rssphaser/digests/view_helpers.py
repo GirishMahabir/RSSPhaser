@@ -1,5 +1,6 @@
 """What the digest views share."""
 
+from django.contrib import messages
 from django.http import HttpResponse
 from django.utils.csp import CSP
 from django.utils.translation import gettext as _
@@ -7,6 +8,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.csp import csp_override
 
 from rssphaser.accounts.models import Workspace
+from rssphaser.core.audit import AuditAction, record
 from rssphaser.digests import message
 from rssphaser.digests.permissions import digest_workspace_or_404
 
@@ -49,3 +51,31 @@ def preview_body(digest, items, *, intro: str, subject: str, period: str) -> Htt
         period=period,
     )
     return HttpResponse(msg.html)
+
+
+def send_test_and_report(request, workspace, digest, items, *, intro, subject, period) -> None:
+    """Email the email built from `items` to the signed-in user only (never to recipients, never
+    via the outbox) and tell them the result as a message."""
+    user = request.user
+    if not user.email:
+        messages.error(request, _("Your account has no email address, so no test was sent."))
+        return
+    msg = message.build(
+        digest,
+        items,
+        intro=intro,
+        subject=subject,
+        recipient_name=user.display_name or user.get_username(),
+        unsubscribe_url=None,
+        period=period,
+    )
+    if not message.send_message(msg, to=user.email):
+        messages.error(request, _("The test could not be sent. Check the email settings."))
+        return
+    record(
+        AuditAction.DIGEST_TEST_SENT,
+        request=request,
+        target=f"digest:{digest.pk}",
+        workspace=workspace,
+    )
+    messages.success(request, _("A test was sent to your email address."))

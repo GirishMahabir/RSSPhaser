@@ -181,23 +181,27 @@ def move_down(saved: SavedArticle) -> None:
 
 
 def _move_by_one(saved: SavedArticle, step: int) -> None:
-    """Move the row one place in the direction of `step` among the visible rows; at either end
-    nothing happens. Positions are renumbered, not swapped, so rows that share a position (two
-    saves racing for the next slot) can be ordered too."""
+    """Move the row one place in the direction of `step` among the visible rows."""
     with transaction.atomic():
-        rows = list(_in_order(saved.collection))
-        ids = [row.pk for row in rows]
-        if saved.pk not in ids:
-            return
-        old_index = ids.index(saved.pk)
-        new_index = old_index + step
-        if not 0 <= new_index < len(rows):
-            return
-        rows.insert(new_index, rows.pop(old_index))
-        _renumber(rows)
+        move_within(list(_in_order(saved.collection)), saved.pk, step)
 
 
-def _renumber(rows: list[SavedArticle]) -> None:
+def move_within(rows: list, pk: int, step: int) -> None:
+    """Move the row `pk` one place in the direction of `step` among `rows` (in display order);
+    at either end nothing happens. Positions are renumbered, not swapped, so rows that share a
+    position (two saves racing for the next slot) can be ordered too. Digest runs reuse this."""
+    ids = [row.pk for row in rows]
+    if pk not in ids:
+        return
+    old_index = ids.index(pk)
+    new_index = old_index + step
+    if not 0 <= new_index < len(rows):
+        return
+    rows.insert(new_index, rows.pop(old_index))
+    renumber(rows)
+
+
+def renumber(rows: list) -> None:
     """Give the rows the positions 1, 2, 3... in the given order; unchanged rows are not saved."""
     for position, row in enumerate(rows, start=1):
         if row.position != position:

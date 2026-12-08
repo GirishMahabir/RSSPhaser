@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load i18n tz %}
+{% block title %}{% translate "Runs" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% blocktranslate with name=digest.name %}Runs of {{ name }}{% endblocktranslate %}</h1>
+</div>
+<section class="panel" aria-labelledby="runs-heading">
+  <div class="panel-head"><h2 id="runs-heading">{% translate "Runs" %}</h2></div>
+  <table>
+    <caption class="sr">{% translate "Runs of this digest, newest first" %}</caption>
+    <thead><tr>
+      <th scope="col">{% translate "Created" %}</th>
+      <th scope="col">{% translate "State" %}</th>
+      <th scope="col">{% translate "Articles" %}</th>
+      <th scope="col"><span class="sr">{% translate "Actions" %}</span></th>
+    </tr></thead>
+    <tbody>
+      {% for run in runs %}
+      <tr>
+        <td>{% timezone digest.time_zone %}{{ run.created_at|date:"j M Y H:i" }}{% endtimezone %}</td>
+        <td>{{ run.get_status_display }}</td>
+        <td class="num-cell">{{ run.included_count }}</td>
+        <td><a href="{% url 'run_review' slug=workspace.slug run_pk=run.pk %}">{% if run.status == "draft" %}{% translate "Review" %}{% else %}{% translate "Delivery history" %}{% endif %}</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4" class="empty">{% translate "No runs yet." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="actions">
+    <a href="{% url 'digest_edit' slug=workspace.slug pk=digest.pk %}">{% translate "Back to the digest" %}</a>
+  </div>
+</section>
+{% endblock %}

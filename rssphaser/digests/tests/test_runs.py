@@ -358,7 +358,7 @@ def test_review_mode_notifies_owners_and_reminds_once_after_48_hours(
     assert run.status == "draft"
     assert OutboundEmail.objects.count() == 0
     assert [m.to for m in mail.outbox] == [["alice@example.test"]]
-    assert f"/{digest.pk}/" in mail.outbox[0].body
+    assert f"/digests/runs/{run.pk}/" in mail.outbox[0].body
 
     created = run.created_at
     assert notify.send_reminders(now=created + timedelta(hours=47)) == 0

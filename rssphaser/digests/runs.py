@@ -14,7 +14,7 @@ from rssphaser.core import audit, quotas
 from rssphaser.core.audit import AuditAction
 from rssphaser.core.services import record_event
 from rssphaser.digests.models import Digest, DigestRun, DigestRunItem, OutboundEmail
-from rssphaser.library.items import live
+from rssphaser.library.items import live, move_within
 from rssphaser.library.models import SavedArticle
 
 # How much of an article's plain text a summary shows.
@@ -213,6 +213,40 @@ def send_now(
             raise
         return winner
     return run
+
+
+def ordered_items(run: DigestRun) -> list[DigestRunItem]:
+    return list(run.items.order_by("position", "pk"))
+
+
+def toggle_item(run: DigestRun, item: DigestRunItem) -> bool:
+    """Tick or untick an item; False (nothing changed) once the run is no longer a draft."""
+    with transaction.atomic():
+        if not _lock_draft(run):
+            return False
+        item.refresh_from_db()
+        item.included = not item.included
+        item.save(update_fields=["included"])
+    return True
+
+
+def move_item(run: DigestRun, item: DigestRunItem, step: int) -> bool:
+    """Move an item one place (-1 up, 1 down); False once the run is no longer a draft."""
+    with transaction.atomic():
+        if not _lock_draft(run):
+            return False
+        move_within(ordered_items(run), item.pk, step)
+    return True
+
+
+def set_intro(run: DigestRun, intro: str) -> bool:
+    """Replace the run's introduction; False once the run is no longer a draft."""
+    with transaction.atomic():
+        if not _lock_draft(run):
+            return False
+        DigestRun.objects.filter(pk=run.pk).update(intro=intro)
+        run.intro = intro
+    return True
 
 
 def drop_stale_items(run: DigestRun) -> None:

@@ -280,6 +280,19 @@ def test_inbox_page_has_a_constant_number_of_queries(
         assert logged_in.get(inbox_url(workspace)).status_code == 200
 
 
+@pytest.mark.usefixtures("digests_on")
+def test_inbox_page_has_a_constant_number_of_queries_with_digests_on(
+    logged_in, workspace, subscription, django_assert_max_num_queries
+):
+    for n in range(30):
+        add_item(workspace, subscription, f"q{n}", matched_terms=["a", "b"])
+    logged_in.get(inbox_url(workspace))
+    # The 13 above, plus 2 for the collections switch being on, 1 for the owner/admin rule of
+    # the Digests entry and 2 for the navigation badges (drafts waiting, failing sources).
+    with django_assert_max_num_queries(18):
+        assert logged_in.get(inbox_url(workspace)).status_code == 200
+
+
 def test_the_page_shows_chips_source_score_and_the_unread_marker(
     logged_in, workspace, subscription
 ):

@@ -1,0 +1,40 @@
+{% load i18n %}
+{# The items of a draft; the move and tick controls swap this whole section. #}
+<section id="items" aria-labelledby="items-h">
+  <h2 id="items-h" class="h2-small">{% translate "Articles" %}</h2>
+  <p class="hint">{% translate "Unticked articles are left out of the email." %}</p>
+  <ul class="items">
+    {% for item in items %}
+    <li id="item-{{ item.pk }}" class="item{% if not item.included %} off{% endif %}">
+      <div class="order">
+        <form method="post" action="{% url 'run_item_up' slug=workspace.slug run_pk=run.pk item_pk=item.pk %}"
+              hx-post="{% url 'run_item_up' slug=workspace.slug run_pk=run.pk item_pk=item.pk %}" hx-target="#items" hx-swap="outerHTML">{% csrf_token %}
+          <button type="submit" class="ghost" aria-label="{% blocktranslate with title=item.title %}Move up: {{ title }}{% endblocktranslate %}">{% translate "Up" %}</button>
+        </form>
+        <form method="post" action="{% url 'run_item_down' slug=workspace.slug run_pk=run.pk item_pk=item.pk %}"
+              hx-post="{% url 'run_item_down' slug=workspace.slug run_pk=run.pk item_pk=item.pk %}" hx-target="#items" hx-swap="outerHTML">{% csrf_token %}
+          <button type="submit" class="ghost" aria-label="{% blocktranslate with title=item.title %}Move down: {{ title }}{% endblocktranslate %}">{% translate "Down" %}</button>
+        </form>
+      </div>
+      <div class="item-body">
+        <form method="post" action="{% url 'run_item_toggle' slug=workspace.slug run_pk=run.pk item_pk=item.pk %}"
+              hx-post="{% url 'run_item_toggle' slug=workspace.slug run_pk=run.pk item_pk=item.pk %}" hx-trigger="change" hx-target="#items" hx-swap="outerHTML">{% csrf_token %}
+          <label>
+            <input type="checkbox" {% if item.included %}checked{% endif %}>
+            <span class="item-title">{{ item.title }}</span>
+          </label>
+          <button type="submit" class="ghost">{% if item.included %}{% translate "Leave out" %}{% else %}{% translate "Include" %}{% endif %}</button>
+        </form>
+        <p class="item-meta">
+          {% if item.source_label %}<span>{{ item.source_label }}</span>{% endif %}
+          {% if item.published_at %}<span>{{ item.published_at|date:"j M Y" }}</span>{% endif %}
+          <span>{{ item.collection_name }}</span>
+        </p>
+        {% if item.client_note %}<p class="note"><b>{% translate "Client note" %}</b>{{ item.client_note }}</p>{% endif %}
+      </div>
+    </li>
+    {% empty %}
+    <li class="item"><p class="hint">{% translate "This draft has no articles." %}</p></li>
+    {% endfor %}
+  </ul>
+</section>

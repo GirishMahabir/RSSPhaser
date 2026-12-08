@@ -3,7 +3,7 @@ from django.http import Http404
 from rssphaser.accounts.models import Workspace
 from rssphaser.accounts.permissions import workspace_role_or_404
 from rssphaser.core.models import InstanceSettings
-from rssphaser.digests.models import Contact, Digest
+from rssphaser.digests.models import Contact, Digest, DigestRun, DigestRunItem
 
 
 def digests_enabled_or_404() -> None:
@@ -21,6 +21,22 @@ def digest_workspace_or_404(user, slug: str) -> Workspace:
 
 def digest_or_404(workspace: Workspace, pk: int) -> Digest:
     return _in_workspace_or_404(Digest, workspace, pk)
+
+
+def run_or_404(workspace: Workspace, pk: int) -> DigestRun:
+    """A run of one of the workspace's own digests."""
+    runs = DigestRun.objects.filter(digest__workspace=workspace, pk=pk)
+    run = runs.select_related("digest").first()
+    if run is None:
+        raise Http404
+    return run
+
+
+def run_item_or_404(run: DigestRun, pk: int) -> DigestRunItem:
+    item = run.items.filter(pk=pk).first()
+    if item is None:
+        raise Http404
+    return item
 
 
 def contact_or_404(workspace: Workspace, pk: int) -> Contact:

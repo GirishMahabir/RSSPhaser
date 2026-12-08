@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load i18n tz %}
+{% block title %}{% translate "Delivery history" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% blocktranslate with name=digest.name %}Delivery of {{ name }}{% endblocktranslate %}</h1>
+  <p>{{ period }} · {{ run.get_status_display }}</p>
+</div>
+<section class="panel" aria-labelledby="delivery-heading">
+  <div class="panel-head"><h2 id="delivery-heading">{% translate "Recipients" %}</h2></div>
+  <table>
+    <caption class="sr">{% translate "Delivery to each recipient" %}</caption>
+    <thead><tr>
+      <th scope="col">{% translate "Address" %}</th>
+      <th scope="col">{% translate "Status" %}</th>
+      <th scope="col">{% translate "Attempts" %}</th>
+      <th scope="col">{% translate "Sent" %}</th>
+      <th scope="col">{% translate "Error" %}</th>
+    </tr></thead>
+    <tbody>
+      {% for email in emails %}
+      <tr>
+        <td>{{ email.email }}</td>
+        <td>{{ email.get_status_display }}</td>
+        <td class="num-cell">{{ email.attempts }}</td>
+        <td>{% if email.sent_at %}{% timezone digest.time_zone %}{{ email.sent_at|date:"j M Y H:i" }}{% endtimezone %}{% endif %}</td>
+        <td>{{ email.error }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="empty">{% translate "No emails were queued for this run." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="actions">
+    <a href="{% url 'digest_runs' slug=workspace.slug pk=digest.pk %}">{% translate "All runs" %}</a>
+  </div>
+</section>
+{% endblock %}

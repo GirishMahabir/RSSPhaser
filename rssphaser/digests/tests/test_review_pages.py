@@ -1,0 +1,283 @@
+import uuid
+from datetime import UTC, datetime
+
+import pytest
+from django.core import mail
+from django.urls import reverse
+
+from rssphaser.accounts.models import User
+from rssphaser.articles.models import Article
+from rssphaser.core.audit import AuditAction
+from rssphaser.core.models import AuditEntry, InstanceSettings
+from rssphaser.digests import runs, services
+from rssphaser.digests.models import Contact, DigestRun, OutboundEmail
+from rssphaser.library.models import Collection, SavedArticle
+from rssphaser.sources.models import Source
+
+pytestmark = pytest.mark.usefixtures("digests_on")
+
+HTMX = {"HTTP_HX_REQUEST": "true"}
+NOW = datetime(2030, 3, 8, 8, tzinfo=UTC)
+
+
+@pytest.fixture
+def owner(db):
+    return User.objects.create_user("alice", email="alice@example.test")
+
+
+@pytest.fixture
+def workspace(owner):
+    return owner.personal_workspace
+
+
+@pytest.fixture
+def digest(workspace):
+    collection = Collection.objects.create(workspace=workspace, name="Reading")
+    contact = Contact.objects.create(workspace=workspace, name="Reader", email="r@example.test")
+    source = Source.objects.create(kind="rss", config={}, fetch_key="a" * 64)
+    for title in ("One", "Two", "Three"):
+        article = Article.objects.create(
+            source=source, dedup_id=title, title=title, content_hash="b" * 64
+        )
+        SavedArticle.objects.create(collection=collection, article=article)
+    return services.save_digest(
+        workspace,
+        name="Weekly",
+        collections=[collection],
+        recipients=[contact],
+        schedule="manual",
+        send_time=datetime(2026, 1, 1, 8).time(),
+        weekday=0,
+        day_of_month=1,
+        time_zone="UTC",
+        mode="review",
+        subject="News",
+        intro="",
+        include_summaries=False,
+        reply_to=None,
+    )
+
+
+@pytest.fixture
+def run(digest):
+    return runs.freeze(digest, now=NOW)
+
+
+def url(name, workspace, *args):
+    return reverse(name, args=[workspace.slug, *args])
+
+
+def titles_in_order(run):
+    return [item.title for item in run.items.order_by("position", "pk")]
+
+
+def item_url(name, workspace, run, title):
+    item = run.items.get(title=title)
+    return url(name, workspace, run.pk, item.pk)
+
+
+def test_review_toggles_reorders_and_edits_intro_in_place(client, owner, workspace, run):
+    client.force_login(owner)
+    page = client.get(url("run_review", workspace, run.pk)).content.decode()
+    assert "One" in page and "Approve, send" in page
+    first = titles_in_order(run)[0]
+
+    response = client.post(item_url("run_item_toggle", workspace, run, first), **HTMX)
+    assert response.status_code == 200
+    assert 'id="items"' in response.content.decode()
+    assert "<html" not in response.content.decode()
+    assert run.items.get(title=first).included is False
+
+    before = titles_in_order(run)
+    last = before[-1]
+    client.post(item_url("run_item_up", workspace, run, last), **HTMX)
+    client.post(item_url("run_item_down", workspace, run, first), **HTMX)
+    order = titles_in_order(run)
+    assert order == [last, first, before[1]]
+    assert sorted(run.items.values_list("position", flat=True)) == [1, 2, 3]
+
+    plain = client.post(item_url("run_item_toggle", workspace, run, first))
+    assert plain.status_code == 302
+    assert run.items.get(title=first).included is True
+
+    client.post(url("run_intro", workspace, run.pk), {"intro": "Two flaws this week."})
+    run.refresh_from_db()
+    assert run.intro == "Two flaws this week."
+    assert (
+        "Two flaws this week." in client.get(url("run_review", workspace, run.pk)).content.decode()
+    )
+
+
+def test_item_actions_on_a_handled_run_are_refused_without_change(client, owner, workspace, run):
+    client.force_login(owner)
+    runs.skip(run, by=owner)
+    title = titles_in_order(run)[0]
+
+    response = client.post(item_url("run_item_toggle", workspace, run, title), follow=True)
+
+    assert response.status_code == 200
+    assert run.items.get(title=title).included is True
+    assert "no longer a draft" in response.content.decode()
+    client.post(url("run_intro", workspace, run.pk), {"intro": "late"})
+    run.refresh_from_db()
+    assert run.intro == ""
+
+
+def test_approve_and_skip_from_the_review_page(client, owner, workspace, digest, run):
+    client.force_login(owner)
+    token = uuid.uuid4()
+
+    response = client.post(url("run_approve", workspace, run.pk), {"request_token": token})
+    assert response.status_code == 302
+    run.refresh_from_db()
+    assert run.status == "queued"
+    assert OutboundEmail.objects.filter(run=run).count() == 1
+    assert AuditEntry.objects.filter(action=AuditAction.DIGEST_APPROVED).count() == 1
+
+    again = client.post(
+        url("run_approve", workspace, run.pk), {"request_token": token}, follow=True
+    )
+    assert OutboundEmail.objects.filter(run=run).count() == 1
+    assert "already" in again.content.decode()
+
+    second = runs.freeze(digest, now=NOW)
+    assert second is None
+    skipped = DigestRun.objects.create(digest=digest, window_end=NOW, subject="s")
+    client.post(url("run_skip", workspace, skipped.pk), {"request_token": uuid.uuid4()})
+    skipped.refresh_from_db()
+    assert skipped.status == "skipped"
+
+
+def test_approve_over_the_daily_limit_shows_the_message(client, owner, workspace, run):
+    InstanceSettings.objects.update(quota_digest_emails_per_day=1)
+    run.digest.recipients.create(
+        contact=Contact.objects.create(workspace=workspace, name="B", email="b@example.test")
+    )
+    client.force_login(owner)
+
+    response = client.post(
+        url("run_approve", workspace, run.pk), {"request_token": uuid.uuid4()}, follow=True
+    )
+
+    assert "limited to 1 digest emails a day" in response.content.decode()
+    run.refresh_from_db()
+    assert run.status == "draft"
+
+
+def test_run_of_another_digest_or_workspace_is_404(client, owner, workspace, run):
+    stranger = User.objects.create_user("bob", email="bob@example.test")
+    theirs = stranger.personal_workspace
+    client.force_login(owner)
+    item = run.items.first()
+    token = {"request_token": uuid.uuid4()}
+
+    assert client.get(url("run_review", theirs, run.pk)).status_code == 404
+    assert client.get(url("run_preview_body", theirs, run.pk)).status_code == 404
+    assert client.post(url("run_approve", theirs, run.pk), token).status_code == 404
+    assert client.post(url("run_skip", theirs, run.pk), token).status_code == 404
+    assert client.post(url("run_intro", theirs, run.pk), {"intro": "x"}).status_code == 404
+    assert client.post(url("run_item_toggle", theirs, run.pk, item.pk)).status_code == 404
+    assert client.get(url("digest_runs", theirs, run.digest_id)).status_code == 404
+    assert client.get(url("run_review", workspace, run.pk + 999)).status_code == 404
+    assert client.post(url("run_item_toggle", workspace, run.pk, item.pk + 999)).status_code == 404
+    run.refresh_from_db()
+    assert run.status == "draft"
+
+    other = Collection.objects.create(workspace=theirs, name="Theirs")
+    foreign = services.save_digest(
+        theirs,
+        name="Theirs",
+        collections=[other],
+        recipients=[],
+        schedule="manual",
+        send_time=datetime(2026, 1, 1, 8).time(),
+        weekday=0,
+        day_of_month=1,
+        time_zone="UTC",
+        mode="review",
+        subject="s",
+        intro="",
+        include_summaries=False,
+        reply_to=None,
+    )
+    foreign_run = DigestRun.objects.create(digest=foreign, window_end=NOW, subject="s")
+    assert client.get(url("run_review", workspace, foreign_run.pk)).status_code == 404
+
+
+def test_delivery_history_shows_each_recipient(client, owner, workspace, run):
+    client.force_login(owner)
+    runs.approve(run, by=owner, request_token=uuid.uuid4(), now=NOW)
+    row = OutboundEmail.objects.get(run=run)
+    row.status = "failed"
+    row.attempts = 3
+    row.error = "Mailbox full"
+    row.save()
+
+    page = client.get(url("run_review", workspace, run.pk)).content.decode()
+
+    assert "r@example.test" in page
+    assert "Failed" in page and "Mailbox full" in page
+    assert "Approve, send" not in page
+    listing = client.get(url("digest_runs", workspace, run.digest_id)).content.decode()
+    assert url("run_review", workspace, run.pk) in listing
+
+
+def test_review_preview_shows_only_included_items_of_the_run(client, owner, workspace, run):
+    client.force_login(owner)
+    run.items.filter(title="Two").update(included=False)
+
+    body = client.get(url("run_preview_body", workspace, run.pk))
+
+    assert body.status_code == 200
+    html = body.content.decode()
+    assert "One" in html and "Three" in html and "Two" not in html
+    assert "sandbox" in client.get(url("run_review", workspace, run.pk)).content.decode()
+
+
+def test_send_test_from_the_review_page_goes_to_me_only(client, owner, workspace, run):
+    client.force_login(owner)
+    client.post(url("run_test_send", workspace, run.pk))
+    assert [m.to for m in mail.outbox] == [["alice@example.test"]]
+
+
+def test_send_now_from_editor_is_idempotent(client, owner, workspace, digest):
+    client.force_login(owner)
+    editor = client.get(url("digest_edit", workspace, digest.pk)).content.decode()
+    assert url("digest_send_now", workspace, digest.pk) in editor
+    token = {"request_token": uuid.uuid4()}
+
+    first = client.post(url("digest_send_now", workspace, digest.pk), token)
+    second = client.post(url("digest_send_now", workspace, digest.pk), token)
+
+    assert DigestRun.objects.filter(digest=digest).count() == 1
+    assert OutboundEmail.objects.count() == 1
+    assert first["Location"] == second["Location"]
+    run = DigestRun.objects.get()
+    assert first["Location"] == url("run_review", workspace, run.pk)
+    assert AuditEntry.objects.filter(action=AuditAction.DIGEST_SENT_NOW).count() == 1
+
+
+def test_send_now_with_nothing_new_says_so(client, owner, workspace, digest):
+    client.force_login(owner)
+    runs.send_now(digest, by=owner, request_token=uuid.uuid4(), now=NOW)
+
+    response = client.post(
+        url("digest_send_now", workspace, digest.pk), {"request_token": uuid.uuid4()}, follow=True
+    )
+
+    assert "Nothing new to send" in response.content.decode()
+    assert DigestRun.objects.count() == 1
+
+
+def test_review_is_for_owners_only(client, workspace, run):
+    outsider = User.objects.create_user("carol", email="c@example.test")
+    client.force_login(outsider)
+    assert client.get(url("run_review", workspace, run.pk)).status_code == 404
+
+
+def test_owner_notification_links_to_the_review_page(workspace, run):
+    from rssphaser.digests import notify
+
+    notify.notify_owners(run)
+
+    assert url("run_review", workspace, run.pk) in mail.outbox[0].body

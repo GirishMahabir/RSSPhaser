@@ -1,3 +1,5 @@
+import uuid
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -7,7 +9,6 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods, require_POST
 
-from rssphaser.core.audit import AuditAction, record
 from rssphaser.core.throttle import DIGEST_TEST, throttled
 from rssphaser.core.view_helpers import report_refused
 from rssphaser.digests import message, services
@@ -18,6 +19,7 @@ from rssphaser.digests.view_helpers import (
     framed_by_this_site,
     load_workspace,
     preview_body,
+    send_test_and_report,
 )
 
 
@@ -41,6 +43,7 @@ def _render_editor(request, workspace, form, digest=None):
         "form": form,
         "digest": digest,
         "schedule_words": services.schedule_words(digest) if digest else "",
+        "send_token": uuid.uuid4(),
         "nav_section": NAV_SECTION,
     }
     return render(request, "digests/editor.html", context)
@@ -146,31 +149,14 @@ def digest_test_send(request, slug, pk):
     """Email the preview to the signed-in user only: never to recipients, never via the outbox."""
     workspace = load_workspace(request, slug)
     digest = digest_or_404(workspace, pk)
-    if not request.user.email:
-        messages.error(request, _("Your account has no email address, so no test was sent."))
-    elif _send_test(request, digest):
-        record(
-            AuditAction.DIGEST_TEST_SENT,
-            request=request,
-            target=f"digest:{digest.pk}",
-            workspace=workspace,
-        )
-        messages.success(request, _("A test was sent to your email address."))
-    else:
-        messages.error(request, _("The test could not be sent. Check the email settings."))
-    return redirect("digest_edit", slug=slug, pk=pk)
-
-
-def _send_test(request, digest) -> bool:
     now = timezone.now()
-    user = request.user
-    msg = message.build(
+    send_test_and_report(
+        request,
+        workspace,
         digest,
         message.preview_items(digest, now),
         intro=digest.intro,
         subject=digest.subject,
-        recipient_name=user.display_name or user.get_username(),
-        unsubscribe_url=None,
         period=message.preview_period(digest, now),
     )
-    return message.send_message(msg, to=user.email)
+    return redirect("digest_edit", slug=slug, pk=pk)

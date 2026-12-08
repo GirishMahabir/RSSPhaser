@@ -150,3 +150,14 @@ class DigestForm(forms.Form):
             instance=self.instance,
             taken_message=_("This workspace already has a digest with that name."),
         )
+
+
+class TokenForm(forms.Form):
+    """The one-time token an approve, skip or send-now form carries, so a repeated submit does
+    nothing twice."""
+
+    request_token = forms.UUIDField()
+
+
+class IntroForm(forms.Form):
+    intro = forms.CharField(max_length=2000, required=False)

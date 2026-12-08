@@ -49,6 +49,12 @@
       {% csrf_token %}
       <button type="submit">{% translate "Send a test to me" %}</button>
     </form>
+    <form method="post" action="{% url 'digest_send_now' slug=workspace.slug pk=digest.pk %}">
+      {% csrf_token %}
+      <input type="hidden" name="request_token" value="{{ send_token }}">
+      <button type="submit">{% translate "Send now" %}</button>
+    </form>
+    <a href="{% url 'digest_runs' slug=workspace.slug pk=digest.pk %}">{% translate "Runs" %}</a>
   </div>
 </section>
 {% endif %}

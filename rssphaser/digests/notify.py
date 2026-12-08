@@ -68,8 +68,7 @@ def _remind(run: DigestRun, now: datetime) -> int:
 def _mail_owners(run: DigestRun, title: str, template: str, extra: dict) -> int:
     """Email each owner; returns how many messages went out."""
     digest = run.digest
-    # Task 9 adds the review page (run_review); until then the editor is the closest page.
-    path = reverse("digest_edit", args=[digest.workspace.slug, digest.pk])
+    path = reverse("run_review", args=[digest.workspace.slug, run.pk])
     context = {"digest": digest, "run": run, "review_url": mail.absolute_url(path), **extra}
     text = render_to_string(f"digests/email/{template}.txt", context)
     addresses = owner_emails(digest.workspace)

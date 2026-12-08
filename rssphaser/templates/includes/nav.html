@@ -16,6 +16,12 @@
     {# `and` stops at the first false operand, so the role query runs only when digests are on. #}
     {% if workspace and digests_enabled and workspace.pk in digest_workspace_ids %}
     <a href="{% url 'digest_list' slug=workspace.slug %}" {% if nav_section == "digests" %}class="active" aria-current="page"{% endif %}>{% translate "Digests" %}</a>
+    {% if drafts_waiting %}
+    <a class="badge accent" href="{% url 'digest_list' slug=workspace.slug %}">{% blocktranslate count count=drafts_waiting %}{{ count }} draft waiting{% plural %}{{ count }} drafts waiting{% endblocktranslate %}</a>
+    {% endif %}
+    {% if failing_sources_count %}
+    <a class="badge" href="{% url 'source_list' slug=workspace.slug %}">{% blocktranslate count count=failing_sources_count %}{{ count }} failing source{% plural %}{{ count }} failing sources{% endblocktranslate %}</a>
+    {% endif %}
     {% endif %}
     <a href="{% url 'feed_settings' %}" {% if nav_section == "feed_links" %}class="active" aria-current="page"{% endif %}>{% translate "Feed links" %}</a>
     <a href="{% url 'account_settings' %}" {% if nav_section == "account" %}class="active" aria-current="page"{% endif %}>{% translate "Account" %}</a>
