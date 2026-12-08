@@ -1,7 +1,9 @@
 import uuid
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 import pytest
+from django.core import signing
 from django.test import Client
 from django.urls import resolve
 
@@ -90,8 +92,7 @@ def test_unsubscribe_page_confirms_then_unsubscribes(recipient):
     recipient.refresh_from_db()
     assert recipient.unsubscribed_at is None
 
-    token = client.cookies["csrftoken"].value
-    done = client.post(path, {"csrfmiddlewaretoken": token})
+    done = client.post(path)
 
     assert done.status_code == 200
     assert "You will no longer receive this digest" in done.content.decode()
@@ -109,15 +110,28 @@ def test_second_unsubscribe_keeps_the_first_time(recipient):
     assert DigestRecipient.objects.get(pk=recipient.pk).unsubscribed_at == first
 
 
-def test_one_click_post_unsubscribes_without_csrf(recipient):
+@pytest.mark.parametrize("content_type", [None, "application/x-www-form-urlencoded"])
+def test_one_click_post_unsubscribes_without_csrf(recipient, content_type):
     client = Client(enforce_csrf_checks=True)
+    options = {"content_type": content_type} if content_type else {}
+    body = {"List-Unsubscribe": "One-Click"}
+    if content_type:
+        body = "List-Unsubscribe=One-Click"
 
-    response = client.post(
-        path_for(recipient), "List-Unsubscribe=One-Click", content_type="text/plain"
-    )
+    response = client.post(path_for(recipient), body, **options)
 
     assert response.status_code == 200
     assert response.content == b""
+    recipient.refresh_from_db()
+    assert recipient.unsubscribed_at is not None
+
+
+def test_one_click_works_with_digests_switched_off(recipient):
+    InstanceSettings.objects.update(digests_enabled=False)
+
+    response = Client().post(path_for(recipient), {"List-Unsubscribe": "One-Click"})
+
+    assert response.status_code == 200
     recipient.refresh_from_db()
     assert recipient.unsubscribed_at is not None
 
@@ -147,7 +161,7 @@ def test_bad_token_is_404(recipient):
 def test_url_for_resolves_to_the_view(recipient):
     url = unsubscribe.url_for(recipient)
 
-    match = resolve("/" + url.split("/", 3)[3])
+    match = resolve(urlsplit(url).path)
 
     assert match.url_name == "digest_unsubscribe"
 
@@ -168,11 +182,50 @@ def test_unsubscribed_recipient_is_skipped_by_future_runs(digest, collection, re
     assert list(emails.values_list("email", flat=True)) == ["two@example.test"]
 
 
-def test_unsubscribe_is_throttled(recipient):
+def test_bad_tokens_are_throttled(recipient):
     client = Client()
-    path = path_for(recipient)
 
-    codes = [client.get(path).status_code for _ in range(31)]
+    codes = [client.get("/u/bad-token/").status_code for _ in range(31)]
 
-    assert codes[:30] == [200] * 30
+    assert codes[:30] == [404] * 30
     assert codes[-1] == 429
+
+
+def test_valid_tokens_are_never_throttled(recipient):
+    client = Client()
+
+    codes = [client.get(path_for(recipient)).status_code for _ in range(40)]
+
+    assert set(codes) == {200}
+
+
+def test_token_of_a_deleted_recipient_is_404(recipient):
+    path = path_for(recipient)
+    recipient.delete()
+
+    assert Client().get(path).status_code == 404
+
+
+def test_token_with_another_salt_is_404(recipient):
+    token = signing.dumps(recipient.pk, salt="something.else")
+
+    assert Client().get(f"/u/{token}/").status_code == 404
+
+
+def test_other_methods_are_refused(recipient):
+    client = Client()
+
+    assert client.put(path_for(recipient)).status_code == 405
+    assert client.head(path_for(recipient)).status_code == 200
+    recipient.refresh_from_db()
+    assert recipient.unsubscribed_at is None
+
+
+def test_already_unsubscribed_page_has_no_button(recipient):
+    client = Client()
+    client.post(path_for(recipient))
+
+    content = client.get(path_for(recipient)).content.decode()
+
+    assert "already unsubscribed" in content
+    assert "<button" not in content

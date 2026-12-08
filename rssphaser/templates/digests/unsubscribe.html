@@ -5,10 +5,15 @@
 <div class="page-head">
   <p class="eyebrow">{{ brand }}</p>
   <h1>{% translate "Unsubscribe" %}</h1>
+  {% if already_unsubscribed %}
+  <p>{% blocktranslate %}You are already unsubscribed from the digest "{{ digest_name }}" from {{ brand }}.{% endblocktranslate %}</p>
+  {% else %}
   <p>{% blocktranslate %}Do you want to stop receiving the digest "{{ digest_name }}" from {{ brand }}?{% endblocktranslate %}</p>
+  {% endif %}
 </div>
+{% if not already_unsubscribed %}
 <form method="post">
-  {% csrf_token %}
   <button type="submit">{% translate "Unsubscribe" %}</button>
 </form>
+{% endif %}
 {% endblock %}
