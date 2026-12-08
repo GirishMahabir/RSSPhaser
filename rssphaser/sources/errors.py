@@ -13,7 +13,7 @@ from urllib3.exceptions import (
 )
 from urllib3.util.ssl_match_hostname import CertificateError
 
-from rssphaser.sources.connections import TOTAL_TIMEOUT, Deadline
+from rssphaser.sources.connections import Deadline
 
 # getaddrinfo answers meaning the name does not exist, which another attempt cannot change.
 _NAME_DOES_NOT_EXIST = {socket.EAI_NONAME}
@@ -56,7 +56,7 @@ class FetchConnectionError(FetchError):
 def fetch_error(error: HTTPError, host: str, deadline: Deadline) -> FetchError:
     """The FetchError for a urllib3 error; once the deadline has passed it is a timeout."""
     if deadline.has_passed():
-        return FetchTimeoutError(f"{host}: no complete response within {TOTAL_TIMEOUT} seconds")
+        return FetchTimeoutError(f"{host}: no complete response within {deadline.seconds} seconds")
     if isinstance(error, NewConnectionError):
         return FetchConnectionError(f"{host}: could not connect")
     if isinstance(error, ConnectTimeoutError | ReadTimeoutError):

@@ -20,6 +20,7 @@ class Deadline:
 
     def __init__(self, clock: Callable[[], float], seconds: float):
         self._clock = clock
+        self.seconds = seconds
         self._end = clock() + seconds
 
     def remaining(self) -> float:

@@ -774,3 +774,17 @@ def test_https_deadline_stops_a_slow_server(tls_server, trust_test_ca):
     with pytest.raises(FetchTimeoutError):
         client.get(tls_server.url("/slow", host="feed.test", scheme="https"))
     assert time.monotonic() - started < 5
+
+
+def test_deadline_message_names_the_clients_own_seconds():
+    from urllib3.exceptions import ReadTimeoutError
+
+    from rssphaser.sources.connections import Deadline
+    from rssphaser.sources.errors import fetch_error
+
+    for seconds in (10, 60):
+        deadline = Deadline(lambda: 0.0, seconds)
+        deadline._end = -1  # the deadline has passed
+        message = str(fetch_error(ReadTimeoutError(None, "/", "x"), "example.org", deadline))
+        assert message == f"example.org: no complete response within {seconds} seconds"
+    assert SafeHttpClient()._total_timeout == 60
