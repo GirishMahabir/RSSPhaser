@@ -3,7 +3,12 @@ from django.utils.translation import gettext_lazy as _
 
 from rssphaser.filtering.engine import normalized_key
 from rssphaser.filtering.models import KeywordList
-from rssphaser.library.models import AutoSaveRule, Collection, validate_collection_name
+from rssphaser.library.models import (
+    AutoSaveRule,
+    Collection,
+    CollectionShare,
+    validate_collection_name,
+)
 from rssphaser.sources.models import Subscription
 
 
@@ -100,3 +105,29 @@ class RuleForm(forms.Form):
         self.fields["subscriptions"].queryset = Subscription.objects.filter(
             workspace=workspace
         ).order_by("label", "pk")
+
+
+def _share_label(share) -> str:
+    return share.user.display_name or share.user.get_username()
+
+
+class ShareForm(forms.Form):
+    """Who to share with (username or email address) and what they may do."""
+
+    identifier = forms.CharField(label=_("Username or email address"), max_length=254)
+    role = forms.ChoiceField(label=_("Role"), choices=CollectionShare.Role.choices)
+
+
+class ShareRoleForm(forms.Form):
+    role = forms.ChoiceField(choices=CollectionShare.Role.choices)
+
+
+class TransferForm(forms.Form):
+    """The person to hand the collection to; only users it is shared with are valid choices."""
+
+    share = forms.ModelChoiceField(label=_("New owner"), queryset=CollectionShare.objects.none())
+
+    def __init__(self, *args, collection, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["share"].queryset = collection.shares.select_related("user")
+        self.fields["share"].label_from_instance = _share_label

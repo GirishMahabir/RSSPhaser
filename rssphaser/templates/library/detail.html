@@ -13,12 +13,12 @@
 </div>
 <ul class="tabs" aria-label="{% translate 'Collection sections' %}">
   <li><a href="#items" aria-current="true">{% translate "Items" %}</a></li>
-  <li><a href="#share">{% translate "Share" %}</a></li>
-  {% if is_owner %}<li><a href="#rules">{% translate "Auto-save rules" %}</a></li>{% endif %}
+  {% if is_owner %}<li><a href="#share">{% translate "Share" %}</a></li>
+  <li><a href="#rules">{% translate "Auto-save rules" %}</a></li>{% endif %}
 </ul>
 {% include "library/_items.html" %}
-<section id="share" aria-labelledby="share-h"><h2 id="share-h" class="h2-small">{% translate "Share" %}</h2></section>
 {% if is_owner %}
+{% include "library/_share.html" %}
 {% include "library/_rules.html" %}
 <section class="panel" aria-labelledby="rename-heading">
   <div class="panel-head"><h2 id="rename-heading">{% translate "Rename" %}</h2></div>

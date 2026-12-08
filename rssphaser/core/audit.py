@@ -31,6 +31,10 @@ class AuditAction(models.TextChoices):
     DATA_EXPORTED = "data_exported"
     TEST_EMAIL_SENT = "test_email_sent"
     V1_IMPORTED = "v1_imported"
+    COLLECTION_SHARED = "collection_shared"
+    COLLECTION_SHARE_CHANGED = "collection_share_changed"
+    COLLECTION_UNSHARED = "collection_unshared"
+    COLLECTION_TRANSFERRED = "collection_transferred"
 
 
 def record(

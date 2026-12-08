@@ -15,6 +15,8 @@ from rssphaser.library.forms import (
     CommentForm,
     NoteForm,
     RuleForm,
+    ShareForm,
+    TransferForm,
 )
 from rssphaser.library.models import SavedArticle
 from rssphaser.library.permissions import (
@@ -100,6 +102,18 @@ def _rules_context(workspace, access) -> dict:
     }
 
 
+def _share_context(access) -> dict:
+    """The share section is the owner's: everyone else gets no list and no forms."""
+    if access.role != "owner":
+        return {}
+    collection = access.collection
+    return {
+        "shares": collection.shares.select_related("user").order_by("user__username_key"),
+        "share_form": ShareForm(),
+        "transfer_form": TransferForm(collection=collection),
+    }
+
+
 def _render_detail(request, workspace, access, **extra):
     collection = access.collection
     context = {
@@ -111,6 +125,7 @@ def _render_detail(request, workspace, access, **extra):
         "nav_section": NAV_SECTION,
         **_items_context(request, access),
         **_rules_context(workspace, access),
+        **_share_context(access),
         **extra,
     }
     context.setdefault(
