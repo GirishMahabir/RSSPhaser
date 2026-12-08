@@ -1,10 +1,10 @@
-from django.core.management.base import BaseCommand, CommandError
-from django.db import DatabaseError, connections, transaction
+from django.core.management.base import BaseCommand
+from django.db import transaction
 
 from rssphaser.accounts.models import User
+from rssphaser.legacy_v1.cli import find_owner, read_v1_snapshot
 from rssphaser.legacy_v1.importer import ImportReport, import_snapshot
-from rssphaser.legacy_v1.reader import V1Snapshot, read_snapshot
-from rssphaser.legacy_v1.router import V1_ALIAS
+from rssphaser.legacy_v1.reader import V1Snapshot
 
 
 class Command(BaseCommand):
@@ -22,30 +22,12 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, owner, dry_run, **options):
-        user = self._find_owner(owner)
-        snapshot = self._read_v1()
+        user = find_owner(owner)
+        snapshot = read_v1_snapshot()
         report = self._import(snapshot, user, dry_run)
         self._print_report(report)
         if dry_run:
             self.stdout.write("dry run: nothing saved")
-
-    def _find_owner(self, username: str) -> User:
-        try:
-            return User.objects.get_by_natural_key(username)
-        except User.DoesNotExist:
-            raise CommandError(f"No user is named {username!r}.") from None
-
-    def _read_v1(self) -> V1Snapshot:
-        if V1_ALIAS not in connections.databases:
-            raise CommandError(
-                "V1_DB_NAME is not set, so there is no v1 database to read. Restore the dump "
-                "with deploy/import-v1.sh, or set V1_DB_NAME to the database that holds it."
-            )
-        try:
-            return read_snapshot(using=V1_ALIAS)
-        except DatabaseError as error:
-            name = connections.databases[V1_ALIAS]["NAME"]
-            raise CommandError(f"Cannot read the v1 database {name!r}: {error}") from error
 
     def _import(self, snapshot: V1Snapshot, owner: User, dry_run: bool) -> ImportReport:
         # A dry run marks the outer transaction for rollback instead of raising a private
