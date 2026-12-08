@@ -1,12 +1,27 @@
-"""Keep feed tokens out of logs: the token is part of the URL path."""
+"""Keep secrets out of logs: some links carry a secret in the URL path.
+
+Each entry of SECRET_PATHS names one such link. To protect another, add one line.
+"""
 
 import re
 
-# Fixed pattern, no user input: the token alphabet of secrets.token_urlsafe.
-TOKEN_PATH_PATTERN = re.compile(r"/f/[A-Za-z0-9_-]+/")
-REDACTED_PATH = "/f/[redacted]/"
+# Fixed patterns, no user input. The keys use the characters of the tokens that Django, allauth
+# and secrets.token_urlsafe produce (letters, digits, "-", "_" and ":").
+SECRET_PATHS = (
+    # The feed address a reader subscribes to.
+    (re.compile(r"/f/[\w-]+/"), "/f/[redacted]/"),
+    # Invitations and password resets: whoever holds the key can set the password.
+    (
+        re.compile(r"/accounts/password/reset/key/[^/\s]+/"),
+        "/accounts/password/reset/key/[redacted]/",
+    ),
+    # The link in an email-confirmation message.
+    (re.compile(r"/accounts/confirm-email/[\w:-]+/"), "/accounts/confirm-email/[redacted]/"),
+)
 
 
-def redact(path: str) -> str:
-    """Replace the token in ``/f/<token>/`` with a placeholder."""
-    return TOKEN_PATH_PATTERN.sub(REDACTED_PATH, path)
+def redact(text: str) -> str:
+    """Replace the secret in every link of SECRET_PATHS found in ``text``."""
+    for pattern, placeholder in SECRET_PATHS:
+        text = pattern.sub(placeholder, text)
+    return text

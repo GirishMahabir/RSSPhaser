@@ -94,6 +94,13 @@ def test_formatters_redact_feed_token_in_message(formatter_class):
     assert "secretTOKEN" not in line and "/f/[redacted]/rss.xml" in line
 
 
+@pytest.mark.parametrize("formatter_class", [JsonFormatter, TextFormatter])
+def test_formatters_redact_reset_keys_in_message(formatter_class):
+    record = make_record("GET /accounts/password/reset/key/3f-secretKEY/ 200")
+    line = formatter_class().format(record)
+    assert "secretKEY" not in line and "/accounts/password/reset/key/[redacted]/" in line
+
+
 def test_text_formatter_shows_request_id():
     lines = []
 

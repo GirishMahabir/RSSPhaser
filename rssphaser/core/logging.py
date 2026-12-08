@@ -46,7 +46,7 @@ class RequestIdMiddleware:
 
 
 class RedactTokenFilter(logging.Filter):
-    """Hides feed tokens in a record's message, whatever formatter a handler uses.
+    """Hides URL secrets in a record's message, whatever formatter a handler uses.
 
     Two layers on purpose: this filter covers the message and arguments for any handler;
     the formatter below also covers what only exists once formatted, such as a traceback.
@@ -59,7 +59,7 @@ class RedactTokenFilter(logging.Filter):
 
 
 class RedactingFormatter(logging.Formatter):
-    """Builds the whole line, then hides feed tokens in it (the token is part of the URL)."""
+    """Builds the whole line, then hides the secrets that URL paths carry."""
 
     def format(self, record):
         return redact(self.format_line(record))

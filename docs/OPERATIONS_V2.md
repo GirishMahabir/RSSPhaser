@@ -475,7 +475,11 @@ rebuild therefore uses the same base image until someone updates the digest.
   for a human-friendly format; `LOG_LEVEL` sets the level, default INFO). Read them with
   `docker compose --env-file .env.v2 -f compose.v2.yml logs web` (not run here).
 - Each web request has an `X-Request-ID`; the same value is in the log lines of that request.
-- Feed tokens in addresses are hidden in the logs.
+- Secrets that sit in a URL path are hidden in the application log and in gunicorn's access
+  log: feed tokens (`/f/<token>/`), password-reset and invitation keys
+  (`/accounts/password/reset/key/<key>/`) and email-confirmation keys
+  (`/accounts/confirm-email/<key>/`). **Your reverse proxy's own access log is not covered**:
+  nginx writes the same paths, so restrict who can read it.
 
 ## Second factor for administrators
 
