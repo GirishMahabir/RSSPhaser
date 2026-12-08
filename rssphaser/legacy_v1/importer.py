@@ -4,7 +4,7 @@ The import is a one-off administrator operation: it never fetches from the netwo
 counts against quotas. It can be run again; whatever exists already is left alone.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -39,6 +39,7 @@ class ImportReport:
     sources_created: int
     sources_reused: int
     placeholders_created: int
+    placeholder_labels: tuple[str, ...]  # which v1 sources stopped polling
     keywords_created: int
     keywords_skipped: int
     articles_created: int
@@ -53,12 +54,12 @@ class _SourceCounts:
     subscriptions: dict[int, Subscription]  # by v1 source id
     created: int
     reused: int
-    placeholders_created: int
+    placeholder_labels: tuple[str, ...]
 
 
 @dataclass
 class _MatchCounts:
-    placeholders_created: int = 0
+    placeholder_labels: list[str] = field(default_factory=list)
     articles_created: int = 0
     articles_skipped: int = 0  # already there, or an identifier that does not fit
     inbox_items_created: int = 0
@@ -71,11 +72,14 @@ def import_snapshot(snapshot: V1Snapshot, owner, *, actor=None) -> ImportReport:
         sources = _import_sources(snapshot, workspace)
         keywords_created, keywords_skipped = _import_keywords(snapshot, workspace)
         matches = _import_matches(snapshot, workspace, sources.subscriptions)
-        settings_applied = _apply_settings(snapshot.settings, owner)
+        settings_applied = _apply_settings(snapshot.settings)
+        _set_legacy_feed_user(owner)
+        placeholder_labels = sources.placeholder_labels + tuple(matches.placeholder_labels)
         report = ImportReport(
             sources_created=sources.created,
             sources_reused=sources.reused,
-            placeholders_created=sources.placeholders_created + matches.placeholders_created,
+            placeholders_created=len(placeholder_labels),
+            placeholder_labels=placeholder_labels,
             keywords_created=keywords_created,
             keywords_skipped=keywords_skipped,
             articles_created=matches.articles_created,
@@ -106,7 +110,8 @@ def _import_sources(snapshot: V1Snapshot, workspace) -> _SourceCounts:
     """Subscribe to every v1 source; one whose address the rss adapter refuses becomes a
     placeholder, so each v1 source is exactly one subscription and none is lost."""
     subscriptions = {}
-    created = reused = placeholders = 0
+    created = reused = 0
+    placeholder_labels = []
     for row in snapshot.sources:
         try:
             subscription, is_new = subscribe_with_status(
@@ -120,7 +125,8 @@ def _import_sources(snapshot: V1Snapshot, workspace) -> _SourceCounts:
         except ValidationError:
             subscription, is_new = _placeholder(workspace, row.id, row.name)
             subscriptions[row.id] = subscription
-            placeholders += is_new
+            if is_new:
+                placeholder_labels.append(subscription.label)
             continue
         if is_new:
             created += 1
@@ -128,7 +134,7 @@ def _import_sources(snapshot: V1Snapshot, workspace) -> _SourceCounts:
         else:
             reused += 1
         subscriptions[row.id] = subscription
-    return _SourceCounts(subscriptions, created, reused, placeholders)
+    return _SourceCounts(subscriptions, created, reused, tuple(placeholder_labels))
 
 
 def _apply_enabled(subscription: Subscription, row: V1SourceRow) -> None:
@@ -147,7 +153,6 @@ def _import_keywords(snapshot: V1Snapshot, workspace) -> tuple[int, int]:
         if key in known:
             skipped += 1
             continue
-        known.add(key)
         keyword = Keyword(
             keyword_list=keyword_list,
             term=row.term,
@@ -159,10 +164,10 @@ def _import_keywords(snapshot: V1Snapshot, workspace) -> tuple[int, int]:
         try:
             keyword.full_clean(exclude=["keyword_list"])  # the list is known to exist
         except ValidationError:
-            skipped += (
-                1  # a term v2 refuses (too long, no letter or digit) must not stop the import
-            )
+            # A term v2 refuses (too long, no letter or digit) must not stop the import.
+            skipped += 1
             continue
+        known.add(key)  # only now: a refused term must not shadow a later valid one
         keyword.save()
         created += 1
     return created, skipped
@@ -171,18 +176,19 @@ def _import_keywords(snapshot: V1Snapshot, workspace) -> tuple[int, int]:
 def _import_matches(
     snapshot: V1Snapshot, workspace, subscriptions: dict[int, Subscription]
 ) -> _MatchCounts:
-    """File each v1 match as an article and an inbox item. ``subscriptions`` gains a placeholder
-    for every v1 source the matches name but v2 has no subscription for."""
+    """File each v1 match as an article and an inbox item, on the subscription of its v1 source.
+    A source the matches name but ``subscriptions`` lacks gets a placeholder."""
     names = {row.id: row.name for row in snapshot.sources}
+    by_source = dict(subscriptions)  # a copy: the placeholders made here stay local
     counts = _MatchCounts()
     for match in snapshot.matches:
-        subscription = subscriptions.get(match.source_id)
-        if subscription is None:
+        if match.source_id not in by_source:
             label = names.get(match.source_id) or match.source_name
             subscription, is_new = _placeholder(workspace, match.source_id, label)
-            subscriptions[match.source_id] = subscription
-            counts.placeholders_created += is_new
-        _import_match(workspace, subscription, match, counts)
+            by_source[match.source_id] = subscription
+            if is_new:
+                counts.placeholder_labels.append(subscription.label)
+        _import_match(workspace, by_source[match.source_id], match, counts)
     return counts
 
 
@@ -201,7 +207,9 @@ def _placeholder(workspace, v1_source_id: int, label: str) -> tuple[Subscription
     )
 
 
-def _import_match(workspace, subscription: Subscription, match: V1MatchRow, counts) -> None:
+def _import_match(
+    workspace, subscription: Subscription, match: V1MatchRow, counts: _MatchCounts
+) -> None:
     item = bounded_item(_normalized_item(match))
     if item is None:  # its dedup id does not fit, and a cut id could merge two items
         counts.articles_skipped += 1
@@ -220,7 +228,8 @@ def _import_match(workspace, subscription: Subscription, match: V1MatchRow, coun
         article=article,
         defaults={"subscription": subscription, "matched_at": match.fetched_at},
     )
-    counts.inbox_items_created += inbox_is_new
+    if inbox_is_new:
+        counts.inbox_items_created += 1
 
 
 def _normalized_item(match: V1MatchRow) -> NormalizedItem:
@@ -236,9 +245,8 @@ def _normalized_item(match: V1MatchRow) -> NormalizedItem:
     )
 
 
-def _apply_settings(app_state: dict[str, str], owner) -> tuple[str, ...]:
-    """Take over the v1 settings whose value the v2 field accepts, and make ``owner`` the user
-    whose feed ``/feed.xml`` serves. Returns the names of the fields set."""
+def _apply_settings(app_state: dict[str, str]) -> tuple[str, ...]:
+    """Take over the v1 settings whose value the v2 field accepts. Returns the names set."""
     instance = InstanceSettings.get()
     applied = []
     for v1_key, field_name in SETTING_FIELDS.items():
@@ -246,9 +254,15 @@ def _apply_settings(app_state: dict[str, str], owner) -> tuple[str, ...]:
         if value is not None:
             setattr(instance, field_name, value)
             applied.append(field_name)
-    instance.legacy_feed_user = owner
     instance.save()
     return tuple(applied)
+
+
+def _set_legacy_feed_user(owner) -> None:
+    """Make ``owner`` the user whose feed ``/feed.xml`` serves, as v1's feed did."""
+    instance = InstanceSettings.get()
+    instance.legacy_feed_user = owner
+    instance.save()
 
 
 def _valid_value(field_name: str, raw: str | None) -> int | None:

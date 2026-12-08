@@ -11,6 +11,7 @@ from rssphaser.articles.models import Article, InboxItem
 from rssphaser.core.models import InstanceSettings
 from rssphaser.filtering.models import KeywordList
 from rssphaser.legacy_v1.compare import Comparison, compare
+from rssphaser.legacy_v1.management.commands.compare_v1 import parse_moment
 from rssphaser.legacy_v1.reader import V1MatchRow, V1Snapshot
 from rssphaser.sources.models import Source
 
@@ -234,3 +235,8 @@ def test_bad_dates_are_command_errors(owner, v1_file, arguments):
 def test_unknown_owner_is_a_command_error(v1_file):
     with pytest.raises(CommandError, match="nobody"):
         run_command("--owner", "nobody", "--since", "2026-03-01")
+
+
+def test_a_bare_date_is_midnight_utc():
+    assert parse_moment("2026-01-05") == datetime(2026, 1, 5, tzinfo=UTC)
+    assert parse_moment("2026-01-05T10:30") == datetime(2026, 1, 5, 10, 30, tzinfo=UTC)

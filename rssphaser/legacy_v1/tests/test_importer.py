@@ -191,6 +191,7 @@ def test_matches_of_deleted_sources_kept_on_disabled_placeholder(admin):
     )
     assert InboxItem.objects.filter(subscription=placeholder).count() == 2
     assert (report.placeholders_created, report.sources_created) == (2, 0)
+    assert sorted(report.placeholder_labels) == ["Deleted v1 source 8", "Gone feed"]
 
 
 def test_rejected_v1_url_becomes_placeholder(admin):
@@ -206,6 +207,7 @@ def test_rejected_v1_url_becomes_placeholder(admin):
     assert placeholder.source.fetch_key == sha256_hex("v1-archive:1")
     assert InboxItem.objects.get().subscription == placeholder
     assert (report.sources_created, report.placeholders_created) == (0, 1)
+    assert report.placeholder_labels == ("Old FTP feed",)
 
 
 def test_naive_v1_times_are_utc(admin, client):
@@ -369,3 +371,12 @@ def test_v1_retention_off_keeps_v2_defaults(admin):
     assert (instance.retention_inbox_days, instance.retention_inbox_max_items) == (90, 5000)
     assert "retention_inbox_days" not in report.settings_applied
     assert "retention_inbox_max_items" not in report.settings_applied
+
+
+def test_second_run_lists_no_placeholder_labels(admin):
+    data = snapshot(matches=[match_row(1, 7, source_name="Gone feed")])
+    import_snapshot(data, admin)
+
+    report = import_snapshot(data, admin)
+
+    assert (report.placeholders_created, report.placeholder_labels) == (0, ())

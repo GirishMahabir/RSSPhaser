@@ -1,10 +1,10 @@
 import json
 from dataclasses import asdict
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime
 
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
-from django.utils.dateparse import parse_date, parse_datetime
+from django.utils.dateparse import parse_datetime
 
 from rssphaser.core.models import InstanceSettings
 from rssphaser.legacy_v1.cli import find_owner, read_v1_snapshot
@@ -12,17 +12,16 @@ from rssphaser.legacy_v1.compare import Comparison, compare
 
 
 def parse_moment(text: str) -> datetime:
-    """An ISO date or datetime; a value without a zone is UTC."""
+    """An ISO date or datetime; a value without a zone is UTC. A bare date is midnight."""
     try:
-        moment = parse_datetime(text)
-        if moment is None:
-            day = parse_date(text)
-            moment = day and datetime.combine(day, time.min)
-    except ValueError:
+        moment = parse_datetime(text)  # accepts "2026-01-05" as midnight
+    except ValueError:  # well formed but impossible, like February 30
         moment = None
     if moment is None:
         raise CommandError(f"{text!r} is not an ISO date or datetime.")
-    return moment if timezone.is_aware(moment) else moment.replace(tzinfo=UTC)
+    if timezone.is_aware(moment):
+        return moment
+    return moment.replace(tzinfo=UTC)
 
 
 NEAR_EDGES_HEADING = (
