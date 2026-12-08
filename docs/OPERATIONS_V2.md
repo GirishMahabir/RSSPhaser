@@ -2,7 +2,8 @@
 
 This guide is for the person who runs the server. The guide for the people who manage users
 inside the site is the [administrator guide](ADMIN_GUIDE.md). The v1 (Flask) stack has its own
-guide: [OPERATIONS_V1.md](OPERATIONS_V1.md).
+guide: [OPERATIONS_V1.md](OPERATIONS_V1.md). Moving a v1 installation to v2 (import, staging trial,
+switch-over, rollback) is in [UPGRADING_FROM_V1.md](UPGRADING_FROM_V1.md).
 
 ## How to read the commands
 

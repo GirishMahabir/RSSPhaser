@@ -7,8 +7,37 @@ This file lists changes in terms users and operators notice. v1 (Flask) is docum
 
 RSSPhaser v2 is a multi-user rewrite on Django. It runs next to v1 and is not released yet.
 Guides: [operator guide](docs/OPERATIONS_V2.md), [administrator guide](docs/ADMIN_GUIDE.md),
+[upgrading from v1](docs/UPGRADING_FROM_V1.md), [user guide](docs/USER_GUIDE.md),
 [privacy data map](docs/security/privacy-data-map.md),
-[threat model](docs/security/threat-model.md).
+[threat model](docs/security/threat-model.md). For developers:
+[architecture](docs/ARCHITECTURE.md) and [adapter guide](docs/ADAPTERS.md).
+
+### Milestone 4: release candidate
+
+For people who move from v1 and who release v2.
+
+- Import a v1 installation with `deploy/import-v1.sh <dump> <owner> [--dry-run]` (dry run first).
+  The dump is restored into a throwaway MariaDB container that the script removes on every exit;
+  the production database container is never touched. Every v1 source becomes one subscription
+  (a deleted source, or one whose address v2 rejects, becomes a disabled placeholder that keeps
+  its matches), v1 keywords go into the general wordlist (invalid ones are skipped and counted),
+  matches keep their identifiers and times, and the administrator becomes the legacy feed user.
+  Imported inbox items show no matched terms. Running it again duplicates nothing.
+- `manage.py compare_v1` compares the items v1 and v2 matched in a time window, for the staging
+  trial. Identifiers near the window edges are listed apart and need a check by hand. It always
+  exits 0; the go/no-go checklist judges the result.
+- The old v1 paths `/login`, `/logout`, `/sources` and `/keywords` redirect (302) to their v2
+  pages. `/logout` does not sign out on a plain GET.
+- Load test: `seed_load_test` (refuses to run when real users exist; `--remove` cleans up),
+  `benchmark_poll` and `benchmark_pages` check the polling and page budgets. Numbers so far come
+  from the development container, not the reference host.
+- Release workflow for `v2.*` tags: images for amd64 and arm64 with an SBOM (software bill of
+  materials) and provenance; `latest` only for tags without a dash. The image carries
+  `/app/THIRD_PARTY_NOTICES.txt`, and CI scans it with Trivy (a critical finding with a fix
+  fails the job). Nothing is tagged or published yet.
+- New guides: upgrading from v1 (with the go/no-go checklist, switch-over and rollback), user
+  guide, adapter guide and architecture. A test checks that every environment variable the code
+  and `compose.v2.yml` read is shown in `.env.v2.example`.
 
 ### Milestone 3: administration, security and operations
 
@@ -77,6 +106,10 @@ For people who use the site.
 
 ### Known limits
 
+- A v1 retention value of 0 means "off" in v1 but "delete everything at the next clean-up" in
+  v2, and the import copies it. Check the retention values in Instance settings after the
+  import ([details](docs/UPGRADING_FROM_V1.md#check-the-retention-values-after-the-import)).
+- The load test has not run on the reference host yet.
 - No outbound HTTP proxy support, and no credentials inside feed addresses.
 - DNS lookups are outside the 60-second fetch deadline.
 - Host-specific NAT64 prefixes are not detected by the private-address check.

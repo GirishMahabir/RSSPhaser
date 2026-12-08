@@ -263,6 +263,12 @@ Running and managing a v2 instance:
   restore, upgrades, health, alerts and metrics.
 - [Administrator guide](docs/ADMIN_GUIDE.md): inviting users, deactivating them, quotas,
   instance settings, audit log.
+- [Upgrading from v1](docs/UPGRADING_FROM_V1.md): the import, the staging trial, the load test,
+  the go/no-go checklist, the switch-over and the rollback.
+- [User guide](docs/USER_GUIDE.md): inbox, sources, wordlists, feed links, settings and data
+  export.
+- For developers: [architecture](docs/ARCHITECTURE.md) and the
+  [adapter guide](docs/ADAPTERS.md) (adding a source type).
 - [Privacy data map](docs/security/privacy-data-map.md) and [CHANGELOG](CHANGELOG.md).
 - Examples: [.env.v2.example](.env.v2.example), [deploy/nginx.example.conf](deploy/nginx.example.conf),
   [deploy/maintenance.html](deploy/maintenance.html).
