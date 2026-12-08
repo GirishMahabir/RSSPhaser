@@ -58,10 +58,16 @@ def save_article(
     row comes back for a manual or link save, but never for a rule: a person removed it on
     purpose. A revival counts as newly saved.
     """
+    fields = _row_fields(
+        via=via,
+        added_by=added_by,
+        rule=rule,
+        matched_terms=matched_terms,
+        client_note=client_note,
+        source_label=source_label,
+    )
     with transaction.atomic():
-        saved, created = _get_or_create_row(
-            collection, article, via, added_by, rule, matched_terms, client_note, source_label
-        )
+        saved, created = _get_or_create_row(collection, article, fields)
         if created:
             _announce(collection, saved)
             return saved, True
@@ -70,30 +76,31 @@ def save_article(
             return saved, False
         if via == SavedArticle.Via.RULE:
             return saved, False
-        _revive(saved, collection, via, added_by, matched_terms, client_note, source_label)
+        _revive(saved, collection, fields)
         _announce(collection, saved)
         return saved, True
 
 
-def _row_fields(collection, via, added_by, matched_terms, client_note, source_label) -> dict:
-    """The fields a row takes when it is created or revived by a save, in one place."""
+def _row_fields(*, via, added_by, rule, matched_terms, client_note, source_label) -> dict:
+    """The fields a row takes when a save creates or revives it. A revival replaces the rule and
+    the matched terms too: they must describe the save that put the row back."""
     return {
         "via": via,
         "added_by": added_by,
+        "rule": rule,
         "matched_terms": list(matched_terms),
         "client_note": client_note,
         "source_label": source_label,
-        "position": next_position(collection),
     }
 
 
-def _get_or_create_row(
-    collection, article, via, added_by, rule, matched_terms, client_note, source_label
-):
-    fields = _row_fields(collection, via, added_by, matched_terms, client_note, source_label)
-    # get_or_create reads the row again when a concurrent save wins the unique constraint.
+def _get_or_create_row(collection, article, fields: dict):
+    # get_or_create reads the row again when a concurrent save wins the unique constraint. A
+    # callable default is called only when the row is created, so a save that finds the row
+    # already there does not pay for the position query.
+    defaults = {**fields, "position": lambda: next_position(collection)}
     return SavedArticle.objects.get_or_create(
-        collection=collection, article=article, defaults={**fields, "rule": rule}
+        collection=collection, article=article, defaults=defaults
     )
 
 
@@ -103,9 +110,9 @@ def _update_note(saved: SavedArticle, client_note: str) -> None:
         saved.save(update_fields=["client_note"])
 
 
-def _revive(saved, collection, via, added_by, matched_terms, client_note, source_label) -> None:
-    fields = _row_fields(collection, via, added_by, matched_terms, client_note, source_label)
-    if not client_note:
+def _revive(saved: SavedArticle, collection, fields: dict) -> None:
+    fields = {**fields, "position": next_position(collection)}
+    if not fields["client_note"]:
         del fields["client_note"]  # a revival without a note keeps the one the row had
     for name, value in fields.items():
         setattr(saved, name, value)
@@ -166,29 +173,36 @@ def set_note(saved: SavedArticle, text: str) -> None:
 
 
 def move_up(saved: SavedArticle) -> None:
-    _swap_with_neighbour(saved, step=-1)
+    _move_by_one(saved, step=-1)
 
 
 def move_down(saved: SavedArticle) -> None:
-    _swap_with_neighbour(saved, step=1)
+    _move_by_one(saved, step=1)
 
 
-def _swap_with_neighbour(saved: SavedArticle, step: int) -> None:
-    """Swap positions with the next visible row in the direction of `step`; removed rows are
-    skipped, and at either end nothing happens."""
+def _move_by_one(saved: SavedArticle, step: int) -> None:
+    """Move the row one place in the direction of `step` among the visible rows; at either end
+    nothing happens. Positions are renumbered, not swapped, so rows that share a position (two
+    saves racing for the next slot) can be ordered too."""
     with transaction.atomic():
         rows = list(_in_order(saved.collection))
         ids = [row.pk for row in rows]
         if saved.pk not in ids:
             return
-        neighbour_index = ids.index(saved.pk) + step
-        if not 0 <= neighbour_index < len(rows):
+        old_index = ids.index(saved.pk)
+        new_index = old_index + step
+        if not 0 <= new_index < len(rows):
             return
-        mine = rows[neighbour_index - step]
-        theirs = rows[neighbour_index]
-        mine.position, theirs.position = theirs.position, mine.position
-        mine.save(update_fields=["position"])
-        theirs.save(update_fields=["position"])
+        rows.insert(new_index, rows.pop(old_index))
+        _renumber(rows)
+
+
+def _renumber(rows: list[SavedArticle]) -> None:
+    """Give the rows the positions 1, 2, 3... in the given order; unchanged rows are not saved."""
+    for position, row in enumerate(rows, start=1):
+        if row.position != position:
+            row.position = position
+            row.save(update_fields=["position"])
 
 
 def remove(saved: SavedArticle) -> None:

@@ -121,6 +121,21 @@ def test_move_up_and_down_and_ends(client, owner, collection, source):
     assert titles(collection) == ["second", "third", "first"]
 
 
+def test_rows_sharing_a_position_can_be_reordered(collection, source):
+    first = save(collection, source, "first")
+    save(collection, source, "second")
+    third = save(collection, source, "third")
+    SavedArticle.objects.filter(collection=collection).update(position=5)
+
+    items.move_up(SavedArticle.objects.get(pk=third.pk))
+
+    assert titles(collection) == ["first", "third", "second"]
+    positions = [row.position for row in items.visible_items(collection)]
+    assert positions == [1, 2, 3]
+    items.move_down(SavedArticle.objects.get(pk=first.pk))
+    assert titles(collection) == ["third", "first", "second"]
+
+
 def test_order_skips_removed_neighbour(collection, source):
     first = save(collection, source, "first")
     middle = save(collection, source, "middle")

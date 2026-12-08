@@ -15,7 +15,9 @@ from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.articles import services
 from rssphaser.articles.forms import InboxFilterForm
 from rssphaser.library import items as library_items
+from rssphaser.library.forms import NoteForm
 from rssphaser.library.permissions import collections_for
+from rssphaser.library.view_helpers import report_invalid
 from rssphaser.sources.content import safe_link
 
 PAGE_SIZE = 50
@@ -167,12 +169,16 @@ def _target_collection_or_404(request):
 
 def _save_items(request, workspace, item_ids) -> None:
     collection = _target_collection_or_404(request)
+    note_form = NoteForm(request.POST)
+    if not note_form.is_valid():  # the note may reach a client's digest, so it has the same limit
+        report_invalid(request, note_form)
+        return
     saved_count = library_items.save_inbox_items(
         request.user,
         workspace,
         item_ids,
         collection,
-        client_note=request.POST.get("client_note", "").strip(),
+        client_note=note_form.cleaned_data["client_note"],
     )
     message = ngettext(
         "Saved %(count)d article to %(collection)s.",

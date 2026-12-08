@@ -1,4 +1,6 @@
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -6,7 +8,7 @@ from rssphaser.accounts.models import User, WorkspaceMember
 from rssphaser.articles.models import Article, InboxItem
 from rssphaser.core.models import Event, InstanceSettings
 from rssphaser.library import items
-from rssphaser.library.models import Collection, CollectionShare, SavedArticle
+from rssphaser.library.models import AutoSaveRule, Collection, CollectionShare, SavedArticle
 from rssphaser.sources.models import Source, Subscription
 
 pytestmark = pytest.mark.usefixtures("collections_on")
@@ -207,6 +209,64 @@ def test_saved_filter_ignores_other_workspaces_collections(client, user, workspa
     response = client.get(inbox_url(workspace) + "?saved=on")
 
     assert list(response.context["page"].object_list) == []
+
+
+def test_inbox_note_over_the_limit_saves_nothing(client, user, workspace, collection, subscription):
+    first = add_item(workspace, subscription, "one")
+    second = add_item(workspace, subscription, "two")
+    client.force_login(user)
+
+    single = client.post(
+        save_url(workspace, first), {"collection": collection.pk, "client_note": "x" * 2001}
+    )
+    bulk = client.post(
+        bulk_url(workspace),
+        {
+            "action": "save",
+            "collection": collection.pk,
+            "ids": [second.pk],
+            "client_note": "x" * 2001,
+        },
+    )
+
+    assert single.status_code == bulk.status_code == 302
+    assert not SavedArticle.objects.exists()
+    shown = [str(message) for message in client.get(inbox_url(workspace)).context["messages"]]
+    assert any("2000" in message for message in shown)
+
+
+def test_inbox_note_at_the_limit_is_saved(client, user, workspace, collection, subscription):
+    item = add_item(workspace, subscription, "one")
+    client.force_login(user)
+
+    client.post(save_url(workspace, item), {"collection": collection.pk, "client_note": "x" * 2000})
+
+    assert len(SavedArticle.objects.get().client_note) == 2000
+
+
+def test_revival_by_link_replaces_the_rule_and_matched_terms(collection, subscription, workspace):
+    rule = AutoSaveRule.objects.create(workspace=workspace, name="Kernel", target=collection)
+    article = add_item(workspace, subscription, "one").article
+    saved, _ = items.save_article(
+        collection, article, via="rule", rule=rule, matched_terms=["kernel"]
+    )
+    items.remove(saved)
+
+    revived, created = items.save_article(collection, article, via="link")
+
+    assert created
+    revived.refresh_from_db()
+    assert (revived.via, revived.rule, revived.matched_terms) == ("link", None, [])
+
+
+def test_saving_an_existing_row_does_not_look_up_a_position(collection, subscription, workspace):
+    article = add_item(workspace, subscription, "one").article
+    items.save_article(collection, article, via="manual")
+
+    with CaptureQueriesContext(connection) as queries:
+        items.save_article(collection, article, via="manual")
+
+    assert not [query for query in queries if "MAX(" in query["sql"].upper()]
 
 
 def test_save_records_article_saved_event(workspace, collection, subscription):
