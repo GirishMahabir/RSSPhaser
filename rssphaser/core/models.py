@@ -36,6 +36,7 @@ class InstanceSettings(models.Model):
     )
     adapter_rss_enabled = models.BooleanField(default=True)
     adapter_github_advisories_enabled = models.BooleanField(default=False)
+    collections_enabled = models.BooleanField(default=False)
     require_second_factor = models.BooleanField(
         default=False,
         help_text=_("Administrators always need a second factor; this asks it of every user."),
@@ -45,6 +46,8 @@ class InstanceSettings(models.Model):
     quota_wordlists_per_workspace = models.PositiveIntegerField(default=50)
     quota_terms_per_list = models.PositiveIntegerField(default=500)
     quota_feed_links_per_user = models.PositiveIntegerField(default=20)
+    quota_collections_per_workspace = models.PositiveIntegerField(default=100)
+    quota_auto_save_rules_per_workspace = models.PositiveIntegerField(default=50)
     scheduler_heartbeat_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

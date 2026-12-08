@@ -1,4 +1,5 @@
-"""Deleting what the instance no longer keeps: old inbox items, articles, events, audit."""
+"""Deleting what the instance no longer keeps: old inbox items, removed saves, articles, events,
+audit. An article held by a collection is never deleted."""
 
 from datetime import datetime, timedelta
 
@@ -8,6 +9,7 @@ from django.utils import timezone
 from rssphaser.articles.models import Article, InboxItem, RecentItem
 from rssphaser.core.models import AuditEntry, Event, InstanceSettings, ThrottleCounter
 from rssphaser.core.throttle import LONGEST_WINDOW_SECONDS
+from rssphaser.library.models import UNDO_WINDOW, SavedArticle
 
 EVENT_RETENTION_DAYS = 30
 
@@ -19,6 +21,9 @@ def prune(*, now: datetime | None = None) -> dict[str, int]:
     counts = {}
     counts["inbox_items_expired"] = _delete(
         InboxItem.objects.filter(matched_at__lt=now - timedelta(days=settings.retention_inbox_days))
+    )
+    counts["saved_articles_removed"] = _delete(
+        SavedArticle.objects.filter(removed_at__lt=now - UNDO_WINDOW)
     )
     counts["inbox_items_over_limit"] = _prune_inbox_over_limit(settings.retention_inbox_max_items)
     counts["recent_items"] = _delete(
@@ -47,7 +52,9 @@ def _articles_no_longer_needed() -> QuerySet[Article]:
     still_in_feed = RecentItem.objects.filter(
         source=OuterRef("source"), dedup_id=OuterRef("dedup_id")
     )
-    return Article.objects.filter(inbox_items__isnull=True).exclude(Exists(still_in_feed))
+    return Article.objects.filter(inbox_items__isnull=True, saved_in__isnull=True).exclude(
+        Exists(still_in_feed)
+    )
 
 
 def _prune_inbox_over_limit(limit: int) -> int:

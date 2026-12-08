@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     "rssphaser.sources",
     "rssphaser.articles",
     "rssphaser.feeds",
+    "rssphaser.library",
     "rssphaser.legacy_v1",
     "rssphaser.loadtest",
 ]

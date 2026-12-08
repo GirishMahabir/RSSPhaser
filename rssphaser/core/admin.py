@@ -46,6 +46,8 @@ class InstanceSettingsAdmin(admin.ModelAdmin):
                     "quota_wordlists_per_workspace",
                     "quota_terms_per_list",
                     "quota_feed_links_per_user",
+                    "quota_collections_per_workspace",
+                    "quota_auto_save_rules_per_workspace",
                 )
             },
         ),
@@ -56,6 +58,7 @@ class InstanceSettingsAdmin(admin.ModelAdmin):
                 "fields": (
                     "adapter_rss_enabled",
                     "adapter_github_advisories_enabled",
+                    "collections_enabled",
                     "legacy_feed_user",
                 )
             },

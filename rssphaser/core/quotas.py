@@ -16,12 +16,16 @@ LIMIT_FIELDS = {
     "wordlists": "quota_wordlists_per_workspace",
     "terms": "quota_terms_per_list",
     "feed_links": "quota_feed_links_per_user",
+    "collections": "quota_collections_per_workspace",
+    "auto_save_rules": "quota_auto_save_rules_per_workspace",
 }
 MESSAGES = {
     "subscriptions": _("A workspace is limited to %(limit)d subscriptions."),
     "wordlists": _("A workspace is limited to %(limit)d wordlists."),
     "terms": _("A wordlist is limited to %(limit)d terms."),
     "feed_links": _("An account is limited to %(limit)d feed links."),
+    "collections": _("A workspace is limited to %(limit)d collections."),
+    "auto_save_rules": _("A workspace is limited to %(limit)d auto-save rules."),
 }
 
 
