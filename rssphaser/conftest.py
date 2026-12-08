@@ -8,9 +8,11 @@ import time
 
 import pytest
 
-# A code made with less than this left in its 30-second period can expire before the request
-# that carries it is checked.
+# A code made with less than this left in its period can expire before the request that carries
+# it is checked.
 SAFE_SECONDS_LEFT = 2
+# Sleeping exactly to the boundary could wake up just before it; this lands safely after it.
+BOUNDARY_MARGIN_SECONDS = 0.1
 
 
 @pytest.fixture
@@ -26,16 +28,19 @@ def totp_for(db):
     return activate
 
 
-def wait_for_fresh_totp_period(period: int = 30) -> None:
+def _wait_for_fresh_totp_period() -> None:
     """Sleep into the next period when the current one is nearly over.
 
     allauth accepts only the code of the period it checks in (MFA_TOTP_TOLERANCE is 0, as in
     production). A code made just before a boundary and posted just after it is refused, which
     made the first, slowest test of a run fail now and then.
     """
+    from allauth.mfa import app_settings
+
+    period = app_settings.TOTP_PERIOD
     seconds_left = period - time.time() % period
     if seconds_left < SAFE_SECONDS_LEFT:
-        time.sleep(seconds_left + 0.1)  # past the boundary, not on it
+        time.sleep(seconds_left + BOUNDARY_MARGIN_SECONDS)
 
 
 @pytest.fixture
@@ -48,7 +53,7 @@ def totp_code():
     )
 
     def code(secret: str) -> str:
-        wait_for_fresh_totp_period()
+        _wait_for_fresh_totp_period()
         counter = next(yield_hotp_counters_from_time())
         return format_hotp_value(hotp_value(secret, counter))
 

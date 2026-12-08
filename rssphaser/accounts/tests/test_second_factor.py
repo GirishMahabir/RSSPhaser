@@ -363,6 +363,15 @@ def test_a_wrong_code_at_sign_in_is_recorded(client, staff, totp_for):
     assert AuditEntry.objects.filter(action=AuditAction.SECOND_FACTOR_FAILED, actor=staff).exists()
 
 
+def test_the_health_page_waits_for_the_second_factor(client, staff, totp_for):
+    # The page is not part of admin.site.urls, so the rule has to cover it on its own.
+    sign_in_with_password(client, "sam")
+    assert_sent_to_setup(client.get("/admin/health/"), "/admin/health/")
+
+    totp_for(staff)  # set up from another device
+    assert_sent_to_enter_code(client.get("/admin/health/"), "/admin/health/")
+
+
 def test_unproven_session_cannot_reach_recovery_codes_with_the_password(client, staff, totp_for):
     totp_for(staff)
     RecoveryCodes.activate(staff)

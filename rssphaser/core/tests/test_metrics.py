@@ -124,6 +124,14 @@ def test_metrics_content_type(client, db, metrics_token):
     assert response["Content-Type"] == CONTENT_TYPE_LATEST
 
 
+def test_metrics_answers_head_with_the_token_and_no_body(client, db, metrics_token):
+    response = client.head("/metrics", headers={"Authorization": f"Bearer {TOKEN}"})
+
+    assert response.status_code == 200
+    assert response["Content-Type"] == CONTENT_TYPE_LATEST
+    assert response.content == b""
+
+
 def test_metrics_scheme_is_case_insensitive(client, db, metrics_token):
     response = client.get("/metrics", headers={"Authorization": f"bearer {TOKEN}"})
 
