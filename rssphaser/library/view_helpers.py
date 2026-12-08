@@ -89,6 +89,7 @@ def _share_context(access) -> dict:
         "shares": collection.shares.select_related("user").order_by("user__username_key"),
         "share_form": ShareForm(),
         "transfer_form": TransferForm(collection=collection),
+        "digests": services.digests_using(collection),
     }
 
 

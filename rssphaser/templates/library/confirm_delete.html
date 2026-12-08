@@ -15,6 +15,13 @@
   {% else %}
   <p class="empty">{% translate "No auto-save rule saves into this collection." %}</p>
   {% endif %}
+  {% if digests %}
+  <div class="panel-head"><h2 id="digests-heading">{% translate "Digests using it" %}</h2></div>
+  <ul class="checklist">
+    {% for digest in digests %}<li>{{ digest.name }}</li>{% endfor %}
+  </ul>
+  <p class="hint">{% translate "A digest whose only collection is deleted is turned off. The others simply lose this collection." %}</p>
+  {% endif %}
   <p class="hint">{% translate "Deleting removes the collection, its items and its comments. The articles themselves stay. The rules above are deleted with it." %}</p>
   <form method="post" action="{% url 'collection_delete' slug=workspace.slug pk=collection.pk %}" class="actions">
     {% csrf_token %}

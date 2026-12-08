@@ -1,4 +1,8 @@
+from typing import NamedTuple
+
+from django.db import transaction
 from django.db.models import Count, QuerySet
+from django.utils.translation import gettext as _
 
 from rssphaser.core.quotas import check_room
 from rssphaser.library.items import live
@@ -8,6 +12,7 @@ from rssphaser.library.models import (
     CollectionShare,
     validate_collection_name,
 )
+from rssphaser.library.signals import collection_leaving
 
 
 def _live_items_count(prefix: str = "") -> Count:
@@ -59,11 +64,34 @@ def item_count(collection: Collection) -> int:
     return collection.saved_articles.filter(live()).count()
 
 
-def collection_usage(collection: Collection) -> list[AutoSaveRule]:
-    """What stops working when the collection is deleted: the rules saving into it."""
-    return list(collection.auto_save_rules.order_by("name"))
+class CollectionUsage(NamedTuple):
+    rules: list[AutoSaveRule]
+    digests: list  # the digests (digests app) that use the collection
+
+
+def digests_using(collection: Collection) -> list:
+    """The digests that use the collection, by name. Read through the reverse relation, so the
+    library does not import the digests app."""
+    return list(collection.digests.order_by("name_key", "pk"))
+
+
+def collection_usage(collection: Collection) -> CollectionUsage:
+    """What stops working when the collection is deleted: the rules saving into it, and the
+    digests using it."""
+    return CollectionUsage(
+        rules=list(collection.auto_save_rules.order_by("name")),
+        digests=digests_using(collection),
+    )
 
 
 def delete_collection(collection: Collection) -> None:
-    """Delete the collection, with its items, comments and the rules saving into it."""
-    collection.delete()
+    """Delete the collection, with its items, comments and the rules saving into it. Digests
+    using it are told first, so they can stop using it."""
+    with transaction.atomic():
+        collection_leaving.send(
+            sender=Collection,
+            collection=collection,
+            reason=_("Its only collection was deleted."),
+            disable_all=False,
+        )
+        collection.delete()

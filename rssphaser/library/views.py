@@ -88,10 +88,12 @@ def collection_delete(request, slug, pk):
         services.delete_collection(collection)
         messages.success(request, _("Collection deleted."))
         return redirect("collection_list", slug=slug)
+    usage = services.collection_usage(collection)
     context = {
         "workspace": workspace,
         "collection": collection,
-        "rules": services.collection_usage(collection),
+        "rules": usage.rules,
+        "digests": usage.digests,
         "nav_section": NAV_SECTION,
     }
     return render(request, "library/confirm_delete.html", context)

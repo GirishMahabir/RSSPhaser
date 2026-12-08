@@ -187,7 +187,7 @@ def test_nav_shows_digests_only_to_owners_when_enabled(client, owner, workspace)
     member = User.objects.create_user("bob")
     WorkspaceMember.objects.create(workspace=workspace, user=member, role="member")
     address = url("collection_list", workspace)
-    link = url("contact_list", workspace)  # the Digests entry opens the address book for now
+    link = url("digest_list", workspace)
 
     def nav_has_digests(user):
         client.force_login(user)

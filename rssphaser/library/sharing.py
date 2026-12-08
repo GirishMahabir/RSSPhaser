@@ -17,6 +17,7 @@ from rssphaser.core import mail
 from rssphaser.core.audit import AuditAction, record
 from rssphaser.core.services import record_event
 from rssphaser.library.models import AutoSaveRule, Collection, CollectionShare
+from rssphaser.library.signals import collection_leaving
 
 
 class SharingError(Exception):
@@ -109,6 +110,13 @@ def _move_collection(collection: Collection, new_owner: User, acting_user: User)
     old_workspace = collection.workspace
     new_workspace = ensure_personal_workspace(new_owner)
     _refuse_name_clash(collection, new_workspace)
+    # Before the workspace changes: the old owner's digests must never follow the collection.
+    collection_leaving.send(
+        sender=Collection,
+        collection=collection,
+        reason=_("Its collection was handed over to another workspace."),
+        disable_all=True,
+    )
     collection.workspace = new_workspace
     collection.save(update_fields=["workspace"])
     CollectionShare.objects.filter(collection=collection, user=new_owner).delete()

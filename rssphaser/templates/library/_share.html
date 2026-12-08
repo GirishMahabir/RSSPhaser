@@ -51,6 +51,12 @@
   <div class="panel">
     <div class="panel-head"><h3 class="h3-small">{% translate "Hand over ownership" %}</h3></div>
     <p class="hint">{% translate "The new owner takes the collection into their personal workspace. You stay an editor, and your auto-save rules for it are deleted." %}</p>
+    {% if digests %}
+    <p class="hint">{% translate "These digests are turned off, and the collection is removed from them:" %}</p>
+    <ul class="checklist">
+      {% for digest in digests %}<li>{{ digest.name }}</li>{% endfor %}
+    </ul>
+    {% endif %}
     <form method="post" action="{% url 'collection_transfer' slug=workspace.slug pk=collection.pk %}" class="form-grid">
       {% csrf_token %}
       {% for field in transfer_form %}

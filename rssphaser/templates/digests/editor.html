@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load i18n tz %}
+{% block title %}{% if digest %}{% translate "Edit digest" %}{% else %}{% translate "New digest" %}{% endif %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% if digest %}{% translate "Edit digest" %}{% else %}{% translate "New digest" %}{% endif %}</h1>
+</div>
+<section class="panel" aria-labelledby="digest-heading">
+  <div class="panel-head"><h2 id="digest-heading">{% translate "Digest" %}</h2></div>
+  <form method="post" class="form-grid">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
+    {% include "includes/_field.html" with field=form.name %}
+    {% include "includes/_field.html" with field=form.collections %}
+    {% include "includes/_field.html" with field=form.recipients %}
+    {% include "includes/_field.html" with field=form.schedule %}
+    {% include "includes/_field.html" with field=form.send_time %}
+    {% include "includes/_field.html" with field=form.weekday %}
+    {% include "includes/_field.html" with field=form.day_of_month %}
+    {% include "includes/_field.html" with field=form.time_zone %}
+    {% if digest %}
+    <p class="hint">
+      {% if digest.next_run_at %}
+      {% timezone digest.time_zone %}{% blocktranslate with when=digest.next_run_at|date:"j M Y H:i" words=schedule_words %}Next send: {{ when }} — {{ words }}{% endblocktranslate %}{% endtimezone %}
+      {% else %}
+      {% blocktranslate with words=schedule_words %}Next send: none — {{ words }}{% endblocktranslate %}
+      {% endif %}
+    </p>
+    {% endif %}
+    {% include "includes/_field.html" with field=form.mode %}
+    {% include "includes/_field.html" with field=form.subject %}
+    {% include "includes/_field.html" with field=form.intro %}
+    <p class="hint">{% translate "In the subject and introduction you may use {digest}, {period} and {count}: the digest's name, the dates it covers and the number of articles." %}</p>
+    {% include "includes/_field.html" with field=form.include_summaries %}
+    {% include "includes/_field.html" with field=form.reply_to %}
+    <div class="actions">
+      <button type="submit">{% translate "Save digest" %}</button>
+      <a href="{% url 'digest_list' slug=workspace.slug %}">{% translate "Cancel" %}</a>
+    </div>
+  </form>
+</section>
+{% endblock %}
