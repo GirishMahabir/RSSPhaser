@@ -1,10 +1,11 @@
 """The workspace address book: the people digests are sent to."""
 
+from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 
 from rssphaser.core.audit import AuditAction, record
 from rssphaser.core.quotas import check_room
-from rssphaser.digests.models import Contact
+from rssphaser.digests.models import Contact, OutboundEmail
 
 
 def create_contact(workspace, *, name: str, email: str, organization: str = "") -> Contact:
@@ -23,11 +24,14 @@ def update_contact(contact: Contact, *, name: str, email: str, organization: str
 
 
 def delete_contact(contact: Contact, *, request) -> None:
-    """Delete a contact; the database removes it from every digest and from the outbox. The
-    audit target is the id: never a name or an address."""
+    """Delete a contact; the database removes it from every digest. Its outbox rows stay as
+    delivery history, but lose the address: nothing personal is kept. The audit target is the
+    id: never a name or an address."""
     pk = contact.pk
     workspace = contact.workspace
-    contact.delete()
+    with transaction.atomic():
+        OutboundEmail.objects.filter(recipient__contact=contact).update(email="")
+        contact.delete()
     record(
         AuditAction.CONTACT_DELETED, request=request, target=f"contact:{pk}", workspace=workspace
     )

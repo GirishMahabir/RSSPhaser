@@ -108,7 +108,8 @@ def test_delete_removes_contact_from_digests_and_outbox(client, owner, workspace
     client.post(url("contact_delete", workspace, contact.pk))
 
     assert not DigestRecipient.objects.exists()
-    assert not OutboundEmail.objects.exists()
+    log = OutboundEmail.objects.get()  # the history and the quota count stay, without the address
+    assert (log.recipient, log.email) == (None, "")
     assert Digest.objects.filter(pk=digest.pk).exists()
     assert DigestRun.objects.filter(pk=run.pk).exists()
 

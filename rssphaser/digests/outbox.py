@@ -89,8 +89,9 @@ def claim(email: OutboundEmail, *, now: datetime) -> bool:
 
 def deliver(email: OutboundEmail, *, now: datetime) -> None:
     """Send a claimed row and record the outcome."""
-    if email.recipient.unsubscribed_at is not None:
-        _record(email, status=Status.FAILED, error=OutboundEmail.UNSUBSCRIBED_ERROR)
+    refusal = _refusal(email)
+    if refusal:
+        _record(email, status=Status.FAILED, error=refusal)
         return
     try:
         sent = message.send_message(_build(email), to=email.email)
@@ -102,6 +103,15 @@ def deliver(email: OutboundEmail, *, now: datetime) -> None:
         _record(email, status=Status.SENT, sent_at=now, error="")
     else:
         _retry_or_fail(email, now, SEND_FAILED)
+
+
+def _refusal(email: OutboundEmail) -> str:
+    """Why this row must not be sent, or an empty string."""
+    if email.recipient is None:
+        return OutboundEmail.REMOVED_ERROR
+    if email.recipient.unsubscribed_at is not None:
+        return OutboundEmail.UNSUBSCRIBED_ERROR
+    return ""
 
 
 def _build(email: OutboundEmail) -> message.Message:

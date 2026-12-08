@@ -195,10 +195,15 @@ class OutboundEmail(models.Model):
     FINAL_STATUSES = (Status.SENT, Status.FAILED, Status.NEEDS_REVIEW)
     # The error of a row skipped because its recipient unsubscribed: not a delivery problem.
     UNSUBSCRIBED_ERROR = "unsubscribed"
+    # The error of a pending row whose recipient was unticked or deleted: it is not sent.
+    REMOVED_ERROR = "recipient removed"
 
     run = models.ForeignKey(DigestRun, on_delete=models.CASCADE, related_name="emails")
-    # Deleting a contact removes its rows everywhere.
-    recipient = models.ForeignKey(DigestRecipient, on_delete=models.CASCADE, related_name="+")
+    # Unticking a recipient or deleting its contact leaves the row as delivery history (and as
+    # part of the day's quota); only the link to the person goes.
+    recipient = models.ForeignKey(
+        DigestRecipient, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
     # The address at queue time, so a later edit of the contact changes nothing in flight.
     email = models.CharField(max_length=254)
     status = models.CharField(max_length=16, choices=Status, default=Status.PENDING)

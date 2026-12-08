@@ -9,7 +9,7 @@ from rssphaser.articles.models import Article
 from rssphaser.core.audit import AuditAction
 from rssphaser.core.models import AuditEntry, Event, InstanceSettings
 from rssphaser.core.quotas import QuotaExceeded
-from rssphaser.digests import due, notify, runs, services
+from rssphaser.digests import due, notify, outbox, runs, services
 from rssphaser.digests.models import Contact, Digest, DigestRecipient, DigestRun, OutboundEmail
 from rssphaser.library import items
 from rssphaser.library.models import Collection, SavedArticle
@@ -559,3 +559,40 @@ def test_move_onto_a_removed_twin_does_not_resend_a_sent_article(
     items.move_to(saved, other, now=T0 + 2 * DAY)
 
     assert runs.freeze(digest, now=T0 + 3 * DAY) is None
+
+
+def test_unticking_and_reticking_recipients_keeps_history_and_the_quota(
+    workspace, collection, contacts, source
+):
+    digest = make_digest(workspace, collection, contacts)
+    add(collection, source, "a", T0 + DAY)
+    run = runs.freeze(digest, now=T0 + 2 * DAY)
+    assert approve(run)
+    set_daily_limit(2)
+    add(collection, source, "b", T0 + 3 * DAY)
+    second = runs.freeze(digest, now=T0 + 4 * DAY)
+    with pytest.raises(QuotaExceeded):
+        approve(second)
+
+    make_digest(workspace, collection, [], digest=digest)
+    make_digest(workspace, collection, contacts, digest=digest)
+
+    assert OutboundEmail.objects.filter(run=run).count() == 2  # the history stays
+    with pytest.raises(QuotaExceeded):
+        approve(second)  # and so does the daily limit
+
+
+def test_a_recipient_unticked_after_approval_is_not_sent(workspace, collection, contacts, source):
+    digest = make_digest(workspace, collection, contacts)
+    add(collection, source, "a", T0 + DAY)
+    run = runs.freeze(digest, now=T0 + 2 * DAY)
+    assert approve(run)
+
+    make_digest(workspace, collection, [contacts[0]], digest=digest)
+    outbox.process(now=T0 + 11 * DAY)
+
+    sent = OutboundEmail.objects.filter(status="sent")
+    assert [email.email for email in sent] == ["one@example.test"]
+    removed = OutboundEmail.objects.get(status="failed")
+    assert (removed.recipient, removed.error) == (None, OutboundEmail.REMOVED_ERROR)
+    assert removed.email == "two@example.test"
