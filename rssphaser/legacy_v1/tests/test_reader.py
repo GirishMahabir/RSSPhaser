@@ -40,7 +40,11 @@ def test_missing_text_becomes_empty_string(v1_rows):
     assert third.published_at is None
 
 
-def test_naive_times_become_utc(v1_rows):
+def test_naive_times_become_utc(v1_rows, settings):
+    # With USE_TZ off the backend hands back naive datetimes, as a v1 dump read without Django's
+    # time zone support would; the reader must still call them UTC.
+    settings.USE_TZ = False
+
     snapshot = read_snapshot()
 
     assert snapshot.sources[0].created_at == datetime(2026, 3, 1, 10, 0, tzinfo=UTC)
