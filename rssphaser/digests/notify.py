@@ -1,5 +1,6 @@
 """Telling a workspace's owners about a digest draft: waiting, forgotten, or held back."""
 
+import logging
 from datetime import datetime, timedelta
 
 from django.template.loader import render_to_string
@@ -10,6 +11,8 @@ from django.utils.translation import gettext as _
 from rssphaser.accounts.models import WorkspaceMember
 from rssphaser.core import mail
 from rssphaser.digests.models import DigestRun
+
+logger = logging.getLogger(__name__)
 
 # A draft nobody has reviewed for this long gets one reminder.
 REMINDER_AFTER = timedelta(hours=48)
@@ -38,7 +41,8 @@ def notify_quota_held(run: DigestRun) -> None:
 
 def send_reminders(*, now: datetime | None = None) -> int:
     """Remind the owners once of every draft that waited longer than REMINDER_AFTER; returns
-    how many drafts were reminded. Drafts of disabled digests and paused workspaces wait."""
+    how many drafts were reminded. Drafts of disabled digests and paused workspaces wait. A
+    draft whose reminder fails is logged and not retried, so the others still go out."""
     now = now or timezone.now()
     forgotten = DigestRun.objects.filter(
         status=DigestRun.Status.DRAFT,
@@ -47,7 +51,15 @@ def send_reminders(*, now: datetime | None = None) -> int:
         digest__enabled=True,
         digest__workspace__digests_paused=False,
     ).select_related("digest__workspace")
-    return sum(_remind(run, now) for run in forgotten)
+    return sum(_remind_or_log(run, now) for run in forgotten)
+
+
+def _remind_or_log(run: DigestRun, now: datetime) -> int:
+    try:
+        return _remind(run, now)
+    except Exception:
+        logger.exception("The reminder for draft %s could not be sent", run.pk)
+        return 0
 
 
 def _remind(run: DigestRun, now: datetime) -> int:

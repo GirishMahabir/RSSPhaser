@@ -1,5 +1,6 @@
 """The scheduler's side of digests: find the digests whose time has come and run them."""
 
+import logging
 import uuid
 from datetime import datetime
 
@@ -10,6 +11,8 @@ from rssphaser.core.quotas import QuotaExceeded
 from rssphaser.digests import notify, runs
 from rssphaser.digests import schedule as schedule_module
 from rssphaser.digests.models import Digest
+
+logger = logging.getLogger(__name__)
 
 
 def due_digests(now: datetime) -> QuerySet[Digest]:
@@ -22,15 +25,27 @@ def due_digests(now: datetime) -> QuerySet[Digest]:
 
 
 def process_due(*, now: datetime | None = None) -> int:
-    """Freeze every due digest and approve it or ask for review; returns how many were due."""
+    """Freeze every due digest and approve it or ask for review; returns how many were due.
+
+    One digest that fails is logged and skipped, so it cannot hold back the others."""
     now = now or timezone.now()
     due = list(due_digests(now).select_related("workspace"))
     for digest in due:
+        try:
+            _process_and_advance(digest, now)
+        except Exception:
+            logger.exception("Digest %s could not be processed", digest.pk)
+    return len(due)
+
+
+def _process_and_advance(digest: Digest, now: datetime) -> None:
+    try:
         _process(digest, now)
-        # Also when nothing was new: an empty period must not come due again every minute.
+    finally:
+        # Also when nothing was new, or the digest failed: it must not come due again every
+        # minute.
         next_run = schedule_module.next_run_after(schedule_module.Schedule.of(digest), now)
         Digest.objects.filter(pk=digest.pk).update(next_run_at=next_run)
-    return len(due)
 
 
 def _process(digest: Digest, now: datetime) -> None:

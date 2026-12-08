@@ -596,3 +596,52 @@ def test_a_recipient_unticked_after_approval_is_not_sent(workspace, collection, 
     removed = OutboundEmail.objects.get(status="failed")
     assert (removed.recipient, removed.error) == (None, OutboundEmail.REMOVED_ERROR)
     assert removed.email == "two@example.test"
+
+
+def test_one_failing_digest_does_not_stop_the_others(
+    workspace, collection, contacts, monkeypatch, caplog
+):
+    first = make_digest(workspace, collection, contacts, name="First")
+    second = make_digest(workspace, collection, contacts, name="Second")
+    Digest.objects.update(next_run_at=T0)
+    handled = []
+
+    def broken_for_the_first(digest, now):
+        if digest.pk == first.pk:
+            raise RuntimeError("template broke")
+        handled.append(digest.pk)
+
+    monkeypatch.setattr(due, "_process", broken_for_the_first)
+
+    with caplog.at_level("ERROR", "rssphaser.digests.due"):
+        assert due.process_due(now=T0 + DAY) == 2
+
+    assert handled == [second.pk]
+    assert "template broke" in caplog.text
+    # Both are tried once per period, not again every minute.
+    assert set(Digest.objects.values_list("next_run_at", flat=True)) == {T0 + 2 * DAY}
+
+
+def test_a_failing_reminder_does_not_stop_the_next_one(
+    workspace, collection, contacts, source, monkeypatch, caplog
+):
+    first = make_digest(workspace, collection, contacts, name="First")
+    second = make_digest(workspace, collection, contacts, name="Second")
+    add(collection, source, "story", T0)
+    drafts = [runs.freeze(first, now=T0 + DAY), runs.freeze(second, now=T0 + DAY)]
+    real_mail = notify._mail_owners
+
+    def broken_for_the_first(run, title, template, extra):
+        if run.pk == drafts[0].pk:
+            raise RuntimeError("render broke")
+        return real_mail(run, title, template, extra)
+
+    monkeypatch.setattr(notify, "_mail_owners", broken_for_the_first)
+    later = drafts[1].created_at + timedelta(hours=49)
+
+    with caplog.at_level("ERROR", "rssphaser.digests.notify"):
+        assert notify.send_reminders(now=later) == 1
+
+    assert "render broke" in caplog.text
+    drafts[1].refresh_from_db()
+    assert drafts[1].reminded_at is not None
