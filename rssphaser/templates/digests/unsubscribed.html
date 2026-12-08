@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Unsubscribed" %} · {{ brand }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ brand }}</p>
+  <h1>{% translate "Unsubscribed" %}</h1>
+  <p>{% translate "You will no longer receive this digest." %}</p>
+</div>
+{% endblock %}

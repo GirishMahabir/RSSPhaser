@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Unsubscribe" %} · {{ brand }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ brand }}</p>
+  <h1>{% translate "Unsubscribe" %}</h1>
+  <p>{% blocktranslate %}Do you want to stop receiving the digest "{{ digest_name }}" from {{ brand }}?{% endblocktranslate %}</p>
+</div>
+<form method="post">
+  {% csrf_token %}
+  <button type="submit">{% translate "Unsubscribe" %}</button>
+</form>
+{% endblock %}

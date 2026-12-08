@@ -17,6 +17,7 @@ urlpatterns = [
     path("w/<slug:slug>/collections/", include("rssphaser.library.urls")),
     path("w/<slug:slug>/digests/", include("rssphaser.digests.urls")),
     path("w/<slug:slug>/sources/", include("rssphaser.sources.urls")),
+    path("", include("rssphaser.digests.urls_public")),
     path("", include("rssphaser.accounts.urls")),
     path("", include("rssphaser.feeds.urls")),
     path("", include("rssphaser.legacy_v1.urls")),

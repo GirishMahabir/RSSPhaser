@@ -4,14 +4,12 @@ The token names one recipient row and never expires: an old email must still uns
 """
 
 from django.core import signing
+from django.urls import reverse
 
 from rssphaser.core.mail import absolute_url
 from rssphaser.digests.models import DigestRecipient
 
 SALT = "digests.unsubscribe"
-
-# The public page is routed at this path (Task 10 gives it the name digest_unsubscribe).
-PATH = "/u/{token}/"
 
 
 def token_for(recipient: DigestRecipient) -> str:
@@ -28,4 +26,4 @@ def recipient_for(token: str) -> DigestRecipient | None:
 
 
 def url_for(recipient: DigestRecipient) -> str:
-    return absolute_url(PATH.format(token=token_for(recipient)))
+    return absolute_url(reverse("digest_unsubscribe", args=[token_for(recipient)]))

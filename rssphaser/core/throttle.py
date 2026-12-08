@@ -31,6 +31,7 @@ ADD_BY_LINK = Limit("add-by-link", 20, 10 * 60)  # each use fetches a page for t
 APPLY_RULE = Limit("apply-rule", 10, 10 * 60)  # each use scans a week of the inbox
 SHARE = Limit("share", 30, 10 * 60)  # each use tells whether an account exists
 DIGEST_TEST = Limit("digest-test", 10, 60 * 60)  # each use sends a real email
+UNSUBSCRIBE = Limit("unsubscribe", 30, 10 * 60)  # public page: anyone can try tokens
 
 # Counters of windows older than this are of no use any more (see retention.prune).
 LONGEST_WINDOW_SECONDS = max(
@@ -44,6 +45,7 @@ LONGEST_WINDOW_SECONDS = max(
         APPLY_RULE,
         SHARE,
         DIGEST_TEST,
+        UNSUBSCRIBE,
     )
 )
 

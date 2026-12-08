@@ -166,3 +166,13 @@ def digests_with_status(workspace: Workspace) -> QuerySet[Digest]:
 
 def schedule_words(digest: Digest) -> str:
     return schedule_module.describe(schedule_module.Schedule.of(digest))
+
+
+def mark_unsubscribed(recipient: DigestRecipient, *, now: datetime | None = None) -> None:
+    """Stop mailing this recipient. The row stays, so unticking and re-ticking cannot undo it.
+
+    The update is conditional, so a second request keeps the time of the first.
+    """
+    DigestRecipient.objects.filter(pk=recipient.pk, unsubscribed_at__isnull=True).update(
+        unsubscribed_at=now or timezone.now()
+    )
