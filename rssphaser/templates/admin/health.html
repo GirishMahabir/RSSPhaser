@@ -14,7 +14,7 @@
     <tr><th scope="row">{% translate "Last poll" %}</th>
       <td>{% if report.last_poll_at %}{{ report.last_poll_at|date:"Y-m-d H:i:s" }}{% else %}{% translate "never" %}{% endif %}</td></tr>
     <tr><th scope="row">{% translate "Polling" %}</th>
-      <td>{% if report.polling_overdue %}{% translate "Polling is overdue: no source was polled for more than twice the polling interval." %}{% else %}{% translate "On time" %}{% endif %}</td></tr>
+      <td>{% if report.polling_overdue %}{% translate "Polling is overdue:" %} {{ polling_overdue_reason }}{% else %}{% translate "On time" %}{% endif %}</td></tr>
     <tr><th scope="row">{% translate "Sources" %}</th><td>{{ report.sources_total }}</td></tr>
   </table>
 
@@ -38,7 +38,7 @@
   <h2>{% translate "Backups" %}</h2>
   {% if report.backup.configured %}
   <p>{% if report.backup.problem == "failed" %}{% blocktranslate with reason=report.backup.failure_reason %}The last backup failed: {{ reason }}{% endblocktranslate %}
-    {% elif report.backup.problem == "too_old" %}{% translate "The last successful backup is more than 48 hours old." %}
+    {% elif report.backup.problem == "too_old" %}{{ backup_too_old_reason }}
     {% elif report.backup.problem == "never_ran" %}{% translate "Backups are set up, but no backup has completed yet." %}
     {% else %}{% translate "Backups are working." %}{% endif %}</p>
   <table>

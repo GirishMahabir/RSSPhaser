@@ -4,7 +4,7 @@ from django.utils.translation import gettext as _
 
 from rssphaser.core.audit import AuditAction, record
 from rssphaser.core.email_check import EmailCheckError, send_test_email
-from rssphaser.core.health import instance_health
+from rssphaser.core.health import backup_too_old_reason, instance_health, polling_overdue_reason
 from rssphaser.core.models import AuditEntry, Event, InstanceSettings
 
 
@@ -14,6 +14,8 @@ def health_view(request):
         **admin.site.each_context(request),
         "title": _("Instance health"),
         "report": instance_health(),
+        "polling_overdue_reason": polling_overdue_reason(),
+        "backup_too_old_reason": backup_too_old_reason(),
     }
     return TemplateResponse(request, "admin/health.html", context)
 

@@ -8,6 +8,7 @@ import pytest
 from django.core import mail
 
 from rssphaser.accounts.models import User, Workspace
+from rssphaser.core import health
 from rssphaser.core.alerts import current_alerts, process_alerts
 from rssphaser.core.health import instance_health
 from rssphaser.core.models import AlertState, InstanceSettings
@@ -248,3 +249,18 @@ def test_alerts_job_runs_only_on_lease_holder(monkeypatch):
 
     run_scheduler.run_alerts(SimpleNamespace(holds_lease=True))
     assert calls == [True]
+
+
+def test_alert_text_follows_thresholds(settings, tmp_path, healthy_scheduler, monkeypatch):
+    settings.BACKUP_STATUS_DIR = str(tmp_path)
+    monkeypatch.setattr(health, "BACKUP_MAX_AGE", timedelta(hours=72))
+    (tmp_path / "last-success").write_text("2026-12-04T11:00:00Z")  # 73 hours before NOW
+    [alert] = current_alerts(instance_health(NOW))
+    assert "72 hours" in alert.body and "48" not in alert.body
+
+
+def test_polling_alert_text_follows_the_overdue_factor(healthy_scheduler, monkeypatch):
+    monkeypatch.setattr(health, "POLLING_OVERDUE_FACTOR", 3)
+    _subscribe(_source(polled_at=NOW - timedelta(days=3)))
+    [alert] = current_alerts(instance_health(NOW))
+    assert "3 times the polling interval" in alert.body

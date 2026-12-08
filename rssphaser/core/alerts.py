@@ -17,7 +17,13 @@ from django.utils.translation import gettext as _
 
 from rssphaser.accounts.models import User
 from rssphaser.core import mail
-from rssphaser.core.health import BackupProblem, HealthReport, instance_health
+from rssphaser.core.health import (
+    BackupProblem,
+    HealthReport,
+    backup_too_old_reason,
+    instance_health,
+    polling_overdue_reason,
+)
 from rssphaser.core.models import AlertState
 
 logger = logging.getLogger(__name__)
@@ -58,7 +64,7 @@ def _polling_alerts(report: HealthReport) -> list[Alert]:
     if report.scheduler_stale:
         reason = _("The scheduler has not reported in recently.")
     elif report.polling_overdue:
-        reason = _("No source has been polled for more than twice the polling interval.")
+        reason = polling_overdue_reason()
     else:
         return []
     return [_alert(POLLING_STALLED, reason)]
@@ -80,7 +86,7 @@ def _backup_alerts(report: HealthReport) -> list[Alert]:
     if backup.problem == BackupProblem.FAILED:
         reason = _("The last backup failed: %(reason)s") % {"reason": backup.failure_reason}
     elif backup.problem == BackupProblem.TOO_OLD:
-        reason = _("The last successful backup is more than 48 hours old.")
+        reason = backup_too_old_reason()
     elif backup.problem == BackupProblem.NEVER_RAN:
         reason = _("Backups are set up, but no backup has completed yet.")
     else:

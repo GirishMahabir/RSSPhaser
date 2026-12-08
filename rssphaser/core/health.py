@@ -8,6 +8,7 @@ from pathlib import Path
 from django.conf import settings
 from django.db.models import Max, Min
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
 from rssphaser.core.models import InstanceSettings, SchedulerLease
 from rssphaser.sources.masking import masked_url
@@ -192,3 +193,16 @@ def _read_status_file(path: Path) -> tuple[datetime | None, str]:
     if when.tzinfo is None:
         return None, ""  # the script writes UTC with a Z; a time without a zone is not ours
     return when, reason.strip()
+
+
+def polling_overdue_reason() -> str:
+    """Says when polling counts as stalled; shared by the health page and the alert email."""
+    return _("No source has been polled for more than %(factor)s times the polling interval.") % {
+        "factor": POLLING_OVERDUE_FACTOR
+    }
+
+
+def backup_too_old_reason() -> str:
+    """Says when a backup counts as too old; shared by the health page and the alert email."""
+    hours = int(BACKUP_MAX_AGE.total_seconds() // 3600)
+    return _("The last successful backup is more than %(hours)s hours old.") % {"hours": hours}

@@ -228,6 +228,7 @@ if LOG_FORMAT not in LOG_FORMATTERS:
     raise ImproperlyConfigured(f"LOG_FORMAT must be json or text, not {LOG_FORMAT!r}")
 
 # Feed tokens appear in the path of every logged 404: the filter and the formatter both hide them.
+# ADMINS must stay unset: Django's mail_admins handler would email records without this redaction.
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

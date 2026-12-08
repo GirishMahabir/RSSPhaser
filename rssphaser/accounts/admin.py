@@ -21,6 +21,11 @@ from rssphaser.accounts.services import (
 from rssphaser.core.audit import AuditAction, record
 
 
+def _is_requester(request, user):
+    """Deactivating yourself would lock the instance out of its own administrator."""
+    return user.pk == request.user.pk
+
+
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     form = AdminUserChangeForm
@@ -34,8 +39,7 @@ class UserAdmin(BaseUserAdmin):
 
     @admin.action(description=_("Deactivate selected users and revoke their feed links"))
     def deactivate_users(self, request, queryset):
-        # Never the administrator doing it: that would lock the instance out of itself.
-        users = queryset.filter(is_active=True).exclude(pk=request.user.pk)
+        users = [u for u in queryset.filter(is_active=True) if not _is_requester(request, u)]
         for user in users:
             deactivate_user(user, request=request)
         self.message_user(
@@ -66,6 +70,15 @@ class UserAdmin(BaseUserAdmin):
         return self._invite_page(request, invitation=invitation, change_url=change_url)
 
     def save_model(self, request, obj, form, change):
+        active_changed = "is_active" in form.changed_data
+        if active_changed and not obj.is_active and _is_requester(request, obj):
+            obj.is_active = True  # keep the account usable; saved below with the other edits
+            active_changed = False
+            self.message_user(
+                request,
+                _("You cannot deactivate yourself: ask another administrator."),
+                messages.ERROR,
+            )
         super().save_model(request, obj, form, change)
         if not change:
             return
@@ -73,7 +86,7 @@ class UserAdmin(BaseUserAdmin):
             # allauth signs in and resets passwords by the addresses on record: the new one
             # replaces the old, which must stop leading to this user.
             store_verified_email(obj)
-        if "is_active" in form.changed_data:
+        if active_changed:
             self._apply_active_change(request, obj)
         changed_roles = [name for name in self.role_fields if name in form.changed_data]
         if changed_roles:

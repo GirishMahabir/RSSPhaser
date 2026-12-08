@@ -1,6 +1,7 @@
 """Changes made on the user admin's own pages are recorded like the dedicated actions."""
 
 import pytest
+from django.contrib.messages import get_messages
 from django.urls import reverse
 
 from rssphaser.accounts.models import User, Workspace
@@ -132,3 +133,12 @@ def test_deactivating_ends_the_users_sessions_for_good(admin_client, mia, client
     response = client.get(reverse("account_settings"))
     assert response.status_code == 302
     assert reverse("account_login") in response["Location"]
+
+
+def test_admin_cannot_untick_own_active_box(admin_client, admin_user):
+    response = _post_change(admin_client, admin_user, is_active="")
+
+    admin_user.refresh_from_db()
+    assert admin_user.is_active is True
+    assert "cannot deactivate yourself" in " ".join(map(str, get_messages(response.wsgi_request)))
+    assert not _entries(AuditAction.USER_DEACTIVATED)
