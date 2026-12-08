@@ -22,7 +22,10 @@ For people who move from v1 and who release v2.
   (a deleted source, or one whose address v2 rejects, becomes a disabled placeholder that keeps
   its matches), v1 keywords go into the general wordlist (invalid ones are skipped and counted),
   matches keep their identifiers and times, and the administrator becomes the legacy feed user.
-  Imported inbox items show no matched terms. Running it again duplicates nothing.
+  Imported inbox items show no matched terms. Running it again duplicates nothing. v1's
+  retention value of 0 (= off) is not imported.
+- Retention values (days and item limits) must be at least 1; 0 is refused, because it would
+  empty every inbox at the next clean-up.
 - `manage.py compare_v1` compares the items v1 and v2 matched in a time window, for the staging
   trial. Identifiers near the window edges are listed apart and need a check by hand. It always
   exits 0; the go/no-go checklist judges the result.
@@ -106,9 +109,6 @@ For people who use the site.
 
 ### Known limits
 
-- A v1 retention value of 0 means "off" in v1 but "delete everything at the next clean-up" in
-  v2, and the import copies it. Check the retention values in Instance settings after the
-  import ([details](docs/UPGRADING_FROM_V1.md#check-the-retention-values-after-the-import)).
 - The load test has not run on the reference host yet.
 - No outbound HTTP proxy support, and no credentials inside feed addresses.
 - DNS lookups are outside the 60-second fetch deadline.

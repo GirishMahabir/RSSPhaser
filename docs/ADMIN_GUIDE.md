@@ -153,7 +153,8 @@ Admin, **Instance settings** (one row; it cannot be added or deleted). Groups an
   may add to inboxes; the rest are skipped and counted.
 - **Retention**: delete inbox items after N days (default 90); keep at most N inbox items per
   workspace (default 5000); keep recent items for N days (default 7); keep audit entries for N
-  days (default 365, at least 30). The scheduler applies these once a day at 03:15 UTC.
+  days (default 365, at least 30). Each value must be at least 1: 0 is refused (there is no
+  "off"). The scheduler applies these once a day at 03:15 UTC.
   Events are deleted after 30 days; this is fixed.
 - **Quotas**: see above.
 - **Security**: "Require second factor". Administrators always need one; tick this to ask it of

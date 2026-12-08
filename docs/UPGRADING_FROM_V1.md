@@ -147,19 +147,11 @@ The report prints one `name: value` line each (the names are the fields of `Impo
 
 After a dry run it prints `dry run: nothing saved`.
 
-### Check the retention values after the import
+### Retention
 
-- v1 treats a retention value of **0 as "off"** (see the comment in `config.yaml`). v2 does not.
-  In v2 a limit of 0 deletes every inbox item at the next clean-up (03:15 UTC): both "delete
-  inbox items after N days" and "keep at most N inbox items per workspace" do this.
-- The import copies v1's value when v2 accepts it, and v2 accepts 0. That path was read in the
-  code, not run.
-- **Run here** (test database, 10 inbox items): with the days set to 0, `retention.prune()`
-  deleted all 10; with the item limit set to 0, it deleted all 10 too.
-- Before the first night on staging and before the switch-over: open the admin, **Instance
-  settings** ([administrator guide](ADMIN_GUIDE.md#instance-settings)), and check that "delete
-  inbox items after N days" and "keep at most N inbox items per workspace" are not 0. If v1 had
-  0, set real values.
+- v1's retention value of 0 (= off) is **not imported**; v2 keeps its default (90 days, 5,000
+  items). v2 has no "off": retention values must be at least 1
+  ([administrator guide](ADMIN_GUIDE.md#instance-settings)).
 
 ## Step 3: the staging trial (1 to 2 weeks)
 
@@ -333,7 +325,6 @@ Also done before the switch (not on the list in the design, but this guide asks 
 
 - [ ] The load test ran on a separate database, with the numbers written down, on the
   reference host.
-- [ ] The retention values in Instance settings are not 0.
 - [ ] The staging dumps are deleted, or the trial is over and you will delete them.
 
 ## The switch-over

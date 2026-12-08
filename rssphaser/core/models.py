@@ -19,9 +19,14 @@ class InstanceSettings(models.Model):
     poll_interval_minutes = models.PositiveIntegerField(
         default=15, validators=[MinValueValidator(1)]
     )
-    retention_inbox_days = models.PositiveIntegerField(default=90)
-    retention_inbox_max_items = models.PositiveIntegerField(default=5000)
-    recent_item_days = models.PositiveIntegerField(default=7)
+    # At least 1: a retention of 0 would delete everything at the next clean-up (v2 has no "off").
+    retention_inbox_days = models.PositiveIntegerField(
+        default=90, validators=[MinValueValidator(1)]
+    )
+    retention_inbox_max_items = models.PositiveIntegerField(
+        default=5000, validators=[MinValueValidator(1)]
+    )
+    recent_item_days = models.PositiveIntegerField(default=7, validators=[MinValueValidator(1)])
     retention_audit_days = models.PositiveIntegerField(
         default=365, validators=[MinValueValidator(30)]
     )

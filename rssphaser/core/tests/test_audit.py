@@ -209,3 +209,22 @@ def test_retention_audit_days_has_a_minimum_of_thirty(db):
     settings_row.retention_audit_days = 29
     with pytest.raises(ValidationError):
         settings_row.full_clean()
+
+
+@pytest.mark.parametrize(
+    "field", ["retention_inbox_days", "retention_inbox_max_items", "recent_item_days"]
+)
+def test_instance_settings_form_refuses_a_retention_of_zero(admin_client, field):
+    # 0 would delete every inbox item (or recent item) at the next clean-up.
+    current = InstanceSettings.get()
+    data = {
+        f.name: getattr(current, f.name)
+        for f in InstanceSettings._meta.concrete_fields
+        if f.name not in ("id", "legacy_feed_user", "scheduler_heartbeat_at")
+        and getattr(current, f.name) is not False
+    }
+    data[field] = 0
+    response = admin_client.post("/admin/core/instancesettings/1/change/", data)
+    assert response.status_code == 200
+    assert field in response.context["adminform"].form.errors
+    assert getattr(InstanceSettings.get(), field) == getattr(current, field)

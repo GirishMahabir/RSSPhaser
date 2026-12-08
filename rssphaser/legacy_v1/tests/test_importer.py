@@ -357,3 +357,15 @@ def test_invalid_v1_keyword_is_skipped_not_fatal(admin):
     terms = list(Keyword.objects.filter(keyword_list=admin.personal_workspace.general_list))
     assert [k.term for k in terms] == ["fine"]
     assert (report.keywords_created, report.keywords_skipped) == (1, 3)
+
+
+def test_v1_retention_off_keeps_v2_defaults(admin):
+    """v1 reads 0 as "off"; v2 has no such setting, so the import must not copy it."""
+    report = import_snapshot(
+        snapshot(settings={"retention_max_matches": "0", "retention_max_age_days": "0"}), admin
+    )
+
+    instance = InstanceSettings.get()
+    assert (instance.retention_inbox_days, instance.retention_inbox_max_items) == (90, 5000)
+    assert "retention_inbox_days" not in report.settings_applied
+    assert "retention_inbox_max_items" not in report.settings_applied
