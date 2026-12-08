@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from django.urls import reverse
 
 from rssphaser.accounts.models import User
 from rssphaser.core.alerts import EMAILS_FAILING, EMAILS_NEED_REVIEW, alert_title, current_alerts
@@ -106,3 +107,26 @@ def test_no_email_alerts_when_the_outbox_is_healthy(emails):
     keys = {alert.key for alert in current_alerts(instance_health(NOW))}
 
     assert not keys & {EMAILS_FAILING, EMAILS_NEED_REVIEW}
+
+
+def test_unsubscribed_rows_are_not_counted_as_failing(emails):
+    set_status(
+        emails[0],
+        Status.FAILED,
+        sending_started_at=NOW - timedelta(hours=1),
+        error=OutboundEmail.UNSUBSCRIBED_ERROR,
+    )
+
+    assert instance_health(NOW).emails_failed_recent == 0
+
+
+def test_health_page_shows_the_email_queue(admin_client, emails):
+    set_status(emails[0], Status.NEEDS_REVIEW)
+
+    page = admin_client.get(reverse("instance_health"))
+
+    html = page.content.decode()
+    assert "Email queue" in html
+    assert "Waiting to be sent</th><td>4<" in html
+    assert "Held for review</th><td>1<" in html
+    assert "Failed in the last 24 hours</th><td>0<" in html

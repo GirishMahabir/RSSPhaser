@@ -14,6 +14,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 
 from rssphaser.accounts.models import User
 from rssphaser.core import mail
@@ -103,12 +104,22 @@ def _backup_alerts(report: HealthReport) -> list[Alert]:
 
 def _email_alerts(report: HealthReport) -> list[Alert]:
     alerts = []
-    if report.emails_needs_review:
-        reason = _("%(count)s digest emails were held because they may or may not have been sent.")
-        alerts.append(_alert(EMAILS_NEED_REVIEW, reason % {"count": report.emails_needs_review}))
-    if report.emails_failed_recent:
-        reason = _("%(count)s digest emails failed in the last 24 hours.")
-        alerts.append(_alert(EMAILS_FAILING, reason % {"count": report.emails_failed_recent}))
+    count = report.emails_needs_review
+    if count:
+        reason = ngettext(
+            "%(count)s digest email was held because it may or may not have been sent.",
+            "%(count)s digest emails were held because they may or may not have been sent.",
+            count,
+        )
+        alerts.append(_alert(EMAILS_NEED_REVIEW, reason % {"count": count}))
+    count = report.emails_failed_recent
+    if count:
+        reason = ngettext(
+            "%(count)s digest email failed in the last 24 hours.",
+            "%(count)s digest emails failed in the last 24 hours.",
+            count,
+        )
+        alerts.append(_alert(EMAILS_FAILING, reason % {"count": count}))
     return alerts
 
 

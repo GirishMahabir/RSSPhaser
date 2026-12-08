@@ -178,6 +178,8 @@ class OutboundEmail(models.Model):
 
     # Rows the sender is done with: the only ones retention may delete.
     FINAL_STATUSES = (Status.SENT, Status.FAILED, Status.NEEDS_REVIEW)
+    # The error of a row skipped because its recipient unsubscribed: not a delivery problem.
+    UNSUBSCRIBED_ERROR = "unsubscribed"
 
     run = models.ForeignKey(DigestRun, on_delete=models.CASCADE, related_name="emails")
     # Deleting a contact removes its rows everywhere.

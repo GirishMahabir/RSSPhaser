@@ -104,7 +104,9 @@ def _email_counts(now: datetime) -> dict[str, int]:
     return OutboundEmail.objects.aggregate(
         pending=Count("pk", filter=Q(status=status.PENDING)),
         failed_recent=Count(
-            "pk", filter=Q(status=status.FAILED, sending_started_at__gte=failed_since)
+            "pk",
+            filter=Q(status=status.FAILED, sending_started_at__gte=failed_since)
+            & ~Q(error=OutboundEmail.UNSUBSCRIBED_ERROR),
         ),
         needs_review=Count("pk", filter=Q(status=status.NEEDS_REVIEW)),
     )

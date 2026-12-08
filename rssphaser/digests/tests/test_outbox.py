@@ -71,12 +71,7 @@ def test_run_stays_queued_while_a_row_is_waiting(run):
     assert run.status == DigestRun.Status.QUEUED
 
 
-def test_failure_retries_with_backoff_then_fails(run, monkeypatch):
-    def refuse(msg, *, to):
-        raise ConnectionError("secret@example.test refused")
-
-    monkeypatch.setattr(message, "send_message", refuse)
-    email = add_email(run)
+def run_until_failed(email, expected_error):
     now = NOW
     for delay in outbox.RETRY_DELAYS:
         outbox.process(now=now)
@@ -85,36 +80,51 @@ def test_failure_retries_with_backoff_then_fails(run, monkeypatch):
         assert email.next_attempt_at == now + delay
         assert outbox.process(now=now) == 0  # not due yet
         now = email.next_attempt_at
-
     outbox.process(now=now)
-
     email = reload(email)
     assert (email.status, email.attempts) == (Status.FAILED, outbox.MAX_ATTEMPTS)
-    assert email.error == "ConnectionError"
+    assert email.error == expected_error
+
+
+def test_failure_retries_with_backoff_then_fails(run, monkeypatch):
+    monkeypatch.setattr(message, "send_message", lambda msg, *, to: False)
+    email = add_email(run)
+
+    run_until_failed(email, "SendFailed")
+
     run.refresh_from_db()
     assert run.status == DigestRun.Status.DONE
 
 
-def test_send_that_reports_false_counts_as_a_failure(run, monkeypatch):
-    monkeypatch.setattr(message, "send_message", lambda msg, *, to: False)
+def test_message_that_cannot_be_built_is_retried_then_fails(run, monkeypatch):
+    def broken(*args, **kwargs):
+        raise KeyError("one@example.test")
+
+    monkeypatch.setattr(message, "build", broken)
     email = add_email(run)
 
-    outbox.process(now=NOW)
-
-    assert reload(email).status == Status.PENDING
+    run_until_failed(email, "KeyError")
 
 
 def test_stuck_sending_becomes_needs_review_and_is_not_resent(run):
     started = NOW - outbox.STUCK_AFTER - timedelta(seconds=1)
     email = add_email(run, status=Status.SENDING, attempts=1, sending_started_at=started)
 
-    assert outbox.recover_stuck(now=NOW) == 1
     outbox.process(now=NOW)
+    outbox.process(now=NOW + timedelta(hours=1))
 
     assert reload(email).status == Status.NEEDS_REVIEW
     assert mail.outbox == []
     run.refresh_from_db()
     assert run.status == DigestRun.Status.DONE
+
+
+def test_outcome_never_overwrites_a_row_held_for_review(run):
+    email = add_email(run, status=Status.NEEDS_REVIEW)
+
+    outbox.deliver(email, now=NOW)
+
+    assert reload(email).status == Status.NEEDS_REVIEW
 
 
 def test_recent_sending_row_is_left_alone(run):
@@ -133,15 +143,14 @@ def test_claim_is_exclusive(run):
     assert reload(first).attempts == 1
 
 
-def test_rate_limit_per_run(run):
+def test_rate_limit_is_a_rolling_minute(run):
     InstanceSettings.objects.filter(pk=1).update(digest_emails_per_minute=2)
-    for name in ("a", "b", "c"):
+    for name in ("a", "b", "c", "d"):
         add_email(run, name)
 
     assert outbox.process(now=NOW) == 2
-
-    assert OutboundEmail.objects.filter(status=Status.PENDING).count() == 1
-    assert outbox.process(now=NOW) == 1
+    assert outbox.process(now=NOW + timedelta(seconds=30)) == 0
+    assert outbox.process(now=NOW + timedelta(seconds=61)) == 2
 
 
 def test_global_and_workspace_pause_hold_rows(run, workspace):
@@ -157,6 +166,20 @@ def test_global_and_workspace_pause_hold_rows(run, workspace):
     email = reload(email)
     assert (email.status, email.attempts) == (Status.PENDING, 0)
     assert mail.outbox == []
+
+    workspace.digests_paused = False
+    workspace.save()
+    assert outbox.process(now=NOW) == 1
+    assert reload(email).status == Status.SENT
+
+
+def test_disabled_digest_still_sends_rows_already_queued(run):
+    Digest.objects.update(enabled=False)
+    email = add_email(run)
+
+    outbox.process(now=NOW)
+
+    assert reload(email).status == Status.SENT
 
 
 def test_unsubscribed_at_send_time_is_not_sent(run):
