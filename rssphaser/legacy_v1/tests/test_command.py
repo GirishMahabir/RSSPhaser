@@ -1,4 +1,5 @@
 import re
+import subprocess
 from io import StringIO
 from pathlib import Path
 
@@ -46,6 +47,13 @@ def test_command_reports_counts(admin, v1_rows):
     assert Article.objects.count() == 3
 
 
+def test_report_lists_the_label_of_each_placeholder(admin, v1_rows):
+    output = run_import("--owner", "admin")
+
+    assert re.search(r"^placeholders_created: \d+$", output, re.MULTILINE)
+    assert re.search(r"^placeholder_labels: ", output, re.MULTILINE)
+
+
 def test_dry_run_and_failure_leave_no_rows(admin, v1_rows, monkeypatch):
     before = row_counts()
     legacy_user_before = InstanceSettings.get().legacy_feed_user
@@ -88,7 +96,7 @@ def test_import_script_removes_the_container_on_every_exit():
     script = SCRIPT.read_text()
 
     assert re.search(r"^set -euo pipefail$", script, re.MULTILINE)
-    trap = re.search(r"^trap (\w+) EXIT$", script, re.MULTILINE)
+    trap = re.search(r"^\s*trap (\w+) EXIT$", script, re.MULTILINE)
     assert trap, "the script must clean up in an EXIT trap"
     cleanup = re.search(rf"^{trap.group(1)}\(\) \{{.*?^\}}", script, re.MULTILINE | re.DOTALL)
     assert cleanup and "rm -s -f -v v1db" in cleanup.group(0)
@@ -108,3 +116,51 @@ def test_import_script_never_puts_a_password_on_a_command_line():
 
     assert not re.search(r"(?<![\w-])-p\S", script)
     assert "--password" not in script
+
+
+def run_script(*args):
+    return subprocess.run(  # noqa: S603 - our own script
+        ["bash", str(SCRIPT), *args],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        [],
+        ["import", "dump.sql"],
+        ["restore", "dump.sql", "admin"],
+        ["import", "dump.sql", "admin", "--dry-runn"],
+        ["import", "dump.sql", "admin", "--dry-run", "extra"],
+    ],
+)
+def test_import_script_usage_errors_exit_2_and_list_both_subcommands(arguments):
+    result = run_script(*arguments)
+
+    assert result.returncode == 2
+    assert "import-v1.sh import" in result.stderr
+    assert "import-v1.sh compare" in result.stderr
+
+
+def test_import_script_unreadable_dump_exits_2(tmp_path):
+    result = run_script("compare", str(tmp_path / "missing.sql"), "admin", "--since", "2026-01-05")
+
+    assert result.returncode == 2
+    assert "cannot read" in result.stderr
+
+
+def test_import_script_uses_prefixed_variables_and_never_the_compose_ones():
+    script = SCRIPT.read_text()
+
+    assert "V2_COMPOSE_FILE" in script and "V2_ENV_FILE" in script
+    code = "\n".join(line for line in script.splitlines() if not line.startswith("#"))
+    assert not re.search(r"(?<![\w])(COMPOSE_FILE|ENV_FILE)\b", code)
+
+
+def test_import_script_never_names_the_production_db_service():
+    script = SCRIPT.read_text()
+
+    assert not re.search(r"\b(exec|run|up|rm)\b[^\n]*\bdb\b", script)
