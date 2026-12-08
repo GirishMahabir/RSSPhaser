@@ -3,6 +3,45 @@
 This file lists changes in terms users and operators notice. v1 (Flask) is documented in the
 [README](README.md) and [docs/OPERATIONS_V1.md](docs/OPERATIONS_V1.md); this file covers v2.
 
+## Unreleased: v2.2.0
+
+Email digests. Off by default: an administrator turns them on under Instance settings, Features
+(they also need collections). See the [user guide](docs/USER_GUIDE.md#digests-and-contacts) and
+the [administrator guide](docs/ADMIN_GUIDE.md#digests).
+
+### Milestone 6: email digests
+
+- Contacts: an address book per workspace of people who need no account. A digest sends the new
+  articles of chosen collections to chosen contacts, on a schedule (by hand, daily, weekly or
+  monthly, in the digest's time zone).
+- Two modes: review (the default) makes a draft that an owner or admin approves, and automatic
+  sends at once. In a draft you untick articles, reorder them, edit the introduction, see the
+  email as recipients will, send yourself a test, skip the period or approve. Approve and Send
+  now never queue twice. A digest never sends the same article twice.
+- Subject and introduction accept `{contact_name}`, `{period}` and `{count}`. Optional article
+  summaries (first 300 characters of plain text). Workspace branding: name, colour, footer and
+  logo. Internal comments and upstream HTML are never emailed.
+- Every email goes through an outbox: sent from the instance address as "<brand> via RSSPhaser"
+  with Reply-To set to an owner or admin, retried up to three times (after 2, 10 and 30
+  minutes), at most `digest_emails_per_minute` (60) at a time. A row stuck mid-send is held as
+  "needs review" and never re-sent automatically.
+- Every email has an unsubscribe link and one-click `List-Unsubscribe` headers. The link needs no
+  sign-in, never expires and works while digests are off. There is no way to subscribe again in
+  this version.
+- Administrators: new switches `digests_enabled`, `digest_sending_paused` and a per-workspace
+  "Digests paused"; new quotas (500 contacts and 20 digests per workspace, 50 recipients per
+  digest, 500 digest emails a day); retention of the email log (180 days) and of finished runs
+  (730 days); an "Email queue" section on the health page and two alerts, "Digest emails need
+  review" and "Digest emails are failing". Optional `DIGEST_EMAIL_*` settings send digests through
+  another SMTP account; each one left out uses its `EMAIL_*` twin.
+- A user who owns digests cannot be deleted in the admin until they are transferred or deleted,
+  as with collections.
+- The data export is now format version 3: it adds contacts and digests (with recipients and
+  their unsubscribed state, and the number of runs) for workspaces the user owns or administers.
+  The sending log is not included.
+- Not in this version: bounce handling, a "view in browser" link, resending a past digest to a
+  new contact, and instance-wide branding defaults.
+
 ## Unreleased: v2.1.0
 
 Collections. Off by default: an administrator turns them on under Instance settings, Features.

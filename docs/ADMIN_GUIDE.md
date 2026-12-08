@@ -143,6 +143,10 @@ Limits that stop one account using up the instance. Set in **Instance settings**
 | Feed links per user (active ones) | 20 |
 | Collections per workspace | 100 |
 | Auto-save rules per workspace | 50 |
+| Contacts per workspace | 500 |
+| Digests per workspace | 20 |
+| Recipients per digest (not counting unsubscribed ones) | 50 |
+| Digest emails per workspace per day (UTC day) | 500 |
 
 - A user at the limit sees a message naming the limit when they try to add more.
 - Lowering a limit removes nothing: what exists stays, and only new additions are refused.
@@ -160,13 +164,104 @@ Limits that stop one account using up the instance. Set in **Instance settings**
   collection content in the admin, and there is no admin page for it. Sharing, role changes,
   unsharing and handing over are written to the audit log.
 - Deleting or handing over a collection also deletes the auto-save rules that save into it.
-- Deleting a user is refused while their personal workspace owns collections (see
+- Deleting a user is refused while their personal workspace owns collections or digests (see
   [Deactivating and reactivating users](#deactivating-and-reactivating-users)). Deactivating is
   not affected.
 - Removed articles are deleted by the daily clean-up one day after removal. An article that a
   collection holds is never deleted by the clean-up.
 - Adding an article by link fetches the page from the server: 20 uses in 10 minutes per user,
   through the same safe client as sources (no private addresses).
+
+## Digests
+
+A digest emails the articles of some collections to contacts: people outside the site. Users read
+how to use them in the [user guide](USER_GUIDE.md#digests-and-contacts). This part is about what
+you control.
+
+### The switch
+
+- The feature is **off by default**. Under Instance settings, **Features**, tick **Digests
+  enabled**. It also needs **Collections enabled**: with collections off, digests are off too.
+- While it is off, every digest and contact address answers "not found", the menu entry is
+  hidden and the scheduler's mail jobs do nothing. Two exceptions: emails already queued are not
+  deleted, and the unsubscribe link in an email already delivered keeps working.
+- Only owners and admins of a workspace manage its digests and contacts.
+
+### Pause switches
+
+- **Digest sending paused** (Instance settings, **Email**) stops all sending on the instance:
+  the outbox sends nothing. Queued emails wait and go out when you untick it; nothing is lost.
+- **Digests paused** on a workspace (admin, **Workspaces**) does the same for one workspace, and
+  also stops its digests from making new drafts and sending reminders. Nothing is lost either.
+- Disabling one digest stops its future runs but does not stop emails already queued. To hold
+  those, use a pause switch.
+
+### Quotas and send rate
+
+- The quotas are in the table under [Quotas](#quotas): contacts, digests, recipients and emails a
+  day. The daily count is the emails queued for the workspace since 00:00 UTC. Unsubscribed
+  recipients are not counted as recipients and are not mailed.
+- An approval that would pass the daily limit is refused with a message. An automatic digest
+  stays a draft instead, and the owners get an email.
+- **Digest emails per minute** (Instance settings, **Email**, default 60) is the most that start
+  sending in any rolling minute. The outbox job runs every 30 seconds and sends what the budget
+  allows.
+- A test send is limited to 10 an hour per caller, and the public unsubscribe page counts only
+  invalid links: 30 in 10 minutes per caller. Valid links are never limited.
+
+### Retention
+
+Under Instance settings, **Retention** (the daily clean-up at 03:15 UTC applies them):
+
+- **Email log**: finished outbound email rows (sent, failed or needs review) are deleted after
+  180 days by default, at least 30. Rows still pending or sending are never deleted.
+- **Digest runs**: finished runs (sent or skipped) are deleted after 730 days (2 years) by
+  default, at least 30. Drafts and queued runs are never deleted.
+
+### The mailer and the sender
+
+- Digest emails use the mailer alias `digests`. Notices to owners (a draft waits, a reminder,
+  a held draft) use the default mailer.
+- Set the digest mailer with `DIGEST_EMAIL_HOST`, `DIGEST_EMAIL_PORT`, `DIGEST_EMAIL_HOST_USER`,
+  `DIGEST_EMAIL_HOST_PASSWORD` (or `DIGEST_EMAIL_HOST_PASSWORD_FILE`), `DIGEST_EMAIL_USE_TLS` and
+  `DIGEST_EMAIL_USE_SSL`. Each one you leave out uses the `EMAIL_*` setting of the same name, so
+  with none set, digests go through the normal mailer. See the
+  [operator guide](OPERATIONS_V2.md) for the other settings.
+- **From** is always the instance address (`DEFAULT_FROM_EMAIL`), with the display name
+  "<brand> via RSSPhaser". **Reply-To** is the owner or admin the digest names, when that person
+  is active and has an address. Digest subjects carry no "[RSSPhaser]" prefix.
+- Every email has `List-Unsubscribe` and `List-Unsubscribe-Post` (one-click, RFC 8058) headers.
+- **SPF, DKIM and DMARC**: because From is the instance address and not the owner's, mail
+  providers check your domain. Publish SPF for the sending host, sign with DKIM, and set a DMARC
+  policy for the domain of `DEFAULT_FROM_EMAIL` so that all three align with it. Replies still
+  reach the owner through Reply-To. **Not verified:** this was not tried with a real provider.
+
+### Health and alerts
+
+- The health page has an **Email queue** section: **Waiting to be sent**, **Failed in the last 24
+  hours** (rows that gave up; recipients who unsubscribed are not counted) and **Held for
+  review**.
+- Two alerts use those numbers: **Digest emails need review** (any held row) and **Digest emails
+  are failing** (any failure in the last 24 hours). They are sent like the other alerts (see the
+  [operator guide](OPERATIONS_V2.md#alerts)).
+- A failed send is tried again up to three times, after 2, 10 and 30 minutes. After the fourth
+  failure the row is marked failed.
+
+### Emails that need review
+
+- A row that has been **sending** for 15 minutes becomes **needs review**: the server may have
+  stopped after the provider accepted the message, so nobody knows whether it went out.
+- A needs-review row is **never sent again automatically**. Check your mail provider's log for
+  that message and decide. The admin has no page for these rows: the health page shows how many
+  there are, and the operator can read the `digests_outboundemail` table.
+- The alert stays open until no row is held for review.
+
+### Deleting users and the audit log
+
+- A user cannot be deleted while their personal workspace owns collections or digests: the
+  change page says how many. Transfer or delete them first.
+- The audit log records a draft approved, skipped, sent now, a test sent, and a digest or contact
+  deleted. Each is named by number, never by name or address.
 
 ## Instance settings
 
@@ -177,16 +272,18 @@ Admin, **Instance settings** (one row; it cannot be added or deleted). Groups an
   may add to inboxes; the rest are skipped and counted.
 - **Retention**: delete inbox items after N days (default 90); keep at most N inbox items per
   workspace (default 5000); keep recent items for N days (default 7); keep audit entries for N
-  days (default 365, at least 30). Each value must be at least 1: 0 is refused (there is no
+  days (default 365, at least 30); keep the digest email log for N days (default 180, at least
+  30) and finished digest runs for N days (default 730, at least 30). Each value must be at least 1: 0 is refused (there is no
   "off"). The scheduler applies these once a day at 03:15 UTC.
   Events are deleted after 30 days; this is fixed.
 - **Quotas**: see above.
 - **Security**: "Require second factor". Administrators always need one; tick this to ask it of
   every user. Users without one are then sent to set it up at their next page.
 - **Features**: turn the RSS source type on or off (default on) and the GitHub advisories
-  source type on or off (default off); **Collections enabled** on or off (default **off**); and
-  the "legacy feed user" (the user whose personal workspace the old `/feed.xml` address serves;
+  source type on or off (default off); **Collections enabled** and **Digests enabled**, each on
+  or off (default **off**); and the "legacy feed user" (the user whose personal workspace the old `/feed.xml` address serves;
   the address answers 404 when none is set or that user is inactive).
+- **Email**: **Digest sending paused** and **Digest emails per minute** (see [Digests](#digests)).
 - **Scheduler**: the last heartbeat time, read-only.
 
 Saving writes an audit entry that lists the **names** of the fields you changed, not their
@@ -228,8 +325,9 @@ values.
   second factor added, removed and failed (a wrong code, without the code), recovery code used,
   user invited, invitation link created, deactivated, reactivated, deleted and role changed,
   instance settings changed, feed link created and revoked, data exported, test email sent,
-  collection shared, share role changed, collection unshared and collection handed over. A
-  collection is named by its number there, not by its name.
+  collection shared, share role changed, collection unshared and collection handed over, digest
+  approved, skipped, sent now, test sent and deleted, and contact deleted. A collection, digest
+  or contact is named by its number there, not by its name.
 - A failed sign-in for a name that is not an account records no name, so typed passwords or
   mistyped names never end up in the log. Details never hold secrets or workspace content.
 - Kept 365 days by default (see Retention above).

@@ -7,6 +7,7 @@ from allauth.mfa.models import Authenticator
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from rssphaser.accounts.export import export_user_data
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
@@ -14,6 +15,9 @@ from rssphaser.accounts.services import ensure_personal_workspace
 from rssphaser.articles.models import Article, InboxItem
 from rssphaser.core.audit import AuditAction
 from rssphaser.core.models import AuditEntry
+from rssphaser.digests import contacts as contact_services
+from rssphaser.digests.models import Digest, DigestRecipient, DigestRun, OutboundEmail
+from rssphaser.digests.services import schedule_words
 from rssphaser.feeds.models import FeedLink
 from rssphaser.feeds.services import create_feed_link
 from rssphaser.filtering.models import Keyword
@@ -24,7 +28,7 @@ from rssphaser.sources.models import Source, Subscription
 
 PASSWORD = "a-long-test-password-1"
 TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # noqa: S105  (a fixture value)
-QUERY_BOUND = 12  # measured 12; fixed however many workspaces, lists and subscriptions exist
+QUERY_BOUND = 16  # measured 16; fixed however many workspaces, lists and subscriptions exist
 
 
 @pytest.fixture
@@ -65,7 +69,7 @@ def test_export_contains_own_data_only(mia, filled):
 
     data = export_user_data(mia)
 
-    assert data["format"] == "rssphaser-export" and data["version"] == 2
+    assert data["format"] == "rssphaser-export" and data["version"] == 3
     assert data["account"]["username"] == "mia"
     assert [w["slug"] for w in data["workspaces"]] == [filled.slug]
     exported = data["workspaces"][0]
@@ -82,6 +86,56 @@ def test_export_contains_own_data_only(mia, filled):
         "enabled": True,
     }
     assert "zed" not in json.dumps(data) and "Secret feed" not in json.dumps(data)
+
+
+def _digest_with_recipient(workspace, name="Weekly"):
+    contact = contact_services.create_contact(
+        workspace, name="Pat", email="pat@example.test", organization="Acme"
+    )
+    collection = Collection.objects.create(workspace=workspace, name="Reading")
+    digest = Digest.objects.create(
+        workspace=workspace, name=name, subject="News", intro="Hello", mode="automatic"
+    )
+    digest.collections.set([collection])
+    recipient = DigestRecipient.objects.create(digest=digest, contact=contact)
+    return digest, recipient
+
+
+def test_export_includes_contacts_and_digests_of_own_workspaces_only(mia, filled):
+    digest, recipient = _digest_with_recipient(filled)
+    DigestRecipient.objects.filter(pk=recipient.pk).update(unsubscribed_at=timezone.now())
+    run = DigestRun.objects.create(digest=digest, window_end=timezone.now())
+    OutboundEmail.objects.create(run=run, recipient=recipient, email="pat@example.test")
+    other = User.objects.create_user("zed", "zed@example.org", PASSWORD)
+    _digest_with_recipient(ensure_personal_workspace(other), name="Secret digest")
+
+    exported = export_user_data(mia)["workspaces"][0]
+
+    assert exported["contacts"] == [
+        {"name": "Pat", "email": "pat@example.test", "organization": "Acme"}
+    ]
+    [exported_digest] = exported["digests"]
+    assert exported_digest["name"] == "Weekly"
+    assert exported_digest["mode"] == "automatic"
+    assert exported_digest["subject"] == "News" and exported_digest["intro"] == "Hello"
+    assert exported_digest["schedule"] == schedule_words(digest)
+    assert exported_digest["collections"] == ["Reading"]
+    assert exported_digest["run_count"] == 1
+    [entry] = exported_digest["recipients"]
+    assert entry["email"] == "pat@example.test" and entry["unsubscribed"] is True
+    assert entry["unsubscribed_at"]
+    text = json.dumps(export_user_data(mia))
+    assert "Secret digest" not in text and "outbound" not in text.lower()
+
+
+def test_export_leaves_out_contacts_and_digests_of_workspaces_one_only_belongs_to(mia):
+    team = Workspace.objects.create(kind=Workspace.Kind.TEAM, name="Team", slug="team")
+    WorkspaceMember.objects.create(workspace=team, user=mia, role=WorkspaceMember.Role.MEMBER)
+    _digest_with_recipient(team)
+
+    exported = next(w for w in export_user_data(mia)["workspaces"] if w["slug"] == "team")
+
+    assert exported["contacts"] == [] and exported["digests"] == []
 
 
 def test_export_includes_shared_workspaces_with_the_members_role(mia):
@@ -138,7 +192,10 @@ def test_settings_hub_links_to_the_export(client, mia):
 def test_export_uses_a_bounded_number_of_queries(mia, filled):
     for n in range(4):
         workspace = Workspace.objects.create(kind=Workspace.Kind.TEAM, name=f"T{n}", slug=f"t{n}")
-        WorkspaceMember.objects.create(workspace=workspace, user=mia)
+        WorkspaceMember.objects.create(
+            workspace=workspace, user=mia, role=WorkspaceMember.Role.ADMIN
+        )
+        _digest_with_recipient(workspace)
         wordlist = create_list(workspace, "L")
         Keyword.objects.create(keyword_list=wordlist, term="x")
         subscribe(workspace, "S", str(n), lists=[wordlist])

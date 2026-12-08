@@ -43,7 +43,7 @@ TOTP is a time-based one-time password (authenticator app codes), IP is Internet
 | Threat | Mitigation | Design | Milestone (inferred from the design's milestone table in section 10) |
 |---|---|---|---|
 | Server-Side Request Forgery (SSRF) through source addresses or add-by-link | Shared HTTP client blocks private, loopback, link-local and cloud-metadata addresses, re-checks every redirect (max 5), 10 MB cap, timeouts; add-by-link times out after 10 seconds | 3.6, 5 | M2 (safe HTTP client; moved from M3 in design section 10, because M2's adapters fetch remote content); add-by-link M5 |
-| Spam relay through digests | Review-first default; quotas (recipients per digest, digests per workspace, emails per day); per-workspace and global kill switch; collections checked as owned when saving and before each send; send-rate limit; audit entries; unsubscribe link and header | 3.10 | M6 (quotas and audit log basis in M3) |
+| Spam relay through digests | Review-first default; quotas (contacts and digests per workspace, recipients per digest, emails per day); per-workspace and global pause switches; collections checked as owned when saving, when a run is frozen and before queuing; one email per recipient per run and no repeat of an article; send-rate limit (`digest_emails_per_minute`); only owners and admins reach digests, others get 404; test sends only to the requester and limited to 10 an hour; From is always the instance address; audit entries; unsubscribe link and one-click headers; rows stuck mid-send are held for a person, never re-sent | 3.10 | M6 (quotas and audit log basis in M3) |
 | Insecure Direct Object Reference (IDOR) | All queries go through `workspace_role_or_404` and `collection_role_or_404`; tests prove "not found" on other workspaces' objects; administrators do not browse workspace content; no "log in as another user" | 3.7 | M2 onward, with each feature |
 | Cross-site scripting through feed content | Only http/https links rendered; `rel="noopener noreferrer"`; upstream HTML sanitized at ingest with `nh3`; auto-escaping templates; Content Security Policy; sandboxed preview frames with scripts disabled; PNG/JPEG logos only | 3.7, 3.10, 6 | M1 (strict Content Security Policy, auto-escaping templates), M2 (ingest), M6 (digest previews, logos) |
 | Token leakage (feed tokens, reset links, secrets) | Feed tokens hashed at rest; feed tokens and account keys redacted from logs, `Referrer-Policy: no-referrer`, several revocable links per user; source query strings masked in admin; secrets from env or `*_FILE`; start-up refused with example secrets | 3.7, 3.8 | M1 (secrets from `*_FILE`, example secrets refused at start-up), M2 (feeds), M3 (logging, hardening) |
@@ -72,6 +72,35 @@ mean the control was tried on a production instance.
 | Compromised container | Read-only file system, no new privileges, no capabilities, process and memory limits, images pinned by digest, bootstrap variables hidden from `web` and `scheduler` | `core/tests/test_compose_hardening.py` (all) |
 | Over-wide administrator view | No admin pages for workspace content; no "sign in as"; authenticator data hidden | `test_audit.py`: `test_audit_admin_is_read_only`; `test_second_factor.py`: `test_admin_never_shows_a_second_factor_secret` |
 | Data export abuse | The export needs sign-in, is throttled, never holds secrets, is never cached | `accounts/tests/test_export.py`: `test_export_needs_sign_in_and_is_throttled`, `test_export_never_contains_secrets`, `test_download_is_never_cached` |
+
+## M6 spam relay controls
+
+What stops RSSPhaser being used to send mail to people who did not ask for it. Each row was read
+from the code named; none was tried against a real mail provider.
+
+| Control | Where | What it does |
+|---|---|---|
+| Two switches, off by default | `digests/permissions.py`, `digests/jobs.py` | `collections_enabled` and `digests_enabled` must both be on. While off, digest and contact pages answer 404 and the mail jobs do nothing |
+| Owners and admins only | `digests/permissions.py` | Members and strangers get 404, never 403 |
+| Review first | `Digest.mode` default `review`; `digests/due.py` | A scheduled digest makes a draft and waits for a person. Automatic mode is a choice per digest |
+| Quotas | `core/quotas.py` | Contacts (500) and digests (20) per workspace, recipients per digest (50), emails per workspace per UTC day (500); 0 means unlimited. An approval over the daily limit is refused, or an automatic draft stays a draft |
+| Pause switches | `InstanceSettings.digest_sending_paused`, `Workspace.digests_paused` | Global and per workspace. Queued rows wait and nothing is lost |
+| Send rate | `digests/outbox.py` | At most `digest_emails_per_minute` (60) start sending in any rolling minute |
+| One email per recipient per run, no double queue | `OutboundEmail` unique constraint; conditional updates in `digests/runs.py` | A double click or a second scheduler never queues or sends twice. A digest never sends the same saved article twice |
+| Only the workspace's own collections | `digests/services.py`, `digests/runs.py` | Checked when the digest is saved, when a run is frozen and before queuing |
+| Held, not repeated | `digests/outbox.py` | A row stuck sending for 15 minutes becomes needs review and is never re-sent automatically; retries stop after 4 attempts |
+| Test sends | `core/throttle.py` (`DIGEST_TEST`) | Only to the person who asks, 10 an hour. Never through the outbox |
+| Unsubscribe | `digests/unsubscribe.py`, `views_public.py` | A signed link, `List-Unsubscribe` and one-click headers. An unsubscribed recipient is never mailed again. Only invalid tokens count against the public page's limit (30 in 10 minutes), so valid unsubscribes are never blocked |
+| Fixed sender | `digests/message.py` | From is the instance address, so a user cannot send as another domain. Reply-To is an owner or admin of the workspace |
+| Content | `digests/message.py` | Only title, link, source, date, the client note and (when chosen) a plain-text summary. Internal comments and upstream HTML never go out; links must be http or https; no tracking |
+| Audit | `core/audit.py` | Approve, skip, send now, test send, and deleting a digest or contact are recorded by number, never by name or address |
+
+Known limits: a workspace owner chooses the recipients, so RSSPhaser cannot tell whether they
+agreed to be mailed; the unsubscribe link and the quotas are the controls. There is no bounce
+handling in v2.2.0, so an address that bounces keeps being mailed. A person who has been
+unsubscribed by mistake cannot subscribe again in v2.2.0. SPF, DKIM and DMARC are the
+operator's to set up (see the [administrator guide](../ADMIN_GUIDE.md#the-mailer-and-the-sender))
+and were not verified with a real provider.
 
 ## Remaining risks
 
@@ -107,8 +136,8 @@ mean the control was tried on a production instance.
 
 - OPML import: `defusedxml` is still the right choice to confirm at build (section 6).
 - Setting names for allauth email-change confirmation to confirm at build (3.7).
-- Mitigations of M5 and M6 (add-by-link, digest previews, logos, digest spam controls) are not
-  built yet. Rate-limit numbers, quota values and audit retention were decided in M3 (see the
+- The digest spam controls are listed under "M6 spam relay controls". This model has not yet been
+  re-read for the other M5 and M6 mitigations (add-by-link, digest previews, logos). Rate-limit numbers, quota values and audit retention were decided in M3 (see the
   [administrator guide](../ADMIN_GUIDE.md)).
 - Third-party adapters run with full trust; the review process for them is undecided.
 - Staging holds production data; its access controls and dump handling follow section 8 and need a runbook.

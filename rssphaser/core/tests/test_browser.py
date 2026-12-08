@@ -355,3 +355,108 @@ def test_collection_save_and_add_by_link_in_place(
     assert not [m for m in messages if "Content Security Policy" in m], messages
     _assert_layout(page, width)
     page.close()
+
+
+def _turn_digests_on():
+    from rssphaser.core.models import InstanceSettings
+
+    InstanceSettings.objects.update_or_create(
+        pk=1, defaults={"collections_enabled": True, "digests_enabled": True}
+    )
+
+
+def _collection_with_articles(workspace, titles):
+    from rssphaser.articles.models import Article
+    from rssphaser.library.models import Collection, SavedArticle
+    from rssphaser.sources.models import Source
+
+    collection = Collection.objects.create(workspace=workspace, name="Reading")
+    source = Source.objects.create(kind="rss", config={}, fetch_key="f" * 64)
+    for title in titles:
+        article = Article.objects.create(
+            source=source, dedup_id=title, title=title, content_hash="c" * 64
+        )
+        SavedArticle.objects.create(collection=collection, article=article)
+
+
+def _create_contact_and_digest(page, base):
+    page.goto(f"{base}/digests/contacts/new/")
+    page.fill("input[name=name]", "Pat Reader")
+    page.fill("input[name=email]", "pat@example.test")
+    page.click("main form button[type=submit]")
+    page.wait_for_load_state("networkidle")
+
+    page.goto(f"{base}/digests/new/")
+    page.fill("input[name=name]", "Weekly news")
+    page.check("input[name=collections]")
+    page.check("input[name=recipients]")
+    page.fill("input[name=subject]", "News for {contact_name}")
+    page.click("main form button[type=submit]")
+    page.wait_for_load_state("networkidle")
+
+
+def _item_titles(page):
+    return page.locator("#items .item:not(.off) .item-title").all_inner_texts()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_digest_editor_and_draft_review_in_place(
+    browser_page, live_server, django_user_model, width, height
+):
+    from rssphaser.digests import runs
+    from rssphaser.digests.models import Digest, OutboundEmail
+
+    _turn_digests_on()
+    user = django_user_model.objects.create_user("dora", password="a-long-password-4")
+    workspace = user.personal_workspace
+    _collection_with_articles(workspace, ["Alpha", "Bravo", "Charlie"])
+    base = f"{live_server.url}/w/{workspace.slug}"
+    page = browser_page.new_page(viewport={"width": width, "height": height})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    _sign_in(page, live_server, "dora")
+
+    _create_contact_and_digest(page, base)
+    digest = Digest.objects.get(workspace=workspace)
+    assert digest.recipients.count() == 1
+    _assert_layout(page, width)
+
+    run = runs.freeze(digest)
+    page.goto(f"{base}/digests/runs/{run.pk}/")
+    page.wait_for_load_state("networkidle")
+    assert len(_item_titles(page)) == 3
+    preview_before = page.get_attribute("#preview-frame", "src")
+    _assert_layout(page, width)
+
+    # Untick the first item: the list and the preview change without a page load.
+    first = _item_titles(page)[0]
+    page.locator("#items .item:not(.off) input[type=checkbox]").first.uncheck()
+    page.wait_for_selector("#items .item.off")
+    assert first not in _item_titles(page)
+    assert page.get_attribute("#preview-frame", "src") != preview_before
+
+    # Reorder: the second item moves up and the list is swapped in place.
+    before = _item_titles(page)
+    page.locator("#items .item:not(.off) button:has-text('Down')").first.click()
+    page.wait_for_function(
+        "titles => document.querySelector('#items .item:not(.off) .item-title').textContent"
+        " !== titles[0]",
+        arg=before,
+    )
+    assert _item_titles(page)[0] == before[1]
+
+    frame = page.frame_locator("#preview-frame")
+    frame.locator("body").wait_for()
+    assert before[0] in frame.locator("body").inner_text()
+    assert first not in frame.locator("body").inner_text()
+
+    page.click("button:has-text('Approve, send')")
+    page.wait_for_load_state("networkidle")
+    row = page.locator("tr:has-text('pat@example.test')")
+    assert row.locator("td:text-is('Pending')").count() == 1
+    assert OutboundEmail.objects.get().status == OutboundEmail.Status.PENDING
+
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    _assert_layout(page, width)
+    page.close()

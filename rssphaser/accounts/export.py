@@ -3,18 +3,22 @@
 Built from a fixed number of queries however much data there is. Secrets never go in: no
 feed-link token or hash, password hash, second-factor secret, session or other users' details.
 Collections carry only the user's own comments and the number of shares, never who they are with.
+Contacts and digests are exported for the workspaces the user manages; the send log is not.
 """
 
 import json
 from collections import defaultdict
 from datetime import datetime
 
-from django.db.models import Count
+from django.db.models import Count, Prefetch
 from django.utils import timezone
 
 from rssphaser.accounts.models import User, WorkspaceMember
 from rssphaser.accounts.services import user_workspaces
 from rssphaser.articles.models import InboxItem
+from rssphaser.digests.models import Contact, Digest, DigestRecipient
+from rssphaser.digests.notify import OWNER_ROLES
+from rssphaser.digests.services import schedule_words
 from rssphaser.feeds.models import FeedLink
 from rssphaser.filtering.models import KeywordList
 from rssphaser.library.items import live
@@ -22,7 +26,7 @@ from rssphaser.library.models import Collection, CollectionShare, Comment, Saved
 from rssphaser.sources.models import Subscription
 
 FORMAT_NAME = "rssphaser-export"
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 
 
 def export_user_data(user: User) -> dict:
@@ -65,6 +69,9 @@ def _workspaces(user: User, workspaces: list) -> list[dict]:
     subscriptions = _subscriptions_by_workspace(workspaces)
     inbox_counts = _inbox_counts(workspaces)
     collections = _collections_by_workspace(user, workspaces)
+    managed = _managed(roles, workspaces)
+    contacts = _contacts_by_workspace(managed)
+    digests = _digests_by_workspace(managed)
     return [
         {
             "name": workspace.name,
@@ -74,9 +81,16 @@ def _workspaces(user: User, workspaces: list) -> list[dict]:
             "subscriptions": subscriptions[workspace.pk],
             "inbox_item_count": inbox_counts.get(workspace.pk, 0),
             "collections": collections[workspace.pk],
+            "contacts": contacts[workspace.pk],
+            "digests": digests[workspace.pk],
         }
         for workspace in workspaces
     ]
+
+
+def _managed(roles: dict[int, str], workspaces: list) -> list:
+    """The workspaces where the user may manage contacts and digests."""
+    return [workspace for workspace in workspaces if roles[workspace.pk] in OWNER_ROLES]
 
 
 def _wordlists_by_workspace(workspaces: list) -> dict[int, list[dict]]:
@@ -212,6 +226,54 @@ def _saved_article(saved: SavedArticle, comments: dict) -> dict:
             {"text": comment.text, "created_at": _iso(comment.created_at)}
             for comment in comments[saved.pk]
         ],
+    }
+
+
+def _contacts_by_workspace(workspaces: list) -> dict[int, list[dict]]:
+    contacts = Contact.objects.filter(workspace__in=workspaces)
+    grouped = defaultdict(list)
+    for contact in sorted(contacts, key=lambda item: (item.name, item.pk)):
+        grouped[contact.workspace_id].append(_contact(contact))
+    return grouped
+
+
+def _contact(contact: Contact) -> dict:
+    return {"name": contact.name, "email": contact.email, "organization": contact.organization}
+
+
+def _digests_by_workspace(workspaces: list) -> dict[int, list[dict]]:
+    recipients = DigestRecipient.objects.select_related("contact")
+    digests = (
+        Digest.objects.filter(workspace__in=workspaces)
+        .annotate(run_count=Count("runs"))
+        .prefetch_related("collections", Prefetch("recipients", queryset=recipients))
+    )
+    grouped = defaultdict(list)
+    for digest in sorted(digests, key=lambda item: (item.name, item.pk)):
+        grouped[digest.workspace_id].append(_digest(digest))
+    return grouped
+
+
+def _digest(digest: Digest) -> dict:
+    names = [collection.name for collection in digest.collections.all()]
+    recipients = sorted(digest.recipients.all(), key=lambda item: (item.contact.email, item.pk))
+    return {
+        "name": digest.name,
+        "schedule": schedule_words(digest),
+        "mode": digest.mode,
+        "subject": digest.subject,
+        "intro": digest.intro,
+        "collections": sorted(names),
+        "recipients": [_recipient(recipient) for recipient in recipients],
+        "run_count": digest.run_count,
+    }
+
+
+def _recipient(recipient: DigestRecipient) -> dict:
+    return {
+        "email": recipient.contact.email,
+        "unsubscribed": recipient.unsubscribed_at is not None,
+        "unsubscribed_at": _iso(recipient.unsubscribed_at),
     }
 
 

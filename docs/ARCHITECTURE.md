@@ -33,6 +33,7 @@ tests. Views stay thin and call services.
 | `articles` | Stored articles, recent items, inbox items and read marks; the inbox pages. `building.py` holds the helpers that turn an item into article fields. |
 | `feeds` | Private feed links (only a hash of the token is stored), the RSS builder, and the legacy `/feed.xml`. |
 | `library` | Collections of saved articles, behind the `collections_enabled` switch. See below. |
+| `digests` | Contacts and digests: schedules, drafts and their review, the outbox that sends the emails, unsubscribe links, and the health of the email queue. Behind the `digests_enabled` switch (and `collections_enabled`). See below. |
 | `legacy_v1` | Reading a restored v1 database, the import, the comparison, and the redirects of old v1 paths. See [UPGRADING_FROM_V1.md](UPGRADING_FROM_V1.md). |
 | `loadtest` | Seeding and benchmarks for the budgets in the design. It is installed in every instance. |
 
@@ -70,10 +71,45 @@ Rules of the design:
   `save_by_rules` does nothing.
 - Retention (`sources/retention.py`) deletes removed rows after the undo window and never
   deletes an article a collection holds (`SavedArticle.article` is `PROTECT`).
-- The personal data export (`accounts/export.py`, format version 2) carries a user's
-  collections, their own comments and the share counts.
+- The personal data export (`accounts/export.py`, format version 3) carries a user's
+  collections, their own comments and the share counts, and, for workspaces the user owns or
+  administers, their contacts and digests (never the outbox).
 - `UserAdmin` refuses to delete a user whose personal workspace owns collections, because the
   collections and their shares would go with it.
+
+## The digests app
+
+Models: `Contact` (a person in a workspace's address book, never a user), `Digest` (collections,
+recipients, schedule, mode, subject and intro), `DigestRecipient` (a contact on a digest, with
+`unsubscribed_at`), `DigestRun` (one edition: a draft, queued, done or skipped), `DigestRunItem`
+(a snapshot of an article, never a foreign key to the article, so retention can delete it) and
+`OutboundEmail` (one email to one recipient of one run: the outbox row).
+
+| Module | Job |
+|---|---|
+| `schedule.py` | Pure date arithmetic: when a digest is next due (in its own time zone) and how to say it in words. |
+| `services.py`, `contacts.py` | Create, update, turn on and off and delete digests and contacts; the quota and ownership checks; `schedule_words`; `collection_leaving`, the receiver that takes a leaving collection off its digests. |
+| `runs.py` | The life of a run: `freeze` (snapshot the new articles, or add them to a pending draft), `approve`, `skip`, `send_now`, the edits of a draft, and `queue` (one outbox row per subscribed recipient). One lock order: digest row, then run. |
+| `notify.py` | Emails to the owners (a draft waits, a reminder after 48 hours, a draft held by the daily limit). `OWNER_ROLES` is the owner-or-admin rule. |
+| `due.py` | The scheduler's side: freeze the due digests and ask for review or approve. |
+| `message.py` | The one place a digest becomes an email. The preview, the test send and the outbox all call `build`. |
+| `unsubscribe.py` | The signed token and address of the unsubscribe link. |
+| `outbox.py` | Claim a row with a conditional update, send it, retry (up to 4 attempts, after 2, 10 and 30 minutes) or fail. A row stuck in `sending` for 15 minutes becomes `needs_review` and is never re-sent. A rolling one-minute budget (`digest_emails_per_minute`) limits the rate. |
+| `jobs.py` | The two scheduler jobs on the separate `mail` executor: `run_digests` every 60 seconds and `run_outbox` every 30 seconds. Both run only on the lease holder and only while digests are on. |
+| `permissions.py` | The access rule: switches on, owner or admin of the workspace, else 404; the object-in-scope lookups. |
+| `views.py`, `views_contacts.py`, `views_runs.py`, `views_public.py`, `view_helpers.py`, `forms.py`, `urls.py`, `urls_public.py` | Thin views under `w/<slug>/digests/`; the public unsubscribe page lives in `views_public.py`. Templates are in `templates/digests/`. |
+
+Rules of the design:
+
+- Mail has its own thread pool (the `mail` executor), apart from the polling threads.
+- `library` never imports `digests`. A collection that is deleted or handed over sends the
+  `collection_leaving` signal, which `DigestsConfig.ready` connects to
+  `services.collection_leaving`. Either app can be removed without the other.
+- `core/health.py` reads the outbox: `emails_pending`, `emails_failed_recent` and
+  `emails_needs_review`, which the admin page, the alerts and the metrics share.
+- Digest mail uses the `digests` mailer alias; notices to owners use the default one. Both go
+  through `core.mail.send`, the one send path.
+- Retention (`sources/retention.py`) deletes finished outbound emails and finished runs by age.
 
 ## The polling pipeline
 
@@ -101,8 +137,8 @@ Sources are **shared**: two workspaces subscribing to the same address share one
 row, which is fetched once. Each subscription then files its own inbox items.
 
 Other jobs in `sources/management/commands/run_scheduler.py`: a heartbeat every 60 seconds, the
-alert check every 5 minutes, and a daily clean-up at 03:15 UTC (`sources/retention.py`, plus
-expired sessions).
+alert check every 5 minutes, a daily clean-up at 03:15 UTC (`sources/retention.py`, plus
+expired sessions), and the two mail jobs on the `mail` executor (see the digests app).
 
 ## The scheduler lease
 
@@ -133,6 +169,8 @@ expired sessions).
 - `KeywordList` and `Keyword`, per workspace; the general list is one of them.
 - `Collection`, `CollectionShare`, `SavedArticle`, `Comment` and `AutoSaveRule` (the `library`
   app).
+- `Contact`, `Digest`, `DigestRecipient`, `DigestRun`, `DigestRunItem` and `OutboundEmail` (the
+  `digests` app).
 - `InstanceSettings` (one row), `AuditEntry`, `Event`, `SchedulerLease`, `ThrottleCounter`,
   `AlertState`.
 - The v1 tables are unmanaged models in `legacy_v1`. A database router sends them to the `v1`

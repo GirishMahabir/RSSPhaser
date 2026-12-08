@@ -8,6 +8,7 @@ from django.urls import reverse
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
 from rssphaser.accounts.services import store_verified_email
 from rssphaser.accounts.tests.helpers import change_form as _change_form
+from rssphaser.digests.models import Digest
 from rssphaser.library.models import Collection
 
 
@@ -252,6 +253,27 @@ def test_user_owning_collections_cannot_be_deleted(admin_client, django_user_mod
     assert User.objects.filter(pk=user.pk).exists()
     change = admin_client.get(reverse("admin:accounts_user_change", args=[user.pk]))
     assert "2 collections before deleting the account" in change.content.decode()
+
+
+def test_user_owning_digests_cannot_be_deleted(admin_client, django_user_model):
+    user = django_user_model.objects.create_user("sender")
+    Digest.objects.create(workspace=user.personal_workspace, name="Weekly", subject="Weekly")
+    delete_url = reverse("admin:accounts_user_delete", args=[user.pk])
+
+    assert admin_client.get(delete_url).status_code == 403
+    assert User.objects.filter(pk=user.pk).exists()
+    change = admin_client.get(reverse("admin:accounts_user_change", args=[user.pk]))
+    text = change.content.decode()
+    assert "Transfer or delete this user&#x27;s 1 digest before deleting the account" in text
+
+
+def test_notice_names_collections_and_digests_in_the_right_plural(admin_client, django_user_model):
+    user = django_user_model.objects.create_user("both")
+    _owning_collections(user, count=1)
+    for name in ("A", "B"):
+        Digest.objects.create(workspace=user.personal_workspace, name=name, subject=name)
+    change = admin_client.get(reverse("admin:accounts_user_change", args=[user.pk]))
+    assert "1 collection and 2 digests before deleting the account" in change.content.decode()
 
 
 def test_user_without_collections_still_deletable(admin_client, django_user_model):

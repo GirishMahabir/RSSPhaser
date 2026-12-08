@@ -1,3 +1,5 @@
+from typing import NamedTuple
+
 from allauth.mfa.models import Authenticator
 from django.conf import settings
 from django.contrib import admin, messages
@@ -21,6 +23,7 @@ from rssphaser.accounts.services import (
     store_verified_email,
 )
 from rssphaser.core.audit import AuditAction, record
+from rssphaser.digests.models import Digest
 from rssphaser.library.models import Collection
 
 
@@ -29,14 +32,40 @@ def _is_requester(request, user):
     return user.pk == request.user.pk
 
 
-def _owned_collection_count(user) -> int:
-    """The collections of the user's personal workspace: what deleting the account would take.
-    Counted once per user object: the change page asks for it several times."""
-    if not hasattr(user, "owned_collection_count"):
-        user.owned_collection_count = Collection.objects.filter(
-            workspace__personal_owner=user
-        ).count()
-    return user.owned_collection_count
+class _Owned(NamedTuple):
+    collections: int
+    digests: int
+
+    def __bool__(self):
+        return bool(self.collections or self.digests)
+
+
+def _owned_things(user) -> _Owned:
+    """The collections and digests of the user's personal workspace: what deleting the account
+    would take. Counted once per user object: the change page asks for it several times."""
+    if not hasattr(user, "owned_things"):
+        user.owned_things = _Owned(
+            collections=Collection.objects.filter(workspace__personal_owner=user).count(),
+            digests=Digest.objects.filter(workspace__personal_owner=user).count(),
+        )
+    return user.owned_things
+
+
+def _owned_notice(owned: _Owned) -> str:
+    fragments = []
+    if owned.collections:
+        fragments.append(
+            ngettext("%(count)d collection", "%(count)d collections", owned.collections)
+            % {"count": owned.collections}
+        )
+    if owned.digests:
+        fragments.append(
+            ngettext("%(count)d digest", "%(count)d digests", owned.digests)
+            % {"count": owned.digests}
+        )
+    return _("Transfer or delete this user's %(things)s before deleting the account.") % {
+        "things": _(" and ").join(fragments)
+    }
 
 
 @admin.register(User)
@@ -59,23 +88,18 @@ class UserAdmin(BaseUserAdmin):
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = super().get_fieldsets(request, obj)
-        if obj is not None and _owned_collection_count(obj):
+        if obj is not None and _owned_things(obj):
             return (*fieldsets, (None, {"fields": ("collections_notice",)}))
         return fieldsets
 
-    @admin.display(description=_("Collections"))
+    @admin.display(description=_("Collections and digests"))
     def collections_notice(self, obj):
-        count = _owned_collection_count(obj)
-        return ngettext(
-            "Transfer or delete this user's %(count)d collection before deleting the account.",
-            "Transfer or delete this user's %(count)d collections before deleting the account.",
-            count,
-        ) % {"count": count}
+        return _owned_notice(_owned_things(obj))
 
     def has_delete_permission(self, request, obj=None):
         # Deleting the user deletes the personal workspace and every collection in it, which
         # shared readers and editors would lose without warning.
-        if obj is not None and _owned_collection_count(obj):
+        if obj is not None and _owned_things(obj):
             return False
         return super().has_delete_permission(request, obj)
 

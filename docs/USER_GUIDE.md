@@ -22,8 +22,8 @@ Words in short:
   feeds. JSON (JavaScript Object Notation) is a plain-text data format.
 
 The main menu has: **Inbox**, **Overview**, **Sources**, **Wordlists**, **Feed links**,
-**Account** and **Sign out**. **Collections** appears only when an administrator has turned the
-feature on (it is off by default).
+**Account** and **Sign out**. **Collections** and **Digests** appear only when an administrator
+has turned the features on (both are off by default).
 
 ## Getting started
 
@@ -233,6 +233,106 @@ An owner can add rules under **Auto-save rules** in the collection.
 - A collection owned by a personal workspace goes away with the user: an administrator cannot
   delete an account that still owns collections. Hand them over or delete them first.
 
+## Digests and contacts
+
+A **digest** is an email that sends the articles saved in some of your collections to
+**contacts**: people outside the site who never need an account. Digests are on only when an
+administrator has turned on both **Collections enabled** and **Digests enabled**; until then every
+digest and contact address answers "not found" and the menu entry is missing. Only owners and
+admins of a workspace manage digests and contacts; everyone else gets "not found".
+
+### Contacts
+
+- Open **Digests**, then **Contacts**. A contact has a name, an email address and an optional
+  organization.
+- An address is unique in a workspace, ignoring case.
+- Deleting a contact removes it from every digest and removes its rows from the sending log.
+  Deletions are recorded in the audit log by number, never by name or address.
+
+### Create a digest
+
+- Open **Digests**, then **New digest**. Choose a name, the **collections** it draws from, the
+  **recipients** (your contacts), the schedule, the mode, the subject and an introduction.
+- A digest can only use collections of its own workspace. Names are unique in a workspace.
+- **Schedule**: only when sent by hand, every day, every week on a weekday, or every month on a
+  day of the month. A day 31 in a shorter month means the last day. The send time is read in
+  the digest's own time zone, which starts as yours.
+- The editor shows the next send time in words, for example "Every Monday at 08:00 (UTC)".
+- **Include article summaries**: when on, each article shows the first 300 characters of its
+  plain text. When off, only the title, link, source, date and your note appear.
+- **Replies go to**: an active owner or admin of the workspace. Replies to the email reach them.
+- A digest with no collection cannot be turned on. **Turn off** stops future runs; emails that
+  were already queued still go out. Deleting a digest also deletes its runs and queued emails.
+- When a collection leaves the workspace (it is deleted or handed over), it is taken off the
+  digests that use it. A digest left with no collection is turned off; after a handover, every
+  digest that used the collection is turned off, so nobody is mailed unexpectedly.
+
+### Placeholders
+
+In the subject and the introduction you may write three placeholders:
+
+- `{contact_name}`: the recipient's name.
+- `{period}`: the dates the digest covers.
+- `{count}`: the number of articles in the email.
+
+Any other text in braces stays as you typed it. In a preview, `{contact_name}` shows a sample
+name; in a test send it shows your own name.
+
+### Modes: review or automatic
+
+- **Review** (the default): at each scheduled time the digest makes a **draft** of the new
+  articles and tells the owners and admins by email. Nothing is sent until someone approves.
+  A draft nobody opened for 48 hours gets one reminder.
+- **Automatic**: the draft is approved at once and the emails are queued without review. If the
+  workspace has reached its daily email limit, the draft stays a draft and the owners are told.
+- A digest never sends the same saved article twice.
+- A digest with no new articles makes no draft.
+
+### Review a draft
+
+- The badge in the menu counts drafts that wait. Open one from **Digests**.
+- Under **Articles**, untick an article to leave it out, tick it again to put it back, and use
+  **Up** and **Down** to change the order. These changes and the preview update in place,
+  without reloading the page.
+- Edit the **introduction** of this draft and save it.
+- The frame shows the email as recipients would see it. **Send test to me** emails the draft to
+  your own address only (limited to 10 test emails an hour).
+- **Skip this period** sends nothing for these articles and the next run starts after them.
+- **Approve, send** queues one email per recipient. Pressing it twice never queues twice. After
+  approval the page lists each recipient with its status: pending, sending, sent, failed or
+  needs review.
+- On the digest's page, **Preview** shows what the next email would hold, **Send a test to me**
+  sends it to you only, and **Send now** freezes what is new and approves it in one step.
+- Articles you removed from a collection, or that a collection no longer holds, are checked
+  again and dropped before the emails are queued.
+
+### Branding
+
+Under **Account**, **Branding** (one per workspace you manage) sets what recipients see:
+
+- a **brand name** (the workspace name when empty), shown in the email and in the sender name
+  "<brand> via RSSPhaser";
+- an **accent colour** for the header, headings and links;
+- a **footer** text of up to 1000 characters;
+- a **logo**, PNG or JPEG up to 200 KB.
+
+### Unsubscribe
+
+- Every email has an **Unsubscribe** link and the mail headers that let mail programs unsubscribe
+  in one click. No sign-in is needed.
+- An unsubscribed recipient stays on the digest, listed as "(unsubscribed)", and is never
+  mailed again. Ticking or unticking the contact in the editor does not undo it.
+- The link keeps working while digests are switched off and does not expire.
+- v2.2.0 has no way to subscribe again.
+
+### What is never emailed
+
+- Internal comments never appear in an email, a preview or a draft.
+- Upstream HTML never reaches an email. A summary is plain text, cut at 300 characters, and only
+  when you ticked **Include article summaries**.
+- A link that is not a plain http or https address is left out: the title shows without a link.
+- There are no tracking pixels and no rewritten links.
+
 ## Feed links
 
 A feed link lets a feed reader (or a chat tool) read your inbox without signing in.
@@ -275,6 +375,10 @@ The file holds, for your account and each workspace you belong to:
 - every collection of your workspaces: name, description, the number of shares (not with whom),
   and its saved articles (title, link, client note, when added, how: by hand, rule or link)
   with **your own** comments only (removed articles are left out);
+- for workspaces you own or administer, your **contacts** (name, email address, organization) and
+  your **digests**: name, schedule in words, mode, subject, introduction, collection names, each
+  recipient's address with whether it unsubscribed (and when), and how many runs the digest has
+  had. The sending log is not included;
 - under `shared_with_me`, the name and your role of each collection others shared with you;
 - your feed links' labels and dates.
 
