@@ -19,6 +19,10 @@ WORKDIR /app
 COPY manage.py config.yaml ./
 COPY rssphaser/ rssphaser/
 RUN DJANGO_BUILD=1 python manage.py collectstatic --noinput
+# Notices for exactly the distributions in this image (pip included); the script is bind-mounted,
+# so it never lands in the image.
+RUN --mount=type=bind,source=deploy/third_party_notices.py,target=/tmp/third_party_notices.py \
+    python /tmp/third_party_notices.py > /app/THIRD_PARTY_NOTICES.txt
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 USER 10001
 EXPOSE 8000

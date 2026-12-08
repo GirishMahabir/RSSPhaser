@@ -106,6 +106,14 @@ jobs:
             echo "$name=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" >> .env.v2
           done
       - run: docker compose --env-file .env.v2 -f compose.v2.yml up -d --build --wait
+      # The image compose just built; scanning it here avoids a second build.
+      - name: Scan the image for critical vulnerabilities that have a fix
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: rssphaser-v2:local
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
       - name: Health and readiness
         run: |
           test "$(curl -fsS http://127.0.0.1:8000/healthz)" = "ok"
