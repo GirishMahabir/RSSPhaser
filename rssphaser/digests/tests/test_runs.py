@@ -543,3 +543,19 @@ def test_send_now_returns_the_run_holding_the_token_on_a_true_double_submit(
     result = runs.send_now(digest, by=None, request_token=token, now=T0 + DAY)
 
     assert result.pk == holder[0].pk
+
+
+def test_move_onto_a_removed_twin_does_not_resend_a_sent_article(
+    workspace, collection, contacts, source
+):
+    digest, other = two_collection_digest(workspace, collection, contacts)
+    saved = add(collection, source, "story", T0)
+    twin, _ = items.save_article(other, saved.article, via="manual")
+    items.remove(twin)
+    run = runs.freeze(digest, now=T0 + DAY)
+    assert titles(run) == ["story"]
+    approve(run)
+
+    items.move_to(saved, other, now=T0 + 2 * DAY)
+
+    assert runs.freeze(digest, now=T0 + 3 * DAY) is None

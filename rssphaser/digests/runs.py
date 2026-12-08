@@ -40,7 +40,7 @@ def snapshot_items(
     if since is not None:
         saved = saved.filter(added_at__gt=since)
     if unsent_only:
-        saved = saved.exclude(pk__in=_frozen_article_ids(digest))
+        saved = saved.exclude(article_id__in=_frozen_article_ids(digest))
     saved = saved.select_related("article", "collection")
     newest = list(saved.order_by("-added_at", "-pk")[:MAX_ITEMS_PER_RUN])
     newest.sort(key=lambda row: (row.collection.name, row.position, row.pk))
@@ -48,13 +48,14 @@ def snapshot_items(
 
 
 def _frozen_article_ids(digest: Digest):
-    """Saved articles a digest never sends twice: everything in its draft (kept or left out by
-    the reviewer) and what queued or done runs carry. A move between two of its collections
-    gives the same article a new `added_at`, which would otherwise bring it back."""
+    """Articles a digest never sends twice: everything in its draft (kept or left out by the
+    reviewer) and what queued or done runs carry. A move between two of its collections gives
+    the article a new `added_at` (and may revive another row of it), which would otherwise
+    bring it back."""
     in_draft = Q(run__status=Status.DRAFT)
     sent = Q(run__status__in=(Status.QUEUED, Status.DONE), included=True)
     frozen = DigestRunItem.objects.filter(in_draft | sent, run__digest=digest)
-    return frozen.filter(saved_article__isnull=False).values("saved_article_id")
+    return frozen.filter(saved_article__isnull=False).values("saved_article__article_id")
 
 
 def _item(digest: Digest, saved: SavedArticle, position: int) -> DigestRunItem:
@@ -153,8 +154,12 @@ def _approve(run, action, by, request_token, request, now) -> bool:
             return False
         drop_stale_items(run)
         _check_quota(run, now)
-        changes = {"status": Status.QUEUED, "approved_at": now, "approved_by": by}
-        changes["request_token"] = request_token
+        changes = {
+            "status": Status.QUEUED,
+            "approved_at": now,
+            "approved_by": by,
+            "request_token": request_token,
+        }
         DigestRun.objects.filter(pk=run.pk).update(**changes)
         queue(run)
         _audit(action, run, by, request)
@@ -169,9 +174,8 @@ def _lock_draft(run: DigestRun) -> bool:
     so a stale object can neither rewind the cursor nor approve twice.
     """
     Digest.objects.select_for_update().get(pk=run.digest_id)
-    fresh = DigestRun.objects.select_for_update().get(pk=run.pk)
-    run.refresh_from_db()
-    return fresh.status == Status.DRAFT
+    run.refresh_from_db(from_queryset=DigestRun.objects.select_for_update())
+    return run.status == Status.DRAFT
 
 
 def skip(run: DigestRun, *, by, request=None) -> bool:
@@ -214,7 +218,7 @@ def send_now(
 def drop_stale_items(run: DigestRun) -> None:
     """Leave out items whose saved article is gone or whose collection left the workspace."""
     workspace_id = run.digest.workspace_id
-    gone = Q(saved_article__isnull=True) | Q(saved_article__removed_at__isnull=False)
+    gone = Q(saved_article__isnull=True) | ~live("saved_article__")
     left = ~Q(saved_article__collection__workspace_id=workspace_id)
     run.items.filter(gone | left, included=True).update(included=False)
 
@@ -234,10 +238,10 @@ def queue(run: DigestRun) -> int:
         for recipient in _subscribed(run)
     ]
     OutboundEmail.objects.bulk_create(emails)
-    _advance_cursor(run)
     if not emails:
         _finish(run, Status.DONE)
         return 0
+    _advance_cursor(run)
     record_event(
         "digest.sent",
         workspace=run.digest.workspace,
