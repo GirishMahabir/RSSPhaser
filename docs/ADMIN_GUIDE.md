@@ -185,7 +185,7 @@ values.
   `TRUST_PROXY_HEADERS` in the [operator guide](OPERATIONS_V2.md#client-addresses-and-trust_proxy_headers)).
   It is personal data and is deleted with the entry.
 - Actions recorded: sign in, failed sign in, sign out, password change and reset, email change,
-  second factor added and removed, recovery code used, user invited, deactivated, reactivated, deleted and role changed,
+  second factor added, removed and failed (a wrong code, without the code), recovery code used, user invited, deactivated, reactivated, deleted and role changed,
   instance settings changed, feed link created and revoked, data exported, test email sent.
 - A failed sign-in for a name that is not an account records no name, so typed passwords or
   mistyped names never end up in the log. Details never hold secrets or workspace content.

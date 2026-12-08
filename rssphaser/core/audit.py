@@ -17,6 +17,7 @@ class AuditAction(models.TextChoices):
     EMAIL_CHANGED = "email_changed"
     SECOND_FACTOR_ADDED = "second_factor_added"
     SECOND_FACTOR_REMOVED = "second_factor_removed"
+    SECOND_FACTOR_FAILED = "second_factor_failed"
     RECOVERY_CODES_USED = "recovery_codes_used"
     USER_INVITED = "user_invited"
     USER_DEACTIVATED = "user_deactivated"

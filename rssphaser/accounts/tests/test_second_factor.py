@@ -341,6 +341,27 @@ def test_password_only_session_must_enter_a_code_once_the_app_exists(
     assert client.get("/admin/").status_code == 200
 
 
+def test_a_wrong_code_is_recorded_without_the_code(client, staff, totp_for):
+    sign_in_with_password(client, "sam")
+    totp_for(staff)  # set up from another device, so this session must enter a code
+
+    client.post(reverse("mfa_reauthenticate"), {"code": "123456"})
+
+    [entry] = AuditEntry.objects.filter(action=AuditAction.SECOND_FACTOR_FAILED)
+    assert (entry.actor, entry.target) == (staff, "")
+    assert entry.detail == {"type": "totp"}
+    assert "123456" not in repr(vars(entry))
+
+
+def test_a_wrong_code_at_sign_in_is_recorded(client, staff, totp_for):
+    totp_for(staff)
+    sign_in_with_password(client, "sam")  # now stops at the code page
+
+    client.post(reverse("mfa_authenticate"), {"code": "123456"})
+
+    assert AuditEntry.objects.filter(action=AuditAction.SECOND_FACTOR_FAILED, actor=staff).exists()
+
+
 def test_unproven_session_cannot_reach_recovery_codes_with_the_password(client, staff, totp_for):
     totp_for(staff)
     RecoveryCodes.activate(staff)

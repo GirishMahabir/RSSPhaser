@@ -104,6 +104,18 @@ def record_recovery_code_used(sender, request, user, authenticator, **kwargs):
         record(AuditAction.RECOVERY_CODES_USED, request=request, actor=user)
 
 
+@receiver(mfa_signals.authentication_failed, dispatch_uid="audit_second_factor_failed")
+@never_break_the_request
+def record_second_factor_failed(sender, request, user, authenticator, **kwargs):
+    # The wrong code itself is never stored, only which kind of second factor was tried.
+    record(
+        AuditAction.SECOND_FACTOR_FAILED,
+        request=request,
+        actor=user,
+        detail=second_factor_detail(authenticator),
+    )
+
+
 def _existing_account_name(credentials: dict) -> str:
     """The username the submitted login names, or "" when it names no account.
 
