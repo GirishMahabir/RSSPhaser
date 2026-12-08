@@ -1,0 +1,40 @@
+from django import forms
+from django.utils.translation import gettext_lazy as _
+
+from rssphaser.filtering.engine import normalized_key
+from rssphaser.library.models import Collection, validate_collection_name
+
+
+class CollectionForm(forms.Form):
+    """Name and description of a collection; names are unique per workspace ignoring case and
+    width."""
+
+    name = forms.CharField(label=_("Name"), max_length=120)
+    description = forms.CharField(
+        label=_("Description"),
+        max_length=1000,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+
+    def __init__(self, *args, workspace, instance=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.workspace = workspace
+        self.instance = instance
+        if instance is not None:
+            self.initial.setdefault("name", instance.name)
+            self.initial.setdefault("description", instance.description)
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        validate_collection_name(name)
+        same_name = Collection.objects.filter(
+            workspace=self.workspace, name_key=normalized_key(name)
+        )
+        if self.instance is not None:
+            same_name = same_name.exclude(pk=self.instance.pk)
+        if same_name.exists():
+            raise forms.ValidationError(
+                _("This workspace already has a collection with that name.")
+            )
+        return name

@@ -10,6 +10,9 @@
     <a href="{% url 'source_list' slug=workspace.slug %}" {% if nav_section == "sources" %}class="active" aria-current="page"{% endif %}>{% translate "Sources" %}</a>
     <a href="{% url 'wordlist_list' slug=workspace.slug %}" {% if nav_section == "wordlists" %}class="active" aria-current="page"{% endif %}>{% translate "Wordlists" %}</a>
     {% endif %}
+    {% if workspace and collections_enabled %}
+    <a href="{% url 'collection_list' slug=workspace.slug %}" {% if nav_section == "collections" %}class="active" aria-current="page"{% endif %}>{% translate "Collections" %}</a>
+    {% endif %}
     <a href="{% url 'feed_settings' %}" {% if nav_section == "feed_links" %}class="active" aria-current="page"{% endif %}>{% translate "Feed links" %}</a>
     <a href="{% url 'account_settings' %}" {% if nav_section == "account" %}class="active" aria-current="page"{% endif %}>{% translate "Account" %}</a>
   </nav>

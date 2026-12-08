@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Delete collection" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% blocktranslate with name=collection.name %}Delete "{{ name }}"?{% endblocktranslate %}</h1>
+</div>
+<section class="panel" aria-labelledby="usage-heading">
+  <div class="panel-head"><h2 id="usage-heading">{% translate "Auto-save rules saving into it" %}</h2></div>
+  {% if rules %}
+  <ul class="checklist">
+    {% for rule in rules %}<li>{{ rule.name }}</li>{% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">{% translate "No auto-save rule saves into this collection." %}</p>
+  {% endif %}
+  <p class="hint">{% translate "Deleting removes the collection, its items and its comments. The articles themselves stay. The rules above are switched off." %}</p>
+  <form method="post" action="{% url 'collection_delete' slug=workspace.slug pk=collection.pk %}" class="actions">
+    {% csrf_token %}
+    <button type="submit" class="link-danger">{% translate "Delete collection" %}</button>
+    <a href="{% url 'collection_detail' slug=workspace.slug pk=collection.pk %}">{% translate "Cancel" %}</a>
+  </form>
+</section>
+{% endblock %}

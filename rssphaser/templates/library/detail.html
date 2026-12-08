@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{{ collection.name }} · {% translate "Collections" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow"><a href="{% url 'collection_list' slug=workspace.slug %}">{% translate "Collections" %}</a></p>
+  <h1>{{ collection.name }}</h1>
+  <p>
+    {% blocktranslate count count=item_count %}{{ count }} item{% plural %}{{ count }} items{% endblocktranslate %}
+    <span class="meta"><span class="sep">.</span>{% blocktranslate with name=collection.workspace.name %}owned by {{ name }}{% endblocktranslate %}<span class="sep">.</span>{% blocktranslate count count=share_count %}shared with {{ count }} person{% plural %}shared with {{ count }} people{% endblocktranslate %}</span>
+  </p>
+  {% if collection.description %}<p>{{ collection.description }}</p>{% endif %}
+</div>
+<ul class="tabs" aria-label="{% translate 'Collection sections' %}">
+  <li><a href="#items" aria-current="true">{% translate "Items" %}</a></li>
+  <li><a href="#share">{% translate "Share" %}</a></li>
+  <li><a href="#rules">{% translate "Auto-save rules" %}</a></li>
+</ul>
+<section id="items" aria-labelledby="items-h"><h2 id="items-h" class="h2-small">{% translate "Items" %}</h2></section>
+<section id="share" aria-labelledby="share-h"><h2 id="share-h" class="h2-small">{% translate "Share" %}</h2></section>
+<section id="rules" aria-labelledby="rules-h"><h2 id="rules-h" class="h2-small">{% translate "Auto-save rules" %}</h2></section>
+{% if is_owner %}
+<section class="panel" aria-labelledby="rename-heading">
+  <div class="panel-head"><h2 id="rename-heading">{% translate "Rename" %}</h2></div>
+  <form method="post" action="{% url 'collection_edit' slug=workspace.slug pk=collection.pk %}" class="form-grid">
+    {% csrf_token %}
+    {% include "library/_name_field.html" with form=rename_form %}
+    <div><button type="submit" class="ghost">{% translate "Save changes" %}</button></div>
+  </form>
+</section>
+<section class="panel" aria-labelledby="delete-heading">
+  <div class="panel-head"><h2 id="delete-heading">{% translate "Delete" %}</h2></div>
+  <a href="{% url 'collection_delete' slug=workspace.slug pk=collection.pk %}" class="link-danger">{% translate "Delete collection" %}</a>
+</section>
+{% endif %}
+{% endblock %}

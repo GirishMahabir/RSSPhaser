@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Collections" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% translate "Collections" %}</h1>
+  <p>{% translate "Articles kept together for a client, a topic or a report." %}</p>
+</div>
+<section class="panel" aria-labelledby="own-heading">
+  <div class="panel-head"><h2 id="own-heading">{% translate "Your collections" %}</h2></div>
+  <table>
+    <caption class="sr">{% translate "Your collections" %}</caption>
+    <thead><tr>
+      <th scope="col">{% translate "Name" %}</th>
+      <th scope="col">{% translate "Items" %}</th>
+    </tr></thead>
+    <tbody>
+      {% for collection in collections %}
+      <tr>
+        <td><a href="{% url 'collection_detail' slug=workspace.slug pk=collection.pk %}">{{ collection.name }}</a></td>
+        <td class="num-cell">{{ collection.item_count }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="2" class="empty">{% translate "No collections yet." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if shares %}
+<section class="panel" aria-labelledby="shared-heading">
+  <div class="panel-head"><h2 id="shared-heading">{% translate "Shared with you" %}</h2></div>
+  <table>
+    <caption class="sr">{% translate "Shared with you" %}</caption>
+    <thead><tr>
+      <th scope="col">{% translate "Name" %}</th>
+      <th scope="col">{% translate "Owner" %}</th>
+      <th scope="col">{% translate "Your role" %}</th>
+      <th scope="col">{% translate "Items" %}</th>
+    </tr></thead>
+    <tbody>
+      {% for share in shares %}
+      <tr>
+        <td><a href="{% url 'collection_detail' slug=workspace.slug pk=share.collection.pk %}">{{ share.collection.name }}</a></td>
+        <td>{{ share.collection.workspace.name }}</td>
+        <td>{{ share.get_role_display }}</td>
+        <td class="num-cell">{{ share.item_count }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% if can_create %}
+<section class="panel" aria-labelledby="create-heading">
+  <div class="panel-head"><h2 id="create-heading">{% translate "Create a collection" %}</h2></div>
+  <form method="post" action="{% url 'collection_new' slug=workspace.slug %}" class="form-grid">
+    {% csrf_token %}
+    {% include "library/_name_field.html" %}
+    <div><button type="submit">{% translate "Create collection" %}</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
