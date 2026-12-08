@@ -63,8 +63,12 @@ def _owned_notice(owned: _Owned) -> str:
             ngettext("%(count)d digest", "%(count)d digests", owned.digests)
             % {"count": owned.digests}
         )
+    if len(fragments) == 2:
+        things = _("%(first)s and %(second)s") % {"first": fragments[0], "second": fragments[1]}
+    else:
+        things = fragments[0]
     return _("Transfer or delete this user's %(things)s before deleting the account.") % {
-        "things": _(" and ").join(fragments)
+        "things": things
     }
 
 
@@ -81,7 +85,8 @@ class UserAdmin(BaseUserAdmin):
     readonly_fields = ("collections_notice",)
 
     def get_actions(self, request, action_location=ActionLocation.CHANGE_LIST):
-        # Bulk delete would skip the one-user-at-a-time check of the collections a user owns.
+        # Bulk delete would skip the one-user-at-a-time check of the collections and digests
+        # a user owns.
         actions = super().get_actions(request, action_location)
         actions.pop("delete_selected", None)
         return actions
@@ -97,8 +102,8 @@ class UserAdmin(BaseUserAdmin):
         return _owned_notice(_owned_things(obj))
 
     def has_delete_permission(self, request, obj=None):
-        # Deleting the user deletes the personal workspace and every collection in it, which
-        # shared readers and editors would lose without warning.
+        # Deleting the user deletes the personal workspace and every collection and digest in
+        # it, which shared readers and editors would lose without warning.
         if obj is not None and _owned_things(obj):
             return False
         return super().has_delete_permission(request, obj)

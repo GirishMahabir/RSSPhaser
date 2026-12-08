@@ -357,14 +357,6 @@ def test_collection_save_and_add_by_link_in_place(
     page.close()
 
 
-def _turn_digests_on():
-    from rssphaser.core.models import InstanceSettings
-
-    InstanceSettings.objects.update_or_create(
-        pk=1, defaults={"collections_enabled": True, "digests_enabled": True}
-    )
-
-
 def _collection_with_articles(workspace, titles):
     from rssphaser.articles.models import Article
     from rssphaser.library.models import Collection, SavedArticle
@@ -402,12 +394,11 @@ def _item_titles(page):
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(("width", "height"), VIEWPORTS)
 def test_digest_editor_and_draft_review_in_place(
-    browser_page, live_server, django_user_model, width, height
+    browser_page, live_server, django_user_model, digests_on, width, height
 ):
     from rssphaser.digests import runs
     from rssphaser.digests.models import Digest, OutboundEmail
 
-    _turn_digests_on()
     user = django_user_model.objects.create_user("dora", password="a-long-password-4")
     workspace = user.personal_workspace
     _collection_with_articles(workspace, ["Alpha", "Bravo", "Charlie"])

@@ -106,7 +106,7 @@ Rules of the design:
   `collection_leaving` signal, which `DigestsConfig.ready` connects to
   `services.collection_leaving`. Either app can be removed without the other.
 - `core/health.py` reads the outbox: `emails_pending`, `emails_failed_recent` and
-  `emails_needs_review`, which the admin page, the alerts and the metrics share.
+  `emails_needs_review`, which the admin page and the alerts share.
 - Digest mail uses the `digests` mailer alias; notices to owners use the default one. Both go
   through `core.mail.send`, the one send path.
 - Retention (`sources/retention.py`) deletes finished outbound emails and finished runs by age.

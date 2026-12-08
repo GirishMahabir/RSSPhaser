@@ -282,7 +282,8 @@ name; in a test send it shows your own name.
 
 - **Review** (the default): at each scheduled time the digest makes a **draft** of the new
   articles and tells the owners and admins by email. Nothing is sent until someone approves.
-  A draft nobody opened for 48 hours gets one reminder.
+  A draft that is 48 hours old and has no reminder yet gets one reminder, whether or not anyone
+  opened it. Drafts of a digest that is off, or of a paused workspace, get none.
 - **Automatic**: the draft is approved at once and the emails are queued without review. If the
   workspace has reached its daily email limit, the draft stays a draft and the owners are told.
 - A digest never sends the same saved article twice.

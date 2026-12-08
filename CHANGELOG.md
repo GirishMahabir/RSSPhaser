@@ -23,7 +23,7 @@ the [administrator guide](docs/ADMIN_GUIDE.md#digests).
   logo. Internal comments and upstream HTML are never emailed.
 - Every email goes through an outbox: sent from the instance address as "<brand> via RSSPhaser"
   with Reply-To set to an owner or admin, retried up to three times (after 2, 10 and 30
-  minutes), at most `digest_emails_per_minute` (60) at a time. A row stuck mid-send is held as
+  minutes), within a rolling per-minute budget (`digest_emails_per_minute`, 60). A row stuck mid-send is held as
   "needs review" and never re-sent automatically.
 - Every email has an unsubscribe link and one-click `List-Unsubscribe` headers. The link needs no
   sign-in, never expires and works while digests are off. There is no way to subscribe again in

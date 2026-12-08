@@ -137,7 +137,8 @@ and were not verified with a real provider.
 - OPML import: `defusedxml` is still the right choice to confirm at build (section 6).
 - Setting names for allauth email-change confirmation to confirm at build (3.7).
 - The digest spam controls are listed under "M6 spam relay controls". This model has not yet been
-  re-read for the other M5 and M6 mitigations (add-by-link, digest previews, logos). Rate-limit numbers, quota values and audit retention were decided in M3 (see the
+  re-read for the other M5 and M6 mitigations (add-by-link, digest previews, logos). Rate-limit
+  numbers, quota values and audit retention were decided in M3 (see the
   [administrator guide](../ADMIN_GUIDE.md)).
 - Third-party adapters run with full trust; the review process for them is undecided.
 - Staging holds production data; its access controls and dump handling follow section 8 and need a runbook.
