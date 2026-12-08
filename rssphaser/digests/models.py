@@ -197,6 +197,10 @@ class OutboundEmail(models.Model):
     UNSUBSCRIBED_ERROR = "unsubscribed"
     # The error of a pending row whose recipient was unticked or deleted: it is not sent.
     REMOVED_ERROR = "recipient removed"
+    # The error of a row an administrator closed as not sent after reviewing it.
+    MARKED_FAILED_ERROR = "marked failed by an administrator"
+    # Failures that are no delivery problem: left out of the health counts and the alert.
+    NOT_PROBLEMS = (UNSUBSCRIBED_ERROR, REMOVED_ERROR)
 
     run = models.ForeignKey(DigestRun, on_delete=models.CASCADE, related_name="emails")
     # Unticking a recipient or deleting its contact leaves the row as delivery history (and as
@@ -221,4 +225,5 @@ class OutboundEmail(models.Model):
         indexes = [models.Index(fields=["status", "next_attempt_at"])]
 
     def __str__(self):
-        return f"{self.email} ({self.status})"
+        # No address: this label shows in admin lists and logs.
+        return f"Email {self.pk} ({self.status})"

@@ -21,7 +21,7 @@
     <tbody>
       {% for email in emails %}
       <tr>
-        <td>{{ email.email }}</td>
+        <td>{{ email.email|default:_("(removed contact)") }}</td>
         <td>{{ email.get_status_display }}</td>
         <td class="num-cell">{{ email.attempts }}</td>
         <td>{% if email.sent_at %}{% timezone digest.time_zone %}{{ email.sent_at|date:"j M Y H:i" }}{% endtimezone %}{% endif %}</td>

@@ -8,6 +8,8 @@ from django.urls import reverse
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
 from rssphaser.accounts.services import store_verified_email
 from rssphaser.accounts.tests.helpers import change_form as _change_form
+from rssphaser.core.audit import AuditAction
+from rssphaser.core.models import AuditEntry
 from rssphaser.digests.models import Digest
 from rssphaser.library.models import Collection
 
@@ -298,3 +300,41 @@ def test_change_page_counts_owned_collections_once(admin_client, django_user_mod
 
     counts = [query for query in queries if "library_collection" in query["sql"]]
     assert len(counts) == 1
+
+
+def _workspace_form(workspace, **overrides):
+    """A change-form POST that keeps the workspace as it is (it has no members)."""
+    data = {
+        "name": workspace.name,
+        "slug": workspace.slug,
+        "accent_color": workspace.accent_color,
+        "memberships-TOTAL_FORMS": "0",
+        "memberships-INITIAL_FORMS": "0",
+        "memberships-MIN_NUM_FORMS": "0",
+        "memberships-MAX_NUM_FORMS": "1000",
+    }
+    return {**data, **overrides}
+
+
+def test_pausing_a_workspace_is_audited_with_the_new_state(admin_client):
+    workspace = _team_workspace("paused")
+    url = reverse("admin:accounts_workspace_change", args=[workspace.pk])
+
+    admin_client.post(url, _workspace_form(workspace, digests_paused="on"))
+    admin_client.post(url, _workspace_form(workspace))
+
+    entries = AuditEntry.objects.filter(action=AuditAction.WORKSPACE_SENDING_PAUSED)
+    assert [(entry.target, entry.detail) for entry in entries.order_by("pk")] == [
+        (f"workspace:{workspace.pk}", {"paused": True}),
+        (f"workspace:{workspace.pk}", {"paused": False}),
+    ]
+    assert entries.first().workspace == workspace
+
+
+def test_saving_a_workspace_without_touching_the_pause_is_not_audited(admin_client):
+    workspace = _team_workspace("untouched")
+    url = reverse("admin:accounts_workspace_change", args=[workspace.pk])
+
+    admin_client.post(url, _workspace_form(workspace, name="Renamed"))
+
+    assert not AuditEntry.objects.filter(action=AuditAction.WORKSPACE_SENDING_PAUSED).exists()

@@ -242,6 +242,17 @@ class WorkspaceAdmin(admin.ModelAdmin):
         # Workspaces are created automatically; kind and owner are read-only here.
         return False
 
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if "digests_paused" in form.changed_data:
+            record(
+                AuditAction.WORKSPACE_SENDING_PAUSED,
+                request=request,
+                target=f"workspace:{obj.pk}",
+                workspace=obj,
+                detail={"paused": obj.digests_paused},
+            )
+
     def has_delete_permission(self, request, obj=None):
         # A personal workspace goes only with its user. Django also asks this when deleting a
         # user (the workspace is deleted with it), so only the workspace's own views refuse.

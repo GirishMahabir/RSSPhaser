@@ -120,6 +120,17 @@ def test_unsubscribed_rows_are_not_counted_as_failing(emails):
     assert instance_health(NOW).emails_failed_recent == 0
 
 
+def test_rows_of_removed_recipients_are_not_counted_as_failing(emails):
+    set_status(
+        emails[0],
+        Status.FAILED,
+        sending_started_at=NOW - timedelta(hours=1),
+        error=OutboundEmail.REMOVED_ERROR,
+    )
+
+    assert instance_health(NOW).emails_failed_recent == 0
+
+
 def test_health_page_shows_the_email_queue(admin_client, emails):
     set_status(emails[0], Status.NEEDS_REVIEW)
 

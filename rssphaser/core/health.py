@@ -106,7 +106,7 @@ def _email_counts(now: datetime) -> dict[str, int]:
         failed_recent=Count(
             "pk",
             filter=Q(status=status.FAILED, sending_started_at__gte=failed_since)
-            & ~Q(error=OutboundEmail.UNSUBSCRIBED_ERROR),
+            & ~Q(error__in=OutboundEmail.NOT_PROBLEMS),
         ),
         needs_review=Count("pk", filter=Q(status=status.NEEDS_REVIEW)),
     )

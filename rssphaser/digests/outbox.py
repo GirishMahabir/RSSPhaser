@@ -142,6 +142,19 @@ def _record(email: OutboundEmail, **fields) -> None:
     OutboundEmail.objects.filter(pk=email.pk, status=Status.SENDING).update(**fields)
 
 
+def resolve_held(
+    emails: list[OutboundEmail], *, status: str, error: str = ""
+) -> list[OutboundEmail]:
+    """Close rows held for review as sent or failed, on a person's word; returns the rows it
+    changed. Only rows still held change, and the runs they kept open are closed."""
+    held = OutboundEmail.objects.filter(status=Status.NEEDS_REVIEW)
+    resolved = [
+        email for email in emails if held.filter(pk=email.pk).update(status=status, error=error)
+    ]
+    _close_finished_runs()
+    return resolved
+
+
 def _close_finished_runs() -> None:
     """Mark queued runs done once none of their rows is waiting or sending, in one query."""
     DigestRun.objects.filter(status=DigestRun.Status.QUEUED).exclude(

@@ -42,6 +42,8 @@ class AuditAction(models.TextChoices):
     DIGEST_DELETED = "digest_deleted"
     CONTACT_DELETED = "contact_deleted"
     WORKSPACE_SENDING_PAUSED = "workspace_sending_paused"
+    OUTBOUND_EMAIL_MARKED_SENT = "outbound_email_marked_sent"
+    OUTBOUND_EMAIL_MARKED_FAILED = "outbound_email_marked_failed"
 
 
 def record(
