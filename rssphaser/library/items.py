@@ -222,23 +222,31 @@ def undo_remove(saved: SavedArticle) -> bool:
     return True
 
 
-def move_to(saved: SavedArticle, target) -> bool:
+def move_to(saved: SavedArticle, target, *, now=None) -> bool:
     """Move the article to another collection; True when the target already held a copy.
     Without a row there yet, this row goes over (comments with it) to the end; with one, that
     row is revived if removed and this row is soft-removed, so nothing is duplicated, and this
-    row's note and comments are lost to the retention clean-up."""
+    row's note and comments are lost to the retention clean-up.
+
+    A row that arrives in the target counts as newly added there (`added_at`, `article.saved`),
+    so the target's digests include it."""
+    now = now or timezone.now()
     with transaction.atomic():
         existing = SavedArticle.objects.filter(collection=target, article_id=saved.article_id)
         twin = existing.first()
         if twin is None:
             saved.collection = target
             saved.position = next_position(target)
-            saved.save(update_fields=["collection", "position"])
+            saved.added_at = now
+            saved.save(update_fields=["collection", "position", "added_at"])
+            _announce(target, saved)
             return False
         if twin.removed_at is not None:
             twin.removed_at = None
             twin.position = next_position(target)
-            twin.save(update_fields=["removed_at", "position"])
+            twin.added_at = now
+            twin.save(update_fields=["removed_at", "position", "added_at"])
+            _announce(target, twin)
         remove(saved)
         return True
 

@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=digest.name count=count %}The digest "{{ name }}" has a draft waiting for your review ({{ count }} items).{% endblocktranslate %}
+
+{% translate "Review and approve it here:" %}
+{{ review_url }}
+{% endautoescape %}

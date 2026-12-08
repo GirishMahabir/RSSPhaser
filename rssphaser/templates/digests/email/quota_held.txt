@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=digest.name %}The digest "{{ name }}" was not sent because the daily limit of digest emails is reached.{% endblocktranslate %}
+
+{% translate "The draft stays open. Approve it here when the limit allows:" %}
+{{ review_url }}
+{% endautoescape %}
