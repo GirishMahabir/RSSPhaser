@@ -17,7 +17,6 @@ from rssphaser.accounts.models import User, WorkspaceMember
 from rssphaser.accounts.services import user_workspaces
 from rssphaser.articles.models import InboxItem
 from rssphaser.digests.models import Contact, Digest, DigestRecipient
-from rssphaser.digests.notify import OWNER_ROLES
 from rssphaser.digests.services import schedule_words
 from rssphaser.feeds.models import FeedLink
 from rssphaser.filtering.models import KeywordList
@@ -90,7 +89,11 @@ def _workspaces(user: User, workspaces: list) -> list[dict]:
 
 def _managed(roles: dict[int, str], workspaces: list) -> list:
     """The workspaces where the user may manage contacts and digests."""
-    return [workspace for workspace in workspaces if roles[workspace.pk] in OWNER_ROLES]
+    return [
+        workspace
+        for workspace in workspaces
+        if roles[workspace.pk] in WorkspaceMember.MANAGER_ROLES
+    ]
 
 
 def _wordlists_by_workspace(workspaces: list) -> dict[int, list[dict]]:

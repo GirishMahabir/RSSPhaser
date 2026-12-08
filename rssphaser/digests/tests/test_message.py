@@ -167,6 +167,28 @@ def test_summary_only_when_enabled_and_plain_text_capped(collection, digest):
     assert "&lt;b&gt;x&lt;/b&gt;" in with_summary.html
 
 
+def test_summary_follows_the_digest_option_set_after_the_draft_was_frozen(collection, digest):
+    save(collection, text="word " * 100)
+    run = runs.freeze(digest, now=NOW)
+    assert run.items.get().summary  # always stored; the message decides
+
+    def text_now():
+        built = message.build(
+            digest,
+            run.items.all(),
+            intro="",
+            subject="s",
+            recipient_name="Sam",
+            unsubscribe_url="https://example.test/u/token/",
+            period="p",
+        )
+        return built.text
+
+    assert "word word" not in text_now()
+    digest.include_summaries = True
+    assert "word word" in text_now()
+
+
 def test_hostile_title_and_javascript_link_neutralised(collection, digest):
     save(collection, "evil", title="<script>alert(1)</script>", link="javascript:alert(1)")
 

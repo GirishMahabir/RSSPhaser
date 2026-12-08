@@ -176,36 +176,30 @@ def _v1_password(env):
 SMTP_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
 
-def _default_smtp_options(env):
-    host = env.str("EMAIL_HOST")
+def _smtp_options(env, prefixes):
+    """SMTP options read from `<prefix>HOST`, `<prefix>PORT` and so on. When several prefixes
+    are given, each setting that the first does not name falls back to the next: digests may go
+    through another account by naming only what differs from the default one."""
+    host = _lookup(env.str, prefixes, "HOST")
     if not host:
         return None
     return {
         "host": host,
         "timeout": 10,
-        "port": env.int("EMAIL_PORT", 587),
-        "username": env.str("EMAIL_HOST_USER"),
-        "password": env.secret("EMAIL_HOST_PASSWORD"),
-        "use_tls": env.bool("EMAIL_USE_TLS", True),
-        "use_ssl": env.bool("EMAIL_USE_SSL", False),
+        "port": _lookup(env.int, prefixes, "PORT", 587),
+        "username": _lookup(env.str, prefixes, "HOST_USER"),
+        "password": _lookup(env.secret, prefixes, "HOST_PASSWORD"),
+        "use_tls": _lookup(env.bool, prefixes, "USE_TLS", True),
+        "use_ssl": _lookup(env.bool, prefixes, "USE_SSL", False),
     }
 
 
-def _digest_smtp_options(env):
-    """Each DIGEST_EMAIL_* setting that is not given falls back to its EMAIL_* twin, so digests
-    may go through another SMTP account by naming only what differs."""
-    host = env.str("DIGEST_EMAIL_HOST", env.str("EMAIL_HOST"))
-    if not host:
-        return None
-    return {
-        "host": host,
-        "timeout": 10,
-        "port": env.int("DIGEST_EMAIL_PORT", env.int("EMAIL_PORT", 587)),
-        "username": env.str("DIGEST_EMAIL_HOST_USER", env.str("EMAIL_HOST_USER")),
-        "password": env.secret("DIGEST_EMAIL_HOST_PASSWORD", env.secret("EMAIL_HOST_PASSWORD")),
-        "use_tls": env.bool("DIGEST_EMAIL_USE_TLS", env.bool("EMAIL_USE_TLS", True)),
-        "use_ssl": env.bool("DIGEST_EMAIL_USE_SSL", env.bool("EMAIL_USE_SSL", False)),
-    }
+def _lookup(read, prefixes, name, default=None):
+    """The value of the first prefix that sets `name`, else `default`."""
+    value = default
+    for prefix in reversed(prefixes):
+        value = read(prefix + name, value)
+    return value
 
 
 def _mailer(options, debug):
@@ -219,8 +213,8 @@ def _mailer(options, debug):
 
 def mailers_config(env, debug):
     return {
-        "default": _mailer(_default_smtp_options(env), debug),
-        "digests": _mailer(_digest_smtp_options(env), debug),
+        "default": _mailer(_smtp_options(env, ("EMAIL_",)), debug),
+        "digests": _mailer(_smtp_options(env, ("DIGEST_EMAIL_", "EMAIL_")), debug),
     }
 
 

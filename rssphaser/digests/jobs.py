@@ -7,8 +7,7 @@ from rssphaser.digests import due, notify, outbox
 def _mail_is_on(runner) -> bool:
     if not runner.holds_lease:
         return False
-    instance = InstanceSettings.get()
-    return instance.collections_enabled and instance.digests_enabled
+    return InstanceSettings.get().digests_on
 
 
 def run_digests(runner) -> None:

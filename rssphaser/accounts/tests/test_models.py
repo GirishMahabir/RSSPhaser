@@ -71,3 +71,9 @@ def test_emails_differing_only_by_accent_coexist(db):
     User.objects.create_user("u1", email="jose@example.org")
     User.objects.create_user("u2", email="josé@example.org")
     assert User.objects.count() == 2
+
+
+def test_only_owners_and_admins_manage_a_workspace():
+    from rssphaser.accounts.models import WorkspaceMember
+
+    assert set(WorkspaceMember.MANAGER_ROLES) == {"owner", "admin"}

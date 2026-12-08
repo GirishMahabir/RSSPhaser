@@ -43,7 +43,7 @@ class InstanceSettings(models.Model):
     adapter_rss_enabled = models.BooleanField(default=True)
     adapter_github_advisories_enabled = models.BooleanField(default=False)
     collections_enabled = models.BooleanField(default=False)
-    # Digests also need collections_enabled: see digests.permissions.
+    # Digests also need collections_enabled: always ask `digests_on`, never this field alone.
     digests_enabled = models.BooleanField(default=False)
     # The global kill switch: nothing is sent while it is on, and nothing is lost.
     digest_sending_paused = models.BooleanField(default=False)
@@ -82,6 +82,12 @@ class InstanceSettings(models.Model):
     def get(cls) -> "InstanceSettings":
         obj, _created = cls.objects.get_or_create(pk=1)
         return obj
+
+    @property
+    def digests_on(self) -> bool:
+        """The one rule for "digests are on": they are built from collections, so with
+        collections off digests are off too."""
+        return self.collections_enabled and self.digests_enabled
 
 
 class Event(models.Model):

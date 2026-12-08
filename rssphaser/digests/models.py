@@ -51,6 +51,21 @@ class Digest(NameKeyMixin, models.Model):
         REVIEW = "review"
         AUTOMATIC = "automatic"
 
+    # The columns the editor sets directly (the rest is relations and state). The form and
+    # `services.save_digest` both read this one list, so a new field is one edit here.
+    EDITABLE_FIELDS = (
+        "name",
+        "schedule",
+        "send_time",
+        "weekday",
+        "day_of_month",
+        "time_zone",
+        "mode",
+        "subject",
+        "intro",
+        "include_summaries",
+    )
+
     workspace = models.ForeignKey(
         "accounts.Workspace", on_delete=models.CASCADE, related_name="digests"
     )

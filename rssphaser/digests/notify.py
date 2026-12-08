@@ -14,13 +14,11 @@ from rssphaser.digests.models import DigestRun
 # A draft nobody has reviewed for this long gets one reminder.
 REMINDER_AFTER = timedelta(hours=48)
 
-OWNER_ROLES = (WorkspaceMember.Role.OWNER, WorkspaceMember.Role.ADMIN)
-
 
 def owner_emails(workspace) -> list[str]:
     """Addresses of the active owners and admins; members without an address are left out."""
     members = WorkspaceMember.objects.filter(
-        workspace=workspace, role__in=OWNER_ROLES, user__is_active=True
+        workspace=workspace, role__in=WorkspaceMember.MANAGER_ROLES, user__is_active=True
     ).exclude(user__email="")
     return sorted(members.values_list("user__email", flat=True))
 

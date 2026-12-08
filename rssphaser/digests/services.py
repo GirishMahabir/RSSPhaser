@@ -1,6 +1,6 @@
 """Creating, editing and deleting digests, and keeping them consistent with their collections."""
 
-from datetime import datetime, time
+from datetime import datetime
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -23,12 +23,17 @@ def _refuse_foreign(rows, workspace: Workspace, message: str) -> None:
         raise ValidationError(message)
 
 
+def unsubscribed_contact_ids(digest: Digest | None) -> set[int]:
+    """The contacts of `digest` that unsubscribed; none for a digest not saved yet."""
+    if digest is None:
+        return set()
+    rows = digest.recipients.filter(unsubscribed_at__isnull=False)
+    return set(rows.values_list("contact_id", flat=True))
+
+
 def _active_recipient_count(digest: Digest | None, recipients: list[Contact]) -> int:
     """Contacts that would receive mail: an unsubscribed one never does, so it takes no room."""
-    unsubscribed = set()
-    if digest is not None:
-        rows = digest.recipients.filter(unsubscribed_at__isnull=False)
-        unsubscribed = set(rows.values_list("contact_id", flat=True))
+    unsubscribed = unsubscribed_contact_ids(digest)
     return len([contact for contact in recipients if contact.pk not in unsubscribed])
 
 
@@ -68,37 +73,21 @@ def save_digest(
     workspace: Workspace,
     *,
     digest: Digest | None = None,
-    name: str,
     collections: list[Collection],
     recipients: list[Contact],
-    schedule: str,
-    send_time: time,
-    weekday: int,
-    day_of_month: int,
-    time_zone: str,
-    mode: str,
-    subject: str,
-    intro: str,
-    include_summaries: bool,
     reply_to,
     now: datetime | None = None,
+    **fields,
 ) -> Digest:
-    """Create the digest, or update `digest`. Raises ValidationError (QuotaExceeded among them)
-    when a collection or contact is not the workspace's or a limit is reached."""
+    """Create the digest, or update `digest`. `fields` holds one value for each of
+    `Digest.EDITABLE_FIELDS`. Raises ValidationError (QuotaExceeded among them) when a
+    collection or contact is not the workspace's or a limit is reached."""
     collections = list(collections)
     recipients = list(recipients)
-    _validate(workspace, digest, name, collections, recipients)
+    _validate(workspace, digest, fields["name"], collections, recipients)
     digest = digest or Digest(workspace=workspace)
-    digest.name = name
-    digest.schedule = schedule
-    digest.send_time = send_time
-    digest.weekday = weekday
-    digest.day_of_month = day_of_month
-    digest.time_zone = time_zone
-    digest.mode = mode
-    digest.subject = subject
-    digest.intro = intro
-    digest.include_summaries = include_summaries
+    for name in Digest.EDITABLE_FIELDS:
+        setattr(digest, name, fields[name])
     digest.reply_to = reply_to
     digest.next_run_at = _compute_next_run(digest, now or timezone.now())
     with transaction.atomic():
@@ -128,10 +117,6 @@ def set_enabled(digest: Digest, enabled: bool, *, now: datetime | None = None) -
     digest.save(update_fields=["enabled", "disabled_reason", "next_run_at"])
 
 
-def digests_using(collection: Collection) -> QuerySet[Digest]:
-    return Digest.objects.filter(collections=collection)
-
-
 def _disable(digest: Digest, reason: str) -> None:
     digest.enabled = False
     digest.disabled_reason = reason
@@ -145,7 +130,7 @@ def collection_leaving(
     """Receiver of the library's `collection_leaving` signal. The collection stops being used by
     the digests of its current workspace. A digest left with no collection is disabled; so is
     every digest when `disable_all` (a transfer), so that nobody is mailed unexpectedly."""
-    leaving = digests_using(collection).filter(workspace_id=collection.workspace_id)
+    leaving = collection.digests.filter(workspace_id=collection.workspace_id)
     for digest in leaving:
         digest.collections.remove(collection)
         if disable_all or not digest.collections.exists():

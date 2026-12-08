@@ -144,6 +144,9 @@ class WorkspaceMember(models.Model):
         ADMIN = "admin"
         MEMBER = "member"
 
+    # Who manages a workspace's collections, digests and contacts: the one "owner or admin" rule.
+    MANAGER_ROLES = (Role.OWNER, Role.ADMIN)
+
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="memberships")
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="workspace_memberships")
     role = models.CharField(max_length=16, choices=Role, default=Role.MEMBER)

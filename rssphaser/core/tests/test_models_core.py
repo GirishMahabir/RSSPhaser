@@ -75,3 +75,12 @@ def test_record_event_stores_payload():
     assert event.workspace is None
     assert event.processed_at is None
     assert record_event("x").payload == {}
+
+
+@pytest.mark.parametrize(
+    ("collections", "digests", "expected"),
+    [(True, True, True), (True, False, False), (False, True, False), (False, False, False)],
+)
+def test_digests_are_on_only_when_collections_are_on_too(collections, digests, expected):
+    settings = InstanceSettings(collections_enabled=collections, digests_enabled=digests)
+    assert settings.digests_on is expected

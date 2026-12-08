@@ -16,14 +16,13 @@ def site(request):
     if user is not None and user.is_authenticated:
         workspaces = list(user_workspaces(user))
     switches = _switches(user)
-    digests_on = switches.collections and switches.digests
+    digests_on = switches.digests
     # Evaluated only if a template reads it (the Digests entry, once digests are on).
     manage_ids = SimpleLazyObject(lambda: _digest_workspace_ids(user))
     return {
         "site_name": "RSSPhaser",
         "user_workspaces": workspaces,
         "collections_enabled": switches.collections,
-        # Digests are built from collections: with collections off, digests are off too.
         "digests_enabled": digests_on,
         "digest_workspace_ids": manage_ids,
         # The navigation badges: also read only when the Digests entry is shown.
@@ -36,7 +35,7 @@ def site(request):
 
 def _digest_workspace_ids(user) -> set[int]:
     """The workspaces whose digests and contacts `user` may manage: owner or admin."""
-    memberships = WorkspaceMember.objects.filter(user=user, role__in=["owner", "admin"])
+    memberships = WorkspaceMember.objects.filter(user=user, role__in=WorkspaceMember.MANAGER_ROLES)
     return set(memberships.values_list("workspace_id", flat=True))
 
 
@@ -69,4 +68,4 @@ def _switches(user) -> Switches:
     if user is None or not user.is_authenticated:
         return Switches(collections=False, digests=False)
     settings = InstanceSettings.get()
-    return Switches(collections=settings.collections_enabled, digests=settings.digests_enabled)
+    return Switches(collections=settings.collections_enabled, digests=settings.digests_on)

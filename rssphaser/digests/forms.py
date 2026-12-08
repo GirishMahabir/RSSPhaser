@@ -5,6 +5,7 @@ from rssphaser.accounts.models import User, WorkspaceMember, fold, validate_time
 from rssphaser.core.name_keys import clean_workspace_name
 from rssphaser.digests.models import Contact, Digest
 from rssphaser.digests.schedule import weekday_name
+from rssphaser.digests.services import unsubscribed_contact_ids
 from rssphaser.library.models import Collection
 
 
@@ -33,21 +34,6 @@ class ContactForm(forms.Form):
                 _("This workspace already has a contact with that address.")
             )
         return email
-
-
-# The form fields that are plain columns of the digest.
-INSTANCE_FIELDS = (
-    "name",
-    "schedule",
-    "send_time",
-    "weekday",
-    "day_of_month",
-    "time_zone",
-    "mode",
-    "subject",
-    "intro",
-    "include_summaries",
-)
 
 
 class DigestForm(forms.Form):
@@ -92,7 +78,7 @@ class DigestForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.workspace = workspace
         self.instance = instance
-        self._unsubscribed = self._unsubscribed_contact_ids()
+        self._unsubscribed = unsubscribed_contact_ids(instance)
         self._limit_choices()
         self.initial.update(self._initial_values(user, instance))
 
@@ -107,12 +93,6 @@ class DigestForm(forms.Form):
         self.fields["recipients"].label_from_instance = self._recipient_label
         self.fields["weekday"].choices = [(day, weekday_name(day)) for day in range(7)]
 
-    def _unsubscribed_contact_ids(self) -> set:
-        if self.instance is None:
-            return set()
-        rows = self.instance.recipients.filter(unsubscribed_at__isnull=False)
-        return set(rows.values_list("contact_id", flat=True))
-
     def _recipient_label(self, contact) -> str:
         if contact.pk in self._unsubscribed:
             return _("%(name)s (unsubscribed)") % {"name": contact.name}
@@ -121,7 +101,7 @@ class DigestForm(forms.Form):
     def _reply_to_users(self):
         managers = WorkspaceMember.objects.filter(
             workspace=self.workspace,
-            role__in=[WorkspaceMember.Role.OWNER, WorkspaceMember.Role.ADMIN],
+            role__in=WorkspaceMember.MANAGER_ROLES,
         )
         return User.objects.filter(is_active=True, workspace_memberships__in=managers).order_by(
             "username_key"
@@ -130,7 +110,7 @@ class DigestForm(forms.Form):
     def _initial_values(self, user, instance) -> dict:
         if instance is None:
             return self._new_digest_values(user)
-        values = {field: getattr(instance, field) for field in INSTANCE_FIELDS}
+        values = {field: getattr(instance, field) for field in Digest.EDITABLE_FIELDS}
         values["reply_to"] = instance.reply_to_id
         values["collections"] = list(instance.collections.values_list("pk", flat=True))
         values["recipients"] = list(instance.recipients.values_list("contact_id", flat=True))
@@ -139,7 +119,7 @@ class DigestForm(forms.Form):
     def _new_digest_values(self, user) -> dict:
         """The model's defaults, with the creator's time zone and as the reply-to."""
         blank = Digest()
-        values = {field: getattr(blank, field) for field in INSTANCE_FIELDS}
+        values = {field: getattr(blank, field) for field in Digest.EDITABLE_FIELDS}
         return {**values, "time_zone": user.time_zone, "reply_to": user.pk}
 
     def clean_name(self):

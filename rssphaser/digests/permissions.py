@@ -7,9 +7,7 @@ from rssphaser.digests.models import Contact, Digest, DigestRun, DigestRunItem
 
 
 def digests_enabled_or_404() -> None:
-    """Digests are built from collections, so both switches must be on."""
-    settings = InstanceSettings.get()
-    if not (settings.collections_enabled and settings.digests_enabled):
+    if not InstanceSettings.get().digests_on:
         raise Http404
 
 

@@ -11,7 +11,6 @@ ROLE_RANK = {"viewer": 1, "editor": 2, "owner": 3}
 
 # What a workspace membership grants on the workspace's own collections.
 WORKSPACE_ROLE_TO_COLLECTION_ROLE = {"owner": "owner", "admin": "owner", "member": "editor"}
-OWNER_WORKSPACE_ROLES = ("owner", "admin")
 
 
 @dataclass(frozen=True)
@@ -30,7 +29,7 @@ class CollectionAccess:
 
 def can_create_collections(membership) -> bool:
     """Whoever owns a workspace's collections may also create them."""
-    return membership.role in OWNER_WORKSPACE_ROLES
+    return membership.role in WorkspaceMember.MANAGER_ROLES
 
 
 def collections_enabled_or_404() -> None:
@@ -77,7 +76,8 @@ def collection_role_or_404(user, pk: int, minimum: str = "viewer") -> Collection
 
 def _owned_through_workspace(user) -> Q:
     return Q(
-        workspace__memberships__user=user, workspace__memberships__role__in=OWNER_WORKSPACE_ROLES
+        workspace__memberships__user=user,
+        workspace__memberships__role__in=WorkspaceMember.MANAGER_ROLES,
     )
 
 

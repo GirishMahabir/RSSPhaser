@@ -17,7 +17,8 @@ from rssphaser.digests.models import Digest, DigestRun, DigestRunItem, OutboundE
 from rssphaser.library.items import live, move_within
 from rssphaser.library.models import SavedArticle
 
-# How much of an article's plain text a summary shows.
+# How much of an article's plain text a summary shows. Every item stores it; the message shows
+# it only while the digest's "include summaries" option is on.
 SUMMARY_LENGTH = 300
 
 # A run never holds more than this many items: the newest ones win.
@@ -44,7 +45,7 @@ def snapshot_items(
     saved = saved.select_related("article", "collection")
     newest = list(saved.order_by("-added_at", "-pk")[:MAX_ITEMS_PER_RUN])
     newest.sort(key=lambda row: (row.collection.name, row.position, row.pk))
-    return [_item(digest, row, position) for position, row in enumerate(newest)]
+    return [_item(row, position) for position, row in enumerate(newest)]
 
 
 def _frozen_article_ids(digest: Digest):
@@ -58,7 +59,7 @@ def _frozen_article_ids(digest: Digest):
     return frozen.filter(saved_article__isnull=False).values("saved_article__article_id")
 
 
-def _item(digest: Digest, saved: SavedArticle, position: int) -> DigestRunItem:
+def _item(saved: SavedArticle, position: int) -> DigestRunItem:
     return DigestRunItem(
         saved_article=saved,
         collection_name=saved.collection.name,
@@ -67,16 +68,9 @@ def _item(digest: Digest, saved: SavedArticle, position: int) -> DigestRunItem:
         source_label=saved.source_label,
         published_at=saved.article.published_at,
         client_note=saved.client_note,
-        summary=_summary(digest, saved),
+        summary=saved.article.text[:SUMMARY_LENGTH],
         position=position,
     )
-
-
-def _summary(digest: Digest, saved: SavedArticle) -> str:
-    """The start of the article's plain text, only when the digest asks for summaries."""
-    if not digest.include_summaries:
-        return ""
-    return saved.article.text[:SUMMARY_LENGTH]
 
 
 def pending_draft(digest: Digest) -> DigestRun | None:
