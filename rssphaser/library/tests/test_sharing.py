@@ -212,7 +212,41 @@ def test_transfer_disables_previous_owners_rules(client, owner, workspace, colle
     rule.refresh_from_db()
     other_rule.refresh_from_db()
     assert rule.enabled is False
+    assert rule.target is None
     assert other_rule.enabled is True
+    assert other_rule.target == other
+
+
+def test_new_owner_neither_sees_nor_toggles_old_owners_rules(
+    client, owner, workspace, collection, bob
+):
+    rule = AutoSaveRule.objects.create(workspace=workspace, name="Secret rule", target=collection)
+    transfer_to(client, owner, workspace, collection, bob)
+    client.force_login(bob)
+    bob_workspace = bob.personal_workspace
+
+    page = client.get(detail_url(bob_workspace, collection))
+    toggle = post(client, "rule_toggle", bob_workspace, collection, rule.pk)
+
+    assert "Secret rule" not in page.content.decode()
+    assert toggle.status_code == 404
+    rule.refresh_from_db()
+    assert rule.enabled is False
+
+
+def test_failed_email_does_not_undo_the_transfer(
+    client, owner, workspace, collection, bob, django_capture_on_commit_callbacks, monkeypatch
+):
+    monkeypatch.setattr("rssphaser.library.sharing.mail.send", lambda *args, **kwargs: False)
+    row = share_with(collection, bob, "editor")
+    client.force_login(owner)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = post(client, "collection_transfer", workspace, collection, share=row.pk)
+
+    collection.refresh_from_db()
+    assert response.status_code == 302
+    assert collection.workspace == bob.personal_workspace
 
 
 def test_transfer_refused_on_name_clash(client, owner, workspace, collection, bob):

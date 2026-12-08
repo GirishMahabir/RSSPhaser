@@ -92,9 +92,12 @@ def _refuse_name_clash(collection: Collection, target_workspace) -> None:
         )
 
 
-def _disable_rules_of(workspace, collection: Collection) -> None:
-    """The old workspace's rules must stop feeding a collection it no longer owns."""
-    AutoSaveRule.objects.filter(workspace=workspace, target=collection).update(enabled=False)
+def _detach_rules_of(workspace, collection: Collection) -> None:
+    """The old workspace's rules must stop feeding a collection it no longer owns. They are
+    detached too, so the new owner neither sees them nor can switch them back on."""
+    AutoSaveRule.objects.filter(workspace=workspace, target=collection).update(
+        enabled=False, target=None
+    )
 
 
 def _move_collection(collection: Collection, new_owner: User, acting_user: User) -> None:
@@ -107,7 +110,7 @@ def _move_collection(collection: Collection, new_owner: User, acting_user: User)
     CollectionShare.objects.update_or_create(
         collection=collection, user=acting_user, defaults={"role": CollectionShare.Role.EDITOR}
     )
-    _disable_rules_of(old_workspace, collection)
+    _detach_rules_of(old_workspace, collection)
 
 
 def _record_transfer(collection, old_workspace, new_workspace, request) -> None:
@@ -123,32 +126,38 @@ def _record_transfer(collection, old_workspace, new_workspace, request) -> None:
         record_event("collection.transferred", workspace=workspace, payload=payload)
 
 
-def _tell_user(user: User, title: str, text: str) -> None:
-    """Email only a user who has an address. A failed send is logged by `mail.send`."""
-    if user.email:
-        mail.send(title, text, to=[user.email])
-
-
 def _collection_link(user: User, collection: Collection) -> str:
     """Each user opens the collection through their own personal workspace."""
     slug = ensure_personal_workspace(user).slug
     return mail.absolute_url(reverse("collection_detail", args=[slug, collection.pk]))
 
 
-def _send_transfer_emails(collection: Collection, old_owner: User, new_owner: User) -> None:
+def _transfer_emails(collection: Collection, old_owner: User, new_owner: User) -> list[tuple]:
+    """The (address, title, text) of each email to send; a user without an address gets none.
+    Built inside the transaction so that nothing can fail after the commit."""
     name = collection.name
-    _tell_user(
-        new_owner,
-        _("A collection was handed over to you"),
-        _("You now own the collection %(name)s.\n\n%(link)s")
-        % {"name": name, "link": _collection_link(new_owner, collection)},
-    )
-    _tell_user(
-        old_owner,
-        _("You handed over a collection"),
-        _("You no longer own the collection %(name)s. You can still edit it.\n\n%(link)s")
-        % {"name": name, "link": _collection_link(old_owner, collection)},
-    )
+    new_text = _("You now own the collection %(name)s.\n\n%(link)s") % {
+        "name": name,
+        "link": _collection_link(new_owner, collection),
+    }
+    old_text = _(
+        "You no longer own the collection %(name)s. You can still edit it.\n\n%(link)s"
+    ) % {
+        "name": name,
+        "link": _collection_link(old_owner, collection),
+    }
+    emails = [
+        (new_owner.email, _("A collection was handed over to you"), new_text),
+        (old_owner.email, _("You handed over a collection"), old_text),
+    ]
+    return [email for email in emails if email[0]]
+
+
+def _send_all(emails: list[tuple]) -> None:
+    """`mail.send` logs a failed send and never raises, so a failure here cannot undo the
+    transfer or break the request."""
+    for address, title, text in emails:
+        mail.send(title, text, to=[address])
 
 
 def transfer(collection: Collection, new_owner: User, *, request) -> None:
@@ -160,6 +169,6 @@ def transfer(collection: Collection, new_owner: User, *, request) -> None:
     with transaction.atomic():
         _move_collection(collection, new_owner, acting_user)
         _record_transfer(collection, old_workspace, collection.workspace, request)
-        # After the commit, so nobody is told about a transfer that was rolled back; a failed
-        # send never undoes it.
-        transaction.on_commit(lambda: _send_transfer_emails(collection, acting_user, new_owner))
+        emails = _transfer_emails(collection, acting_user, new_owner)
+        # After the commit, so nobody is told about a transfer that was rolled back.
+        transaction.on_commit(lambda: _send_all(emails))
