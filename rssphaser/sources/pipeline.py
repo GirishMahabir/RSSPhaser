@@ -8,21 +8,20 @@ import logging
 import random
 import time
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 
 from django.db import connection, transaction
 from django.db.models import Max
 from django.utils import timezone
 
+from rssphaser.articles.building import DEDUP_ID_MAX_LENGTH, article_fields, bounded_item, fitting
 from rssphaser.articles.models import Article, InboxItem, RecentItem, truncate_excerpt
-from rssphaser.core.hashing import sha256_hex
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.services import record_event
 from rssphaser.filtering.engine import MatchResult, RuleSet, match
 from rssphaser.sources.adapters import UnknownAdapterError, get_adapter
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
-from rssphaser.sources.content import canonical_url, content_hash, safe_link
 from rssphaser.sources.http import FetchError, SafeHttpClient
 from rssphaser.sources.models import Source, Subscription
 from rssphaser.sources.scheduling import next_poll_at
@@ -39,10 +38,7 @@ def poll_context(source_id: int) -> dict:
 MAX_JITTER = 0.1
 INTERNAL_ERROR = "internal error"
 UNKNOWN_SOURCE_TYPE = "unknown source type"
-DEDUP_ID_MAX_LENGTH = Article._meta.get_field("dedup_id").max_length
-TITLE_MAX_LENGTH = Article._meta.get_field("title").max_length
-AUTHOR_MAX_LENGTH = Article._meta.get_field("author").max_length
-URL_MAX_LENGTH = Article._meta.get_field("link").max_length
+
 
 # FetchResult.state keys stored in their own Source columns; every other key is cursor state.
 VALIDATOR_FIELDS = ("etag", "last_modified")
@@ -213,7 +209,7 @@ def _remember_state(source: Source, state: dict) -> None:
     for key, value in state.items():
         if key in VALIDATOR_FIELDS:
             max_length = Source._meta.get_field(key).max_length
-            setattr(source, key, _fitting(value, max_length))
+            setattr(source, key, fitting(value, max_length))
         else:
             cursor[key] = value
     source.cursor = cursor
@@ -250,34 +246,12 @@ def _storable_items(fetched: list[NormalizedItem]) -> tuple[list[NormalizedItem]
     by_dedup_id = {}
     skipped = 0
     for item in fetched:
-        bounded = _bounded(item)
+        bounded = bounded_item(item)
         if bounded is None:
             skipped += 1
         else:
             by_dedup_id.setdefault(bounded.dedup_id, bounded)  # a feed may repeat an entry
     return list(by_dedup_id.values()), skipped
-
-
-def _bounded(item: NormalizedItem) -> NormalizedItem | None:
-    """The item with title and author cut and an oversized link dropped; None when the dedup id
-    is too long, since a cut id could merge two items."""
-    if len(item.dedup_id) > DEDUP_ID_MAX_LENGTH:
-        return None
-    # Adapters return safe links already; checked again because canonical_url fails on a bad port.
-    link = _fitting(safe_link(item.link), URL_MAX_LENGTH)
-    return replace(
-        item,
-        title=item.title[:TITLE_MAX_LENGTH],
-        author=item.author[:AUTHOR_MAX_LENGTH],
-        link=link,
-    )
-
-
-def _fitting(value: str, max_length: int) -> str:
-    """``value``, or empty when it is too long: a cut URL or validator would mean something else."""
-    if len(value) > max_length:
-        return ""
-    return value
 
 
 def _skipped_items_error(unreadable: int, too_long: int) -> str:
@@ -343,7 +317,7 @@ def _update_changed_articles(
         article = existing.get(item.dedup_id)
         if article is None:
             continue
-        fields = _article_fields(item)
+        fields = article_fields(item)
         if not _has_changed(article, fields):
             continue
         for name, value in fields.items():
@@ -361,25 +335,6 @@ def _has_changed(article: Article, fields: dict) -> bool:
     withdrawn_changed = article.withdrawn != fields["withdrawn"]
     extra_changed = article.extra != fields["extra"]
     return content_changed or withdrawn_changed or extra_changed
-
-
-def _article_fields(item: NormalizedItem) -> dict:
-    """The ARTICLE_CONTENT_FIELDS values for an item."""
-    canonical = _fitting(canonical_url(item.link), URL_MAX_LENGTH)
-    return {
-        "canonical_url": canonical,
-        "canonical_url_hash": sha256_hex(canonical) if canonical else "",
-        "identifiers": list(item.identifiers),
-        "title": item.title,
-        "link": item.link,
-        "html": item.html,
-        "text": item.text,
-        "author": item.author,
-        "published_at": item.published,
-        "content_hash": content_hash(item.title, item.link, item.text),
-        "withdrawn": bool(item.extra.get("withdrawn")),
-        "extra": item.extra,
-    }
 
 
 def _new_matches(
@@ -441,7 +396,7 @@ def _create_articles(
 
 
 def _new_article(source: Source, item: NormalizedItem, now: datetime) -> Article:
-    return Article(source=source, dedup_id=item.dedup_id, fetched_at=now, **_article_fields(item))
+    return Article(source=source, dedup_id=item.dedup_id, fetched_at=now, **article_fields(item))
 
 
 def _create_inbox_items(

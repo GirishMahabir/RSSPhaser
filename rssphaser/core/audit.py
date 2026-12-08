@@ -30,6 +30,7 @@ class AuditAction(models.TextChoices):
     FEED_LINK_REVOKED = "feed_link_revoked"
     DATA_EXPORTED = "data_exported"
     TEST_EMAIL_SENT = "test_email_sent"
+    V1_IMPORTED = "v1_imported"
 
 
 def record(

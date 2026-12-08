@@ -34,11 +34,19 @@ def subscribe(workspace, kind: str, raw_config: dict, *, label: str = "") -> Sub
 
 
 def subscribe_with_status(
-    workspace, kind: str, raw_config: dict, *, label: str = ""
+    workspace,
+    kind: str,
+    raw_config: dict,
+    *,
+    label: str = "",
+    fetch_now: bool = True,
+    check_quota: bool = True,
 ) -> tuple[Subscription, bool]:
     """Like ``subscribe``, and says whether the subscription is new.
 
     Raises QuotaExceeded (a ValidationError) when a new subscription would pass the limit.
+    ``check_quota=False`` and ``fetch_now=False`` are for the v1 import, a one-off
+    administrator operation that neither counts against limits nor touches the network.
     """
     adapter = get_adapter(kind)
     if kind not in enabled_adapters():
@@ -46,13 +54,14 @@ def subscribe_with_status(
     config = adapter.canonical_config(raw_config)
     with transaction.atomic():
         source, source_is_new = _get_or_create_source(adapter, config)
-        _check_subscription_room(workspace, source)
+        if check_quota:
+            _check_subscription_room(workspace, source)
         subscription, created = Subscription.objects.get_or_create(
             workspace=workspace,
             source=source,
             defaults={"label": label or source.display_url},
         )
-        if created and not source_is_new:
+        if fetch_now and created and not source_is_new:
             _fetch_everything_now(source)
         return subscription, created
 
