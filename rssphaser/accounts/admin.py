@@ -204,8 +204,8 @@ class WorkspaceMemberInline(admin.TabularInline):
 
 @admin.register(Workspace)
 class WorkspaceAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug", "kind", "personal_owner")
-    readonly_fields = ("kind", "personal_owner")
+    list_display = ("name", "slug", "kind", "personal_owner", "digests_paused")
+    readonly_fields = ("kind", "personal_owner", "logo_type", "logo_hash")
     inlines = [WorkspaceMemberInline]
     actions = None  # no bulk delete: a personal workspace goes only with its user
 

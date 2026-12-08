@@ -30,6 +30,12 @@ class InstanceSettings(models.Model):
     retention_audit_days = models.PositiveIntegerField(
         default=365, validators=[MinValueValidator(30)]
     )
+    retention_email_log_days = models.PositiveIntegerField(
+        default=180, validators=[MinValueValidator(30)]
+    )
+    retention_digest_runs_days = models.PositiveIntegerField(
+        default=730, validators=[MinValueValidator(30)]
+    )
     flood_guard_per_poll = models.PositiveIntegerField(default=200)
     legacy_feed_user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -37,6 +43,13 @@ class InstanceSettings(models.Model):
     adapter_rss_enabled = models.BooleanField(default=True)
     adapter_github_advisories_enabled = models.BooleanField(default=False)
     collections_enabled = models.BooleanField(default=False)
+    # Digests also need collections_enabled: see digests.permissions.
+    digests_enabled = models.BooleanField(default=False)
+    # The global kill switch: nothing is sent while it is on, and nothing is lost.
+    digest_sending_paused = models.BooleanField(default=False)
+    digest_emails_per_minute = models.PositiveIntegerField(
+        default=60, validators=[MinValueValidator(1)]
+    )
     require_second_factor = models.BooleanField(
         default=False,
         help_text=_("Administrators always need a second factor; this asks it of every user."),
@@ -48,6 +61,10 @@ class InstanceSettings(models.Model):
     quota_feed_links_per_user = models.PositiveIntegerField(default=20)
     quota_collections_per_workspace = models.PositiveIntegerField(default=100)
     quota_auto_save_rules_per_workspace = models.PositiveIntegerField(default=50)
+    quota_contacts_per_workspace = models.PositiveIntegerField(default=500)
+    quota_digests_per_workspace = models.PositiveIntegerField(default=20)
+    quota_recipients_per_digest = models.PositiveIntegerField(default=50)
+    quota_digest_emails_per_day = models.PositiveIntegerField(default=500)
     scheduler_heartbeat_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

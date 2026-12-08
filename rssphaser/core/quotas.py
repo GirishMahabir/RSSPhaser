@@ -18,6 +18,10 @@ LIMIT_FIELDS = {
     "feed_links": "quota_feed_links_per_user",
     "collections": "quota_collections_per_workspace",
     "auto_save_rules": "quota_auto_save_rules_per_workspace",
+    "contacts": "quota_contacts_per_workspace",
+    "digests": "quota_digests_per_workspace",
+    "recipients": "quota_recipients_per_digest",
+    "digest_emails": "quota_digest_emails_per_day",
 }
 MESSAGES = {
     "subscriptions": _("A workspace is limited to %(limit)d subscriptions."),
@@ -26,6 +30,10 @@ MESSAGES = {
     "feed_links": _("An account is limited to %(limit)d feed links."),
     "collections": _("A workspace is limited to %(limit)d collections."),
     "auto_save_rules": _("A workspace is limited to %(limit)d auto-save rules."),
+    "contacts": _("A workspace is limited to %(limit)d contacts."),
+    "digests": _("A workspace is limited to %(limit)d digests."),
+    "recipients": _("A digest is limited to %(limit)d recipients."),
+    "digest_emails": _("A workspace is limited to %(limit)d digest emails a day."),
 }
 
 

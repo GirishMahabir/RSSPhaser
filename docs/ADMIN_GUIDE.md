@@ -152,9 +152,9 @@ Limits that stop one account using up the instance. Set in **Instance settings**
 
 ## Collections
 
-- The feature is **off by default**. Tick **Collections enabled** under Instance settings, **Features**,
-  to turn it on. While it is off, every collection address answers "not found", the menu entry
-  and the inbox save controls are hidden, and auto-save rules are not evaluated.
+- The feature is **off by default**. Tick **Collections enabled** under Instance settings,
+  **Features**, to turn it on. While it is off, every collection address answers "not found", the
+  menu entry and the inbox save controls are hidden, and auto-save rules are not evaluated.
 - Two quotas apply per workspace (see Quotas): collections (100) and auto-save rules (50).
 - Collection owners share collections with other active users and hand them over. You cannot see
   collection content in the admin, and there is no admin page for it. Sharing, role changes,

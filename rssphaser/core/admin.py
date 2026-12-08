@@ -35,6 +35,8 @@ class InstanceSettingsAdmin(admin.ModelAdmin):
                     "retention_inbox_max_items",
                     "recent_item_days",
                     "retention_audit_days",
+                    "retention_email_log_days",
+                    "retention_digest_runs_days",
                 )
             },
         ),
@@ -48,6 +50,10 @@ class InstanceSettingsAdmin(admin.ModelAdmin):
                     "quota_feed_links_per_user",
                     "quota_collections_per_workspace",
                     "quota_auto_save_rules_per_workspace",
+                    "quota_contacts_per_workspace",
+                    "quota_digests_per_workspace",
+                    "quota_recipients_per_digest",
+                    "quota_digest_emails_per_day",
                 )
             },
         ),
@@ -59,10 +65,12 @@ class InstanceSettingsAdmin(admin.ModelAdmin):
                     "adapter_rss_enabled",
                     "adapter_github_advisories_enabled",
                     "collections_enabled",
+                    "digests_enabled",
                     "legacy_feed_user",
                 )
             },
         ),
+        (_("Email"), {"fields": ("digest_sending_paused", "digest_emails_per_minute")}),
         (_("Scheduler"), {"fields": ("scheduler_heartbeat_at",)}),
     )
 

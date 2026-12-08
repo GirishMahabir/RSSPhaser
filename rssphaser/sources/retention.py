@@ -9,6 +9,7 @@ from django.utils import timezone
 from rssphaser.articles.models import Article, InboxItem, RecentItem
 from rssphaser.core.models import AuditEntry, Event, InstanceSettings, ThrottleCounter
 from rssphaser.core.throttle import LONGEST_WINDOW_SECONDS
+from rssphaser.digests.models import DigestRun, OutboundEmail
 from rssphaser.library.models import UNDO_WINDOW, SavedArticle
 
 EVENT_RETENTION_DAYS = 30
@@ -42,6 +43,18 @@ def prune(*, now: datetime | None = None) -> dict[str, int]:
     )
     counts["throttle_counters"] = _delete(
         ThrottleCounter.objects.filter(window_start__lt=now.timestamp() - LONGEST_WINDOW_SECONDS)
+    )
+    counts["outbound_emails"] = _delete(
+        OutboundEmail.objects.filter(
+            status__in=OutboundEmail.FINAL_STATUSES,
+            created_at__lt=now - timedelta(days=settings.retention_email_log_days),
+        )
+    )
+    counts["digest_runs"] = _delete(
+        DigestRun.objects.filter(
+            status__in=DigestRun.FINAL_STATUSES,
+            created_at__lt=now - timedelta(days=settings.retention_digest_runs_days),
+        )
     )
     return counts
 

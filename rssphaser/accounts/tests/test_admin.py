@@ -34,6 +34,7 @@ def _membership_post(workspace, membership, new_user):
     return {
         "name": workspace.name,
         "slug": workspace.slug,
+        "accent_color": workspace.accent_color,
         f"{prefix}-TOTAL_FORMS": "2",
         f"{prefix}-INITIAL_FORMS": "1",
         f"{prefix}-MIN_NUM_FORMS": "0",

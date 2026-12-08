@@ -1,7 +1,9 @@
+import re
 import zoneinfo
 
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxLengthValidator
 from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
@@ -10,12 +12,23 @@ from rssphaser.core.fields import ExactCharField
 
 # Each normalized key column and the field it is derived from.
 KEY_FIELDS = {"username": "username_key", "email": "email_key"}
+LOGO_TYPES = [("image/png", "PNG"), ("image/jpeg", "JPEG")]
 ROLE_RANK = {"member": 1, "admin": 2, "owner": 3}
 
 
 def validate_time_zone(value: str) -> None:
     if value not in zoneinfo.available_timezones():
         raise ValidationError(f"{value!r} is not a valid time zone.", code="invalid_time_zone")
+
+
+HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def validate_hex_color(value: str) -> None:
+    if not HEX_COLOR.fullmatch(value):
+        raise ValidationError(
+            _("Enter a color as # and six hex digits, such as #b4441c."), code="invalid_color"
+        )
 
 
 def fold(value: str) -> str:
@@ -94,6 +107,18 @@ class Workspace(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    # What digest emails show of the workspace.
+    brand_name = models.CharField(max_length=150, blank=True)
+    accent_color = models.CharField(
+        max_length=7, default="#b4441c", validators=[validate_hex_color]
+    )
+    email_footer = models.TextField(blank=True, validators=[MaxLengthValidator(1000)])
+    # The logo lives in the database so a backup holds everything; None means no logo.
+    logo = models.BinaryField(null=True, editable=False)
+    logo_type = models.CharField(max_length=16, blank=True, choices=LOGO_TYPES)
+    logo_hash = models.CharField(max_length=64, blank=True)
+    # The workspace's own pause: its digests stay as they are and send nothing.
+    digests_paused = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -107,6 +132,10 @@ class Workspace(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def display_brand(self) -> str:
+        return self.brand_name or self.name
 
 
 class WorkspaceMember(models.Model):

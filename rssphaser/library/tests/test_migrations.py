@@ -2,8 +2,10 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-BEFORE = [("library", "0001_initial")]
-AFTER = [("library", "0002_rules_need_a_target")]
+# Accounts is held back too: later accounts migrations add required columns that the older
+# library state knows nothing about.
+BEFORE = [("library", "0001_initial"), ("accounts", "0003_workspace_general_list")]
+AFTER = [("library", "0003_rules_need_a_target")]
 
 
 def migrate_to(targets):
@@ -12,7 +14,16 @@ def migrate_to(targets):
     return executor.loader.project_state(targets).apps
 
 
+@pytest.fixture
+def latest_schema_afterwards():
+    """Leave the database fully migrated for the tests that follow."""
+    yield
+    executor = MigrationExecutor(connection)
+    executor.migrate(executor.loader.graph.leaf_nodes())
+
+
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("latest_schema_afterwards")
 def test_rules_without_target_are_deleted_and_the_others_kept():
     old_apps = migrate_to(BEFORE)
     workspace_model = old_apps.get_model("accounts", "Workspace")
