@@ -100,36 +100,59 @@ docker compose exec -T db sh -c 'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; exec
    the first administrator use the **same user name as in v1** and set `ADMIN_PASSWORD_HASH` to
    v1's hash, so the old password works (see the
    [bootstrap variables](OPERATIONS_V2.md#remove-the-bootstrap-variables-after-the-first-start)).
-2. Make sure the database and the migration have run (the script does not start them). Starting
-   the whole stack works; the CI job does that before it imports.
+2. Start the database and run the migration (not run here). The script does not do this:
+
+   ```bash
+   docker compose --env-file .env.v2 -f compose.v2.yml run --rm migrate
+   ```
+
+   - It starts the database, waits until the database reports healthy, runs `migrate` and
+     `bootstrap_admin`, and returns the exit status of `migrate`. (Read from `compose.v2.yml`:
+     `migrate` depends on `db` with `condition: service_healthy`. The command itself is **not
+     verified**, because Docker is not available here.)
+   - **Stop here if this command fails.** Read its output and fix the cause. On staging nothing
+     is lost. At the production switch-over v1 is still intact, so roll back by restarting v1
+     (see [Rollback](#rollback)).
 3. Dry run first (not run here). It runs the whole import, prints the report and saves nothing:
 
    ```bash
-   deploy/import-v1.sh backups/rssphaser-<time>.sql.gz admin --dry-run
+   deploy/import-v1.sh import backups/rssphaser-<time>.sql.gz admin --dry-run
    ```
 
    `admin` is the v2 user name that receives the data. Run the script from the directory that
-   holds `compose.v2.yml` and `.env.v2`, or set `COMPOSE_FILE` and `ENV_FILE`.
+   holds `compose.v2.yml` and `.env.v2`. To use other files, set `V2_COMPOSE_FILE` and
+   `V2_ENV_FILE` **inline for that one command**, for example
+   `V2_COMPOSE_FILE=other.yml deploy/import-v1.sh ...`. Never `export` them: the script uses its
+   own `V2_` names so that they cannot clash with Docker Compose's `COMPOSE_FILE`, which would
+   point a later v1 command in the same shell at the v2 stack.
 4. Read the report (below). If it looks right, run it for real (not run here):
 
    ```bash
-   deploy/import-v1.sh backups/rssphaser-<time>.sql.gz admin
+   deploy/import-v1.sh import backups/rssphaser-<time>.sql.gz admin
    ```
+5. Imported matches arrive in the inbox **as unread**.
+6. A very large v1 history can be a problem. The import reads every v1 match into memory, and
+   the `web` container has `mem_limit: 512m` (read from `compose.v2.yml`). With v1 retention off
+   the history can be big enough to exceed it. Time the import on staging first. If it fails, it
+   rolls back fully and nothing is saved. How large a history fits is **not verified**.
 
 What the script does (read from `deploy/import-v1.sh` and `compose.v2.yml`):
 
 - It starts a **throwaway MariaDB container** called `v1db` (compose profile `v1import`) with a
   root password it generates for each run, and restores the dump into it.
-- It runs `import_v1` in a one-off `web` container that reads the `v1db` database.
+- It runs `import_v1` (subcommand `import`) or `compare_v1` (subcommand `compare`) in a one-off
+  `web` container that reads the `v1db` database.
 - It removes `v1db` and its volume on every exit path, and once at the start (a run that was
   killed can leave one behind).
 - It never touches the production `db` container for the dump, and v2 never connects to the live
   v1 database.
 - Exit status 2 means a usage error or an unreadable dump file.
+- Usage: `import-v1.sh import <dump> <owner> [--dry-run]` and
+  `import-v1.sh compare <dump> <owner> [compare_v1 options]`.
 
-The CI job `compose-smoke` runs the dry run, a failing run (unknown owner) and the real run on a
-small sample dump, and checks that no container or volume is left behind. That is a CI run, not
-a run in this container.
+The CI (continuous integration) job `compose-smoke` runs the dry run, a failing run (unknown
+owner), the real run and one `compare` on a small sample dump, and checks that no container or
+volume is left behind. That is a CI run, not a run in this container.
 
 ### Reading the report
 
@@ -137,7 +160,9 @@ The report prints one `name: value` line each (the names are the fields of `Impo
 
 - `sources_created`, `sources_reused`: subscriptions made, and ones that already existed (a
   second run, or two v1 sources with one address).
-- `placeholders_created`: disabled placeholders (see above).
+- `placeholders_created`, `placeholder_labels`: disabled placeholders (see above) and the label
+  of each one (the v1 source name; "Deleted v1 source N" when v1 kept no name). These are the v1
+  sources that stopped polling.
 - `keywords_created`, `keywords_skipped`: terms added, and terms skipped (invalid or repeated).
 - `articles_created`, `articles_skipped`: articles stored, and ones that already existed or
   whose identifier is too long for the database column (those are left out, not cut).
@@ -149,9 +174,13 @@ After a dry run it prints `dry run: nothing saved`.
 
 ### Retention
 
-- v1's retention value of 0 (= off) is **not imported**; v2 keeps its default (90 days, 5,000
-  items). v2 has no "off": retention values must be at least 1
+- v1's retention value of 0 (= off) is **not imported**; v2 keeps its current value (default 90
+  days and 5,000 items). v2 has no "off": retention values must be at least 1
   ([administrator guide](ADMIN_GUIDE.md#instance-settings)).
+- **Warning:** the daily clean-up runs at 03:15 UTC (read from `run_scheduler.py`). The first one
+  after the import trims imported history beyond those limits. This matters when v1 retention
+  was off.
+- To keep more, raise the limits in the admin (**Instance settings**) **before** the import.
 
 ## Step 3: the staging trial (1 to 2 weeks)
 
@@ -161,27 +190,14 @@ After a dry run it prints `dry run: nothing saved`.
 
 ### Run `compare_v1`
 
-The command reads a restored v1 dump, so each comparison needs a **fresh dump of v1 production**
-restored into a throwaway database. `deploy/import-v1.sh` only runs the import; it has **no
-compare mode**. The steps below use the same pieces as the script. They were assembled from it
-and are **not run here and not verified**:
+The command reads a restored v1 dump, so each comparison needs a **fresh dump of v1 production**.
+The script restores it into the throwaway database, runs `compare_v1` and removes the database,
+with the same safety steps as the import. Everything after the owner goes to `compare_v1`
+unchanged (not run here):
 
 ```bash
 # On the staging host, in the directory with compose.v2.yml and .env.v2.
-compose() { docker compose --env-file .env.v2 -f compose.v2.yml --profile v1import "$@"; }
-V1_IMPORT_PASSWORD=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
-V1_DB_PASSWORD=$V1_IMPORT_PASSWORD
-export V1_IMPORT_PASSWORD V1_DB_PASSWORD
-
-compose rm -s -f -v v1db      # a leftover from an earlier run, if any
-compose up -d --wait v1db
-gzip -dc rssphaser-<today>.sql.gz | sed -e '/^CREATE DATABASE /d' -e '/^USE `/d' \
-  | compose exec -T v1db sh -c 'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; exec mariadb -uroot rssphaser_v1_import'
-compose run --rm --no-deps -T \
-  -e V1_DB_HOST=v1db -e V1_DB_PORT=3306 -e V1_DB_NAME=rssphaser_v1_import \
-  -e V1_DB_USER=root -e V1_DB_PASSWORD \
-  web python manage.py compare_v1 --owner admin --since 2026-01-05 --until 2026-01-06
-compose rm -s -f -v v1db      # always run this, also after a failure
+deploy/import-v1.sh compare rssphaser-<today>.sql.gz admin --since 2026-01-05 --until 2026-01-06
 ```
 
 Options of `compare_v1` (**run here:** `manage.py compare_v1 --help`):
@@ -300,15 +316,20 @@ Tick every box before the switch-over. These are the checks of
   set a new password with `ADMIN_PASSWORD` instead, or use the sign-in page's password reset
   (needs an email address on the account). The design's "one-time set-password link" fallback
   is **not verified**.
-- [ ] **Legacy feed identifiers are identical.** Right after the import, before staging polls
-  newer items, compare the identifiers of v1's `/feed.xml` with v2's (not run here; both feeds
-  list at most 200 items):
+- [ ] **Legacy feed identifiers are identical.** A guid (globally unique identifier) is the
+  item identifier in the feed. A guid that only v2 has is the risk: Slack would post that item
+  again. The **production check is the gate**, and it is done during the
+  [switch-over](#the-switch-over) (step 5), after the import and before v2 polls. The staging
+  variant below is only a rehearsal: expect differences, because the two pollers ran at
+  different moments. Not run here:
 
   ```bash
   curl -fsS https://<v1 address>/feed.xml | grep -o '<guid[^>]*>[^<]*</guid>' | sort > v1-guids.txt
   curl -fsS http://127.0.0.1:8000/feed.xml | grep -o '<guid[^>]*>[^<]*</guid>' | sort > v2-guids.txt
-  comm -23 v1-guids.txt v2-guids.txt    # in v1 but not in v2: should print nothing
+  comm -3 v1-guids.txt v2-guids.txt    # differences in either direction
   ```
+
+  Both feeds list at most 200 items.
 
 - [ ] **A backup was restored successfully**: follow
   [Rehearse a restore](OPERATIONS_V2.md#rehearse-a-restore-never-on-the-live-stack).
@@ -335,14 +356,17 @@ spelled out. All commands **not run here**; rehearse them on staging first.
 1. **Prepare v2 in production** next to v1, without sending it any traffic. Install it as in the
    [operator guide](OPERATIONS_V2.md#first-start), with the same `ADMIN_USER` and
    `ADMIN_PASSWORD_HASH` as on staging. v1 listens on `0.0.0.0:8000`, so give v2 a different
-   `WEB_PORT` while both run. Bring up only the database and the migration, which
-   the import needs:
+   `WEB_PORT` while both run. Start the database and run the migration, which the import needs:
 
    ```bash
-   docker compose --env-file .env.v2 -f compose.v2.yml up -d db migrate
+   docker compose --env-file .env.v2 -f compose.v2.yml run --rm migrate
    ```
 
-2. **Stop the v1 scheduler** (in v1's directory), so no new matches appear while you dump:
+   **Stop here if this command fails.** Read its output. v1 is still intact, so there is nothing
+   to undo: fix the cause, or roll back by restarting v1.
+
+2. **Stop the v1 scheduler** (in v1's directory), so no new matches appear while you dump. The
+   v1 web service keeps serving its now frozen feed:
 
    ```bash
    docker compose stop scheduler
@@ -352,23 +376,39 @@ spelled out. All commands **not run here**; rehearse them on staging first.
 4. **Import** it, dry run first, then for real:
 
    ```bash
-   deploy/import-v1.sh backups/rssphaser-<final>.sql.gz admin --dry-run
-   deploy/import-v1.sh backups/rssphaser-<final>.sql.gz admin
+   deploy/import-v1.sh import backups/rssphaser-<final>.sql.gz admin --dry-run
+   deploy/import-v1.sh import backups/rssphaser-<final>.sql.gz admin
    ```
 
-5. **Start v2**, and check it is up:
+5. **Start only the v2 web service and check the legacy feed.** This is the gate. v2's scheduler
+   stays stopped, so v2 adds no new items. (The design lists "start v2" as one step; starting
+   `web` first is a refinement.)
+
+   ```bash
+   docker compose --env-file .env.v2 -f compose.v2.yml up -d web
+   curl http://127.0.0.1:<WEB_PORT>/readyz
+   curl -fsS https://<v1 address>/feed.xml | grep -o '<guid[^>]*>[^<]*</guid>' | sort > v1-guids.txt
+   curl -fsS http://127.0.0.1:<WEB_PORT>/feed.xml | grep -o '<guid[^>]*>[^<]*</guid>' | sort > v2-guids.txt
+   comm -3 v1-guids.txt v2-guids.txt    # must print nothing
+   ```
+
+   - `comm -3` shows guids that only one side has. It **must print nothing**.
+   - **Stop here if it prints anything.** Do not start the scheduler and do not switch the proxy.
+     Find out why, or roll back by restarting v1 (the v1 scheduler was only stopped).
+
+6. **Start the rest of v2** (the scheduler), and check it is up:
 
    ```bash
    docker compose --env-file .env.v2 -f compose.v2.yml up -d
    curl http://127.0.0.1:<WEB_PORT>/readyz
    ```
 
-6. **Switch the reverse proxy** to v2: point the `upstream` of your nginx configuration (see
+7. **Switch the reverse proxy** to v2: point the `upstream` of your nginx configuration (see
    [deploy/nginx.example.conf](../deploy/nginx.example.conf)) at the v2 port, test the
    configuration and reload nginx. Set `PUBLIC_BASE_URL` to the public address first.
-7. **Watch Slack for duplicates.** The legacy `/feed.xml` keeps the v1 item identifiers, so
+8. **Watch Slack for duplicates.** The legacy `/feed.xml` keeps the v1 item identifiers, so
    Slack should not repost old items.
-8. **Stop the rest of v1** but keep it intact (do not use `down -v`): the v1 stack stays stopped
+9. **Stop the rest of v1** but keep it intact (do not use `down -v`): the v1 stack stays stopped
    for a **30-day rollback window**, then is archived (the design's plan).
 
 The v1 paths keep working (see [After the switch-over](#after-the-switch-over)).
@@ -424,6 +464,8 @@ The `/feed.xml` address has no secret in it. A **feed link** has one.
   with an SBOM (software bill of materials) and provenance, and pushes to the GitHub container
   registry.
 - The `latest` tag goes only to tags **without a `-`**: `v2.0.0-rc1` never becomes `latest`.
+- A patch tag for an older line (for example `v2.0.5`) pushed **after** a newer release (such as
+  `v2.1.0`) moves `latest` backwards. Push tags in version order.
 - Third-party GitHub actions are pinned by commit, except `actions/checkout@v4`.
 - The image carries `/app/THIRD_PARTY_NOTICES.txt`, made by `deploy/third_party_notices.py`.
 - CI scans the image with Trivy: a CRITICAL finding that has a fix fails the job.

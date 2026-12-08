@@ -50,6 +50,7 @@ The main menu has: **Inbox**, **Overview**, **Sources**, **Wordlists**, **Feed l
 - Keys: `j` and `k` move, `o` opens the preview, `r` marks read, `d` dismisses.
 - Articles that were imported from an older RSSPhaser (v1) show no matched terms: v1 did not
   keep them.
+  They arrive in the inbox as unread.
 - The inbox is trimmed by the instance's retention settings (by default inbox items older than
   90 days go, and at most 5,000 are kept per workspace).
 

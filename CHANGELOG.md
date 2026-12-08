@@ -16,7 +16,8 @@ Guides: [operator guide](docs/OPERATIONS_V2.md), [administrator guide](docs/ADMI
 
 For people who move from v1 and who release v2.
 
-- Import a v1 installation with `deploy/import-v1.sh <dump> <owner> [--dry-run]` (dry run first).
+- Import a v1 installation with `deploy/import-v1.sh import <dump> <owner> [--dry-run]` (dry run first). The same script has a
+  `compare` subcommand for the staging trial. The report lists the label of each placeholder.
   The dump is restored into a throwaway MariaDB container that the script removes on every exit;
   the production database container is never touched. Every v1 source becomes one subscription
   (a deleted source, or one whose address v2 rejects, becomes a disabled placeholder that keeps
