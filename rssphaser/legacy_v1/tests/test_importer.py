@@ -309,3 +309,51 @@ def test_invalid_app_state_value_not_applied(admin, app_state):
     ) == expected
     assert report.settings_applied == ()
     assert after.legacy_feed_user == admin
+
+
+def test_rejected_v1_url_without_matches_still_becomes_placeholder(admin):
+    data = snapshot(sources=[source_row(1, url="ftp://old.example/feed", name="Old FTP feed")])
+
+    report = import_snapshot(data, admin)
+
+    placeholder = Subscription.objects.get(label="Old FTP feed")
+    assert not placeholder.enabled
+    assert placeholder.source.fetch_key == sha256_hex("v1-archive:1")
+    assert (report.sources_created, report.placeholders_created) == (0, 1)
+
+
+def test_placeholders_are_keyed_by_v1_id_not_url(admin):
+    same_url = "ftp://old.example/feed"
+    data = snapshot(
+        sources=[
+            source_row(1, url=same_url, name="First"),
+            source_row(2, url=same_url, name="Second"),
+        ],
+        matches=[match_row(1, 1), match_row(2, 2)],
+    )
+
+    report = import_snapshot(data, admin)
+
+    assert report.placeholders_created == 2
+    first = Subscription.objects.get(label="First")
+    second = Subscription.objects.get(label="Second")
+    assert first.source != second.source
+    assert [i.article.dedup_id for i in InboxItem.objects.filter(subscription=first)] == ["d1"]
+    assert [i.article.dedup_id for i in InboxItem.objects.filter(subscription=second)] == ["d2"]
+
+
+def test_invalid_v1_keyword_is_skipped_not_fatal(admin):
+    data = snapshot(
+        keywords=[
+            keyword_row(1, "x" * 513),
+            keyword_row(2, "---"),
+            keyword_row(3, "fine"),
+            keyword_row(4, "odd mode", mode="regex"),
+        ]
+    )
+
+    report = import_snapshot(data, admin)
+
+    terms = list(Keyword.objects.filter(keyword_list=admin.personal_workspace.general_list))
+    assert [k.term for k in terms] == ["fine"]
+    assert (report.keywords_created, report.keywords_skipped) == (1, 3)

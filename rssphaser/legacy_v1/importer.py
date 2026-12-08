@@ -53,6 +53,7 @@ class _SourceCounts:
     subscriptions: dict[int, Subscription]  # by v1 source id
     created: int
     reused: int
+    placeholders_created: int
 
 
 @dataclass
@@ -74,7 +75,7 @@ def import_snapshot(snapshot: V1Snapshot, owner, *, actor=None) -> ImportReport:
         report = ImportReport(
             sources_created=sources.created,
             sources_reused=sources.reused,
-            placeholders_created=matches.placeholders_created,
+            placeholders_created=sources.placeholders_created + matches.placeholders_created,
             keywords_created=keywords_created,
             keywords_skipped=keywords_skipped,
             articles_created=matches.articles_created,
@@ -102,10 +103,10 @@ def _counts(report: ImportReport) -> dict:
 
 
 def _import_sources(snapshot: V1Snapshot, workspace) -> _SourceCounts:
-    """Subscribe to every v1 source whose address v2 accepts; the others are left to
-    ``_import_matches``, which keeps their matches on a placeholder."""
+    """Subscribe to every v1 source; one whose address the rss adapter refuses becomes a
+    placeholder, so each v1 source is exactly one subscription and none is lost."""
     subscriptions = {}
-    created = reused = 0
+    created = reused = placeholders = 0
     for row in snapshot.sources:
         try:
             subscription, is_new = subscribe_with_status(
@@ -117,14 +118,17 @@ def _import_sources(snapshot: V1Snapshot, workspace) -> _SourceCounts:
                 check_quota=False,
             )
         except ValidationError:
-            continue  # an address the rss adapter refuses: treated like a deleted source
+            subscription, is_new = _placeholder(workspace, row.id, row.name)
+            subscriptions[row.id] = subscription
+            placeholders += is_new
+            continue
         if is_new:
             created += 1
             _apply_enabled(subscription, row)
         else:
             reused += 1
         subscriptions[row.id] = subscription
-    return _SourceCounts(subscriptions, created, reused)
+    return _SourceCounts(subscriptions, created, reused, placeholders)
 
 
 def _apply_enabled(subscription: Subscription, row: V1SourceRow) -> None:
@@ -144,7 +148,7 @@ def _import_keywords(snapshot: V1Snapshot, workspace) -> tuple[int, int]:
             skipped += 1
             continue
         known.add(key)
-        Keyword.objects.create(
+        keyword = Keyword(
             keyword_list=keyword_list,
             term=row.term,
             mode=row.mode,
@@ -152,6 +156,14 @@ def _import_keywords(snapshot: V1Snapshot, workspace) -> tuple[int, int]:
             weight=1,
             enabled=row.enabled,
         )
+        try:
+            keyword.full_clean(exclude=["keyword_list"])  # the list is known to exist
+        except ValidationError:
+            skipped += (
+                1  # a term v2 refuses (too long, no letter or digit) must not stop the import
+            )
+            continue
+        keyword.save()
         created += 1
     return created, skipped
 
