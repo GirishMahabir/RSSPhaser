@@ -392,3 +392,154 @@ def test_move_onto_a_removed_twin_revives_it_as_new(workspace, collection, sourc
     twin.refresh_from_db()
     assert twin.removed_at is None
     assert twin.added_at == T0 + 5 * DAY
+
+
+H = timedelta(hours=1)
+
+
+def test_stale_run_object_cannot_rewind_the_cursor(digest, collection, source):
+    add(collection, source, "first", T0)
+    runs.freeze(digest, now=T0 + H)
+    stale = DigestRun.objects.get()
+    add(collection, source, "second", T0 + 2 * H)
+    runs.freeze(digest, now=T0 + 3 * H)
+
+    assert runs.approve(stale, by=None, request_token=uuid.uuid4()) is True
+
+    digest.refresh_from_db()
+    assert digest.cursor == T0 + 3 * H
+    assert runs.freeze(digest, now=T0 + 4 * H) is None
+    assert OutboundEmail.objects.count() == 2
+
+
+def test_second_approve_changes_nothing_and_ignores_quota(digest, collection, source):
+    saved = add(collection, source, "story", T0)
+    add(collection, source, "other", T0)
+    run = runs.freeze(digest, now=T0 + DAY)
+    set_daily_limit(3)
+    assert runs.approve(run, by=None, request_token=uuid.uuid4()) is True
+    items.remove(saved)
+
+    assert runs.approve(run, by=None, request_token=uuid.uuid4()) is False
+
+    run.refresh_from_db()
+    assert run.status == "queued"
+    assert run.items.get(title="story").included is True
+
+
+def test_failed_approve_leaves_the_run_object_a_draft(digest, collection, source):
+    add(collection, source, "story", T0)
+    run = runs.freeze(digest, now=T0 + DAY)
+    set_daily_limit(1)
+
+    with pytest.raises(QuotaExceeded):
+        runs.approve(run, by=None, request_token=uuid.uuid4())
+
+    assert run.status == "draft"
+
+
+def two_collection_digest(workspace, collection, contacts):
+    other = Collection.objects.create(workspace=workspace, name="Other")
+    digest = make_digest(workspace, collection, contacts, collections=[collection, other])
+    return digest, other
+
+
+def test_move_within_digest_does_not_duplicate_item_in_draft(
+    workspace, collection, contacts, source
+):
+    digest, other = two_collection_digest(workspace, collection, contacts)
+    saved = add(collection, source, "story", T0)
+    draft = runs.freeze(digest, now=T0 + H)
+    items.move_to(saved, other, now=T0 + 2 * H)
+
+    merged = runs.freeze(digest, now=T0 + 3 * H)
+
+    assert merged is None
+    assert titles(draft) == ["story"]
+
+
+def test_move_within_digest_does_not_resend_an_item_already_sent(
+    workspace, collection, contacts, source
+):
+    digest, other = two_collection_digest(workspace, collection, contacts)
+    saved = add(collection, source, "story", T0)
+    run = runs.freeze(digest, now=T0 + H)
+    approve(run)
+    items.move_to(saved, other, now=T0 + 20 * DAY)
+
+    assert runs.freeze(digest, now=T0 + 21 * DAY) is None
+
+
+def test_stale_check_works_on_a_large_workspace_without_a_list_of_ids(
+    digest, collection, source, django_assert_max_num_queries
+):
+    add(collection, source, "story", T0)
+    run = runs.freeze(digest, now=T0 + DAY)
+
+    with django_assert_max_num_queries(1):
+        runs.drop_stale_items(run)
+
+
+def test_run_nobody_is_subscribed_to_is_done_and_sends_no_event(digest, collection, source):
+    add(collection, source, "story", T0)
+    run = runs.freeze(digest, now=T0 + DAY)
+    DigestRecipient.objects.update(unsubscribed_at=T0)
+
+    approve(run)
+
+    run.refresh_from_db()
+    digest.refresh_from_db()
+    assert run.status == "done"
+    assert digest.cursor == run.window_end
+    assert Event.objects.filter(kind="digest.sent").count() == 0
+
+
+def test_reminder_is_retried_when_nobody_could_be_emailed(digest, collection, source, workspace):
+    add(collection, source, "story", T0)
+    run = runs.freeze(digest, now=T0 + DAY)
+    owner = workspace.personal_owner
+    User.objects.filter(pk=owner.pk).update(email="")
+    later = run.created_at + timedelta(hours=49)
+
+    assert notify.send_reminders(now=later) == 0
+
+    run.refresh_from_db()
+    assert run.reminded_at is None
+
+
+def test_reminders_skip_disabled_digests_and_paused_workspaces(
+    digest, collection, source, workspace
+):
+    add(collection, source, "story", T0)
+    run = runs.freeze(digest, now=T0 + DAY)
+    later = run.created_at + timedelta(hours=49)
+    Digest.objects.filter(pk=digest.pk).update(enabled=False)
+    assert notify.send_reminders(now=later) == 0
+    Digest.objects.filter(pk=digest.pk).update(enabled=True)
+    workspace.digests_paused = True
+    workspace.save()
+    assert notify.send_reminders(now=later) == 0
+
+
+def test_send_now_returns_the_run_holding_the_token_on_a_true_double_submit(
+    digest, collection, source, monkeypatch
+):
+    add(collection, source, "story", T0)
+    token = uuid.uuid4()
+    real_freeze = runs.freeze
+    holder = []
+
+    def racing_freeze(digest, *, now=None):
+        run = real_freeze(digest, now=now)
+        # The other request commits its approval, on its own run, before our claim.
+        winner = DigestRun.objects.create(
+            digest=digest, status="queued", window_end=T0, request_token=token
+        )
+        holder.append(winner)
+        return run
+
+    monkeypatch.setattr(runs, "freeze", racing_freeze)
+
+    result = runs.send_now(digest, by=None, request_token=token, now=T0 + DAY)
+
+    assert result.pk == holder[0].pk
