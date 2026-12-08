@@ -142,7 +142,10 @@ jobs:
           # Nothing of the throwaway server may stay behind: no container, no volume.
           assert_cleaned_up() {
             services=$(docker compose --env-file .env.v2 -f compose.v2.yml --profile v1import ps -a --format '{{.Service}}')
-            ! echo "$services" | grep -x v1db
+            if echo "$services" | grep -qx v1db; then
+              echo "the v1db container is still there: $services"
+              exit 1
+            fi
             test "$(docker volume ls -q | sort)" = "$volumes_before"
           }
           guids="news-001 news-002 sec-001 sec-002 gone-001 gone-002"
@@ -150,7 +153,12 @@ jobs:
           deploy/import-v1.sh "$fixture" admin --dry-run
           assert_cleaned_up
           feed=$(curl -sS http://127.0.0.1:8000/feed.xml)
-          for dedup_id in $guids; do ! echo "$feed" | grep -F ">$dedup_id</guid>"; done
+          for dedup_id in $guids; do
+            if echo "$feed" | grep -qF ">$dedup_id</guid>"; then
+              echo "unexpected guid $dedup_id after --dry-run"
+              exit 1
+            fi
+          done
 
           # An unknown owner fails after the dump is restored, inside the one-off web container.
           if output=$(deploy/import-v1.sh "$fixture" nobody 2>&1); then echo "the import should have failed"; exit 1; fi
