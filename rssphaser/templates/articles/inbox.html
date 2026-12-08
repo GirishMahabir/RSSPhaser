@@ -15,6 +15,7 @@
   <label class="field" for="{{ form.days.id_for_label }}"><span class="eyebrow">{{ form.days.label }}</span>{{ form.days }}</label>
   <button type="submit">{% translate "Apply" %}</button>
   <label class="check" for="{{ form.unread.id_for_label }}">{{ form.unread }} {{ form.unread.label }}</label>
+  {% if collections_enabled %}<label class="check" for="{{ form.saved.id_for_label }}">{{ form.saved }} {{ form.saved.label }}</label>{% endif %}
 </form>
 <form id="bulk-form" class="bulkbar" method="post" action="{% url 'inbox_bulk' slug=workspace.slug %}" role="group" aria-label="{% translate 'Bulk actions' %}">
   {% csrf_token %}
@@ -22,6 +23,13 @@
   <span>{% translate "Selected articles:" %}</span>
   <button type="submit" name="action" value="read" class="ghost">{% translate "Mark read" %}</button>
   <button type="submit" name="action" value="dismiss" class="ghost">{% translate "Dismiss" %}</button>
+  {% if collections_enabled and save_targets %}
+  <label for="bulk-collection">{% translate "Save selected to" %}</label>
+  <select name="collection" id="bulk-collection">
+    {% for target in save_targets %}<option value="{{ target.pk }}">{{ target.name }} ({{ target.workspace.name }})</option>{% endfor %}
+  </select>
+  <button type="submit" name="action" value="save" class="ghost">{% translate "Save" %}</button>
+  {% endif %}
 </form>
 <div class="split">
   <section aria-labelledby="list-heading">

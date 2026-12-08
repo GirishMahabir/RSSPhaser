@@ -6,11 +6,13 @@ from django.db.models import Exists, F, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from rssphaser.articles.models import InboxItem, InboxMark
+from rssphaser.library.items import saved_in_workspace
 from rssphaser.sources.models import Subscription
 
 
 def items_for(workspace, user) -> QuerySet[InboxItem]:
-    """The workspace's items with this user's `is_read` and `is_dismissed` marks, no others'."""
+    """The workspace's items with this user's `is_read` and `is_dismissed` marks, no others', and
+    `is_saved`: whether a collection of the workspace holds the article."""
     marks = InboxMark.objects.filter(user=user, item=OuterRef("pk"))
     return (
         InboxItem.objects.filter(workspace=workspace)
@@ -18,6 +20,7 @@ def items_for(workspace, user) -> QuerySet[InboxItem]:
         .annotate(
             is_read=Exists(marks.filter(read_at__isnull=False)),
             is_dismissed=Exists(marks.filter(dismissed_at__isnull=False)),
+            is_saved=saved_in_workspace(workspace),
         )
     )
 
@@ -52,6 +55,8 @@ def filter_items(items: QuerySet[InboxItem], workspace, filters: dict) -> QueryS
         items = items.filter(matched_at__gte=since)
     if filters.get("unread"):
         items = items.filter(is_read=False)
+    if filters.get("saved"):
+        items = items.filter(is_saved=True)
     return items
 
 

@@ -10,6 +10,21 @@
   </ul>
   {# `article.html` was sanitized with nh3 when the article was stored; this is the only place |safe is used. #}
   <div class="article-body">{{ preview_item.article.html|safe }}</div>
+  {% if collections_enabled and save_targets %}
+  <form class="save-form" method="post" action="{% url 'inbox_save' slug=workspace.slug pk=preview_item.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="return_query" value="{{ return_query }}">
+    <label class="field" for="save-collection"><span class="eyebrow">{% translate "Save to" %}</span>
+      <select name="collection" id="save-collection">
+        {% for target in save_targets %}<option value="{{ target.pk }}">{{ target.name }} ({{ target.workspace.name }})</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field" for="save-note"><span class="eyebrow">{% translate "Note for the client" %}</span>
+      <textarea name="client_note" id="save-note" rows="2" maxlength="2000"></textarea>
+    </label>
+    <button type="submit">{% translate "Save" %}</button>
+  </form>
+  {% endif %}
   {% if original_link %}
   <div class="actions"><a class="btn ghost" href="{{ original_link }}" rel="noopener noreferrer" target="_blank">{% translate "Open original" %}</a></div>
   {% endif %}

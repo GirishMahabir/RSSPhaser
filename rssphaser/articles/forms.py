@@ -32,6 +32,7 @@ class InboxFilterForm(forms.Form):
         required=False,
     )
     unread = forms.BooleanField(label=_("Unread only"), required=False)
+    saved = forms.BooleanField(label=_("Saved only"), required=False)
 
     def __init__(self, data, *, workspace):
         super().__init__(data)

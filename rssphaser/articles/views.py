@@ -1,16 +1,21 @@
 from urllib.parse import parse_qsl, urlencode
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.http import HttpResponseBadRequest
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.functional import SimpleLazyObject
+from django.utils.translation import ngettext
 from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.vary import vary_on_headers
 
 from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.articles import services
 from rssphaser.articles.forms import InboxFilterForm
+from rssphaser.library import items as library_items
+from rssphaser.library.permissions import collections_for
 from rssphaser.sources.content import safe_link
 
 PAGE_SIZE = 50
@@ -22,7 +27,8 @@ MARK_ACTIONS = {
     "dismiss": services.dismiss,
     "undo": services.undo_dismiss,
 }
-BULK_ACTIONS = ("read", "dismiss")
+# Saving is not a mark: it needs a target collection and can be refused.
+BULK_ACTIONS = ("read", "dismiss", "save")
 # The navigation entry these pages belong to (see includes/nav.html).
 NAV_SECTION = "inbox"
 
@@ -33,6 +39,18 @@ def _load_item(request, slug, pk):
     workspace = member_workspace_or_404(request.user, slug)
     item = get_object_or_404(services.items_for(workspace, request.user), pk=pk)
     return workspace, item
+
+
+def _save_targets(user):
+    """The collections the user may save into, empty while the switch is off. Lazy, and the
+    templates ask for it only when `collections_enabled` is true, so a switched-off instance
+    pays no query for it."""
+
+    def load() -> list:
+        targets = collections_for(user, "editor").select_related("workspace")
+        return list(targets.order_by("name_key", "pk"))
+
+    return SimpleLazyObject(load)
 
 
 def _list_context(request, workspace) -> dict:
@@ -52,12 +70,14 @@ def _list_context(request, workspace) -> dict:
         "filter_query": query.urlencode(),
         "return_query": request.GET.urlencode(),
         "selected_pk": None,
+        "save_targets": _save_targets(request.user),
         "nav_section": NAV_SECTION,
     }
 
 
-def _preview_context(item) -> dict:
+def _preview_context(item, user) -> dict:
     return {
+        "save_targets": _save_targets(user),
         "preview_item": item,
         "selected_pk": item.pk,
         "original_link": safe_link(item.article.link),
@@ -67,7 +87,7 @@ def _preview_context(item) -> dict:
 def _render_inbox(request, workspace, *, preview=None):
     context = _list_context(request, workspace)
     if preview is not None:
-        context.update(_preview_context(preview))
+        context.update(_preview_context(preview, request.user))
     return render(request, "articles/inbox.html", context)
 
 
@@ -97,7 +117,7 @@ def inbox_preview(request, slug, pk):
     services.mark_read(request.user, workspace, [item.pk])
     item.is_read = True
     if request.htmx:
-        context = {**_preview_context(item), "workspace": workspace, "oob": True}
+        context = {**_preview_context(item, request.user), "workspace": workspace, "oob": True}
         return render(request, "articles/_preview.html", context)
     return _render_inbox(request, workspace, preview=item)
 
@@ -129,5 +149,42 @@ def inbox_bulk(request, slug):
     action = request.POST.get("action")
     if action not in BULK_ACTIONS:
         return HttpResponseBadRequest()
-    MARK_ACTIONS[action](request.user, workspace, _posted_ids(request))
+    if action == "save":
+        _save_items(request, workspace, _posted_ids(request))
+    else:
+        MARK_ACTIONS[action](request.user, workspace, _posted_ids(request))
+    return _back_to_inbox(request, workspace)
+
+
+def _target_collection_or_404(request):
+    """The posted collection when the user may add articles to it; 404 otherwise, so a
+    collection the user cannot reach is not revealed."""
+    posted = request.POST.get("collection", "")
+    if not posted.isdecimal():
+        raise Http404
+    return get_object_or_404(collections_for(request.user, "editor"), pk=int(posted))
+
+
+def _save_items(request, workspace, item_ids) -> None:
+    collection = _target_collection_or_404(request)
+    saved_count = library_items.save_inbox_items(
+        request.user,
+        workspace,
+        item_ids,
+        collection,
+        client_note=request.POST.get("client_note", "").strip(),
+    )
+    message = ngettext(
+        "Saved %(count)d article to %(collection)s.",
+        "Saved %(count)d articles to %(collection)s.",
+        saved_count,
+    )
+    messages.success(request, message % {"count": saved_count, "collection": collection.name})
+
+
+@login_required
+@require_POST
+def inbox_save(request, slug, pk):
+    workspace, item = _load_item(request, slug, pk)
+    _save_items(request, workspace, [item.pk])
     return _back_to_inbox(request, workspace)

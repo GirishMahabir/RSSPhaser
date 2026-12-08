@@ -1,7 +1,8 @@
 from django.db import transaction
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, QuerySet
 
 from rssphaser.core.quotas import check_room
+from rssphaser.library.items import live
 from rssphaser.library.models import (
     AutoSaveRule,
     Collection,
@@ -13,10 +14,7 @@ from rssphaser.library.models import (
 def _live_items_count(prefix: str = "") -> Count:
     """Count of saved articles that are not in their undo window. Removed rows stay in the
     table for a day, so every item count has to leave them out."""
-    return Count(
-        f"{prefix}saved_articles",
-        filter=Q(**{f"{prefix}saved_articles__removed_at__isnull": True}),
-    )
+    return Count(f"{prefix}saved_articles", filter=live(f"{prefix}saved_articles__"))
 
 
 def create_collection(workspace, name: str, description: str = "") -> Collection:
@@ -59,7 +57,7 @@ def shares_outside_workspaces(user) -> QuerySet[CollectionShare]:
 
 
 def item_count(collection: Collection) -> int:
-    return collection.saved_articles.filter(removed_at__isnull=True).count()
+    return collection.saved_articles.filter(live()).count()
 
 
 def collection_usage(collection: Collection) -> list[AutoSaveRule]:

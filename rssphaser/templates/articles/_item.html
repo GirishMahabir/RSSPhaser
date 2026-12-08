@@ -19,6 +19,7 @@
       <span>{% translate "score" %} <span class="score">{{ item.score }}</span></span>
     </p>
     <ul class="chips" aria-label="{% translate 'Matched terms' %}">
+      {% if item.is_saved %}<li class="chip saved">{% translate "Saved" %}</li>{% endif %}
       {% for term in item.matched_terms %}<li class="chip">{{ term }}</li>{% endfor %}
     </ul>
     <div class="item-actions">
