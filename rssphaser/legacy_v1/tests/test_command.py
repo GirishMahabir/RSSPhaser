@@ -81,12 +81,26 @@ def test_unknown_owner_is_a_command_error(v1_rows):
         run_import("--owner", "nobody")
 
 
-def test_import_script_drops_database_on_every_exit():
+def test_import_script_removes_the_container_on_every_exit():
     script = SCRIPT.read_text()
 
     assert re.search(r"^set -euo pipefail$", script, re.MULTILINE)
     trap = re.search(r"^trap (\w+) EXIT$", script, re.MULTILINE)
     assert trap, "the script must clean up in an EXIT trap"
     cleanup = re.search(rf"^{trap.group(1)}\(\) \{{.*?^\}}", script, re.MULTILINE | re.DOTALL)
-    assert cleanup and "DROP DATABASE IF EXISTS" in cleanup.group(0)
-    assert not re.search(r"(?<![\w-])-p\S", script), "never pass a password on the command line"
+    assert cleanup and "rm -s -f -v v1db" in cleanup.group(0)
+    assert "GRANT" not in script
+
+
+def test_import_script_filters_the_database_statements_of_a_dump():
+    script = SCRIPT.read_text()
+
+    assert "/^CREATE DATABASE /d" in script
+    assert "/^USE `/d" in script
+
+
+def test_import_script_never_puts_a_password_on_a_command_line():
+    script = SCRIPT.read_text()
+
+    assert not re.search(r"(?<![\w-])-p\S", script)
+    assert "--password" not in script

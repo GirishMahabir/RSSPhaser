@@ -142,11 +142,11 @@ jobs:
           for dedup_id in news-001 news-002 sec-001 sec-002 gone-001 gone-002; do
             echo "$feed" | grep -F "<guid isPermaLink=\"false\">$dedup_id</guid>"
           done
-      - name: The temporary v1 database is gone
+      - name: The throwaway v1 database container is gone
         run: |
-          databases=$(docker compose --env-file .env.v2 -f compose.v2.yml exec -T db mariadb -uroot -N -e 'SHOW DATABASES')
-          echo "$databases"
-          ! echo "$databases" | grep -x rssphaser_v1_import
+          services=$(docker compose --env-file .env.v2 -f compose.v2.yml --profile v1import ps -a --format '{{.Service}}')
+          echo "$services"
+          ! echo "$services" | grep -x v1db
       - name: Show logs on failure
         if: failure()
         run: docker compose --env-file .env.v2 -f compose.v2.yml --profile backup logs

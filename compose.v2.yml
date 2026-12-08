@@ -66,6 +66,29 @@ services:
       retries: 30
     restart: unless-stopped
 
+  # A throwaway MariaDB server that holds a restored v1 dump while deploy/import-v1.sh runs
+  # `import_v1`. Only that script starts it (profile v1import, with a random root password in
+  # V1_IMPORT_PASSWORD) and it removes the container and its anonymous volume afterwards. It is
+  # kept apart from "db" so the import never needs rights on the production database server.
+  v1db:
+    profiles: ["v1import"]
+    image: *mariadb_image
+    environment:
+      # ":-" and not ":?": compose interpolates every service even when its profile is off, and
+      # the other commands must not ask for this variable. An empty value makes MariaDB refuse
+      # to start, so a missing password cannot leave the server open.
+      MARIADB_ROOT_PASSWORD: ${V1_IMPORT_PASSWORD:-}
+      MARIADB_DATABASE: rssphaser_v1_import
+    security_opt:
+      - "no-new-privileges:true"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: "no"
+
   migrate:
     <<: *app
     mem_limit: 256m

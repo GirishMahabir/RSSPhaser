@@ -17,6 +17,14 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
 --
+-- Current Database: `v1_fixture_build`
+--
+
+CREATE DATABASE /*!32312 IF NOT EXISTS*/ `v1_fixture_build` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci */;
+
+USE `v1_fixture_build`;
+
+--
 -- Table structure for table `app_state`
 --
 
@@ -145,6 +153,10 @@ INSERT INTO `sources` VALUES (1,'Example News','https://news.example.org/feed.xm
 INSERT INTO `sources` VALUES (2,'Example Security','https://security.example.com/rss',0,NULL,NULL,NULL,NULL,NULL,NULL,0,'2026-03-01 10:00:00');
 /*!40000 ALTER TABLE `sources` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Dumping routines for database 'v1_fixture_build'
+--
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

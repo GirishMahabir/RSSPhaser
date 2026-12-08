@@ -6,16 +6,13 @@
 # <owner> is the v2 user who receives the data (normally the bootstrapped administrator).
 # --dry-run runs the whole import, prints the report and saves nothing.
 #
-# The dump is restored into a temporary database, rssphaser_v1_import, inside the compose "db"
-# container; the "import_v1" command reads it from there and the database is dropped again on
-# every exit path. v2 never connects to the live v1 database.
+# The dump is restored into a throwaway MariaDB container (compose service "v1db", database
+# rssphaser_v1_import) with a random root password; the "import_v1" command reads it from
+# there, and the container with its volume is removed on every exit path. The production "db"
+# container is never touched and v2 never connects to the live v1 database.
 #
 # Which stack to use comes from COMPOSE_FILE and ENV_FILE (defaults: compose.v2.yml and
 # .env.v2), so CI and operators call the script the same way.
-#
-# The compose root password is random and never written down, so the two steps that need
-# administrator rights (create/load the temporary database, grant read access to the app user)
-# run inside the db container over its local socket: no password is passed anywhere.
 #
 # bash rather than plain sh: "pipefail" makes a failing gzip stop the restore.
 set -euo pipefail
@@ -30,43 +27,52 @@ usage() {
 }
 
 compose() {
-    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile v1import "$@"
 }
 
-# Run SQL as the database root user, through the container's local socket.
-root_sql() {
-    compose exec -T db mariadb -uroot -e "$1"
+# 48 hex characters from the kernel's random source (present on every Linux host, unlike
+# openssl). Exported, not passed as an argument, so it never shows in a process list.
+generate_password() {
+    head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'
 }
 
-# The application's database user is configured on the db container; ask it instead of
-# parsing the env file.
-app_user() {
-    compose exec -T db printenv MARIADB_USER
+# A dump taken with "mariadb-dump --databases" (the documented v1 backup command) creates and
+# selects the v1 database by its own name. Drop both statements so the tables land in
+# rssphaser_v1_import whatever the dump was called; dumps without them pass through unchanged.
+drop_database_statements() {
+    sed -e '/^CREATE DATABASE /d' -e '/^USE `/d'
 }
 
-# Feed the dump into the temporary database. Dumps are often gzipped; the file is read here
-# and piped in because the container cannot see the host's files.
-restore_dump() {
+# The dump as plain SQL on stdout, whether the file is gzipped or not.
+read_dump() {
     local dump=$1
     if [[ "$dump" == *.gz ]]; then
-        gzip -dc "$dump" | compose exec -T db mariadb -uroot "$V1_DATABASE"
+        gzip -dc "$dump"
     else
-        compose exec -T db mariadb -uroot "$V1_DATABASE" < "$dump"
+        cat "$dump"
     fi
 }
 
-# Runs on every exit path. The database-level grant outlives the database, so it is revoked
-# first; "no such grant" (the script stopped before granting) is not an error.
+# Pipe the dump into the container, which cannot see the host's files. The single quotes are
+# deliberate: the password must expand inside the container, not on the host.
+restore_dump() {
+    # shellcheck disable=SC2016
+    read_dump "$1" | drop_database_statements | compose exec -T v1db sh -c \
+        'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; exec mariadb -uroot rssphaser_v1_import'
+}
+
+# Runs on every exit path: stop and remove the container together with its anonymous volume.
 cleanup() {
-    root_sql "REVOKE SELECT ON \`$V1_DATABASE\`.* FROM '$APP_USER'@'%'" 2> /dev/null || true
-    root_sql "DROP DATABASE IF EXISTS \`$V1_DATABASE\`"
+    compose rm -s -f -v v1db
 }
 
 run_import() {
     local owner=$1 dry_run=$2
-    # --no-deps: the stack is already up. -T: no terminal in CI. V1_DB_NAME points the v1
-    # alias at the temporary database; V1_DB_ENGINE stays unset (MariaDB).
-    compose run --rm --no-deps -T -e V1_DB_NAME="$V1_DATABASE" \
+    # --no-deps: the stack is already up. -T: no terminal in CI. The bare "-e V1_DB_PASSWORD"
+    # takes the value from this shell's environment, so it is not on the command line.
+    compose run --rm --no-deps -T \
+        -e V1_DB_HOST=v1db -e V1_DB_PORT=3306 -e V1_DB_NAME="$V1_DATABASE" \
+        -e V1_DB_USER=root -e V1_DB_PASSWORD \
         web python manage.py import_v1 --owner "$owner" ${dry_run:+"$dry_run"}
 }
 
@@ -77,13 +83,12 @@ DRY_RUN=${3:-}
 if [ -n "$DRY_RUN" ] && [ "$DRY_RUN" != "--dry-run" ]; then usage; fi
 if [ ! -r "$DUMP" ]; then echo "cannot read $DUMP" >&2; exit 2; fi
 
-APP_USER=$(app_user | tr -d '\r\n')
+V1_IMPORT_PASSWORD=$(generate_password)
+V1_DB_PASSWORD=$V1_IMPORT_PASSWORD
+export V1_IMPORT_PASSWORD V1_DB_PASSWORD
 
-# CREATE (not IF NOT EXISTS) refuses to touch a database that is already there: it is not
-# ours to drop. The trap is set only once the database is ours.
-root_sql "CREATE DATABASE \`$V1_DATABASE\` CHARACTER SET utf8mb4"
+# Set before "up" so a container that starts but never turns healthy is removed as well.
 trap cleanup EXIT
-
+compose up -d --wait v1db
 restore_dump "$DUMP"
-root_sql "GRANT SELECT ON \`$V1_DATABASE\`.* TO '$APP_USER'@'%'"
 run_import "$OWNER" "$DRY_RUN"
