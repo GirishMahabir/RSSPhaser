@@ -140,7 +140,8 @@ def notices():
 def _write_dist_info(site, name, files):
     dist_info = site / f"{name}-1.0.dist-info"
     dist_info.mkdir(parents=True)
-    metadata = f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n" if name else ""
+    name_line = f"Name: {name}\n" if name else ""
+    metadata = f"Metadata-Version: 2.1\n{name_line}Version: 1.0\n"
     (dist_info / "METADATA").write_text(metadata)
     records = []
     for relative, text in files.items():
