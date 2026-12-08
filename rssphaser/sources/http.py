@@ -71,11 +71,11 @@ class HttpResult:
 class SafeHttpClient:
     """Fetches http and https URLs without ever reaching a private, loopback or metadata address.
 
-    One deadline of 60 seconds covers every hop, attempt, read and back-off. Name lookups are
-    outside it (getaddrinfo cannot be interrupted), so the worst case is the deadline plus one
-    resolver timeout. ``allow_private_networks`` turns the address check off (for tests and
-    development only). ``resolver``, ``sleep`` and ``clock`` stand in for
-    ``socket.getaddrinfo``, the retry back-off and the deadline clock.
+    One deadline covers every hop, attempt, read and back-off: ``total_timeout`` seconds, 60
+    unless given. Name lookups are outside it (getaddrinfo cannot be interrupted), so the worst
+    case is the deadline plus one resolver timeout. ``allow_private_networks`` turns the address
+    check off (for tests and development only). ``resolver``, ``sleep`` and ``clock`` stand in
+    for ``socket.getaddrinfo``, the retry back-off and the deadline clock.
     """
 
     def __init__(
@@ -87,6 +87,7 @@ class SafeHttpClient:
         resolver: Callable = socket.getaddrinfo,
         sleep: Callable = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        total_timeout: float = TOTAL_TIMEOUT,
     ):
         self._max_bytes = max_bytes
         self._max_redirects = max_redirects
@@ -94,6 +95,7 @@ class SafeHttpClient:
         self._resolver = resolver
         self._sleep = sleep
         self._clock = clock
+        self._total_timeout = total_timeout
 
     def get(
         self,
@@ -104,7 +106,7 @@ class SafeHttpClient:
         headers: dict | None = None,
     ) -> HttpResult:
         """GETs ``url``. HTTP error statuses are returned; everything else raises a FetchError."""
-        deadline = Deadline(self._clock, TOTAL_TIMEOUT)
+        deadline = Deadline(self._clock, self._total_timeout)
         target = parse_url(url)
         request_headers = _request_headers(etag, last_modified, headers)
         redirects = 0
@@ -122,7 +124,7 @@ class SafeHttpClient:
         for attempt in range(len(RETRY_DELAYS) + 1):
             if deadline.has_passed():
                 raise FetchTimeoutError(
-                    f"{target.host}: the request took more than {TOTAL_TIMEOUT} seconds"
+                    f"{target.host}: the request took more than {self._total_timeout} seconds"
                 )
             try:
                 return self._attempt(target, headers, deadline)

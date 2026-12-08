@@ -46,6 +46,19 @@ class NoteForm(forms.Form):
     client_note = forms.CharField(max_length=2000, required=False)
 
 
+class AddLinkForm(forms.Form):
+    """The address of a web page to add to a collection, with an optional client note."""
+
+    url = forms.CharField(
+        label=_("Add an article by link"),
+        max_length=2048,
+        widget=forms.URLInput(attrs={"placeholder": "https://example.org/advisory/2026-0042"}),
+    )
+    client_note = forms.CharField(
+        label=_("Client note (optional)"), max_length=2000, required=False
+    )
+
+
 class CommentForm(forms.Form):
     text = forms.CharField(max_length=2000)
 

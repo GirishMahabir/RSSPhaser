@@ -654,6 +654,24 @@ def test_deadline_spans_redirects(server):
     assert len(server.requests) == 3
 
 
+def test_total_timeout_is_configurable(server):
+    now = [0.0]
+
+    def slow_redirect(location):
+        def handle(handler):
+            now[0] += 20
+            redirect(location)(handler)
+
+        return handle
+
+    server.routes["/hop/0"] = slow_redirect("/hop/1")
+    server.routes["/hop/1"] = slow_redirect("/hop/2")
+    server.routes["/hop/2"] = reply(200)
+    with pytest.raises(FetchTimeoutError):
+        local_client(clock=lambda: now[0], total_timeout=30).get(server.url("/hop/0"))
+    assert len(server.requests) == 2
+
+
 # --- HTTPS --------------------------------------------------------------------------------------
 
 CA_EXTENSIONS = """\

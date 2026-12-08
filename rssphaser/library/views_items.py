@@ -9,11 +9,12 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
-from rssphaser.library import items
-from rssphaser.library.forms import CommentForm, MoveForm, NoteForm
+from rssphaser.core.throttle import ADD_BY_LINK, throttled
+from rssphaser.library import by_link, items
+from rssphaser.library.forms import AddLinkForm, CommentForm, MoveForm, NoteForm
 from rssphaser.library.models import Comment, SavedArticle
 from rssphaser.library.permissions import collections_for
-from rssphaser.library.views import _load_collection
+from rssphaser.library.views import _load_collection, _render_detail
 
 
 def _back_to_items(slug, pk, undo_pk=None):
@@ -126,3 +127,36 @@ def comment_delete(request, slug, pk, item_pk, comment_pk):
     items.delete_comment(comment)
     messages.success(request, _("Comment deleted."))
     return _back_to_items(slug, pk)
+
+
+@login_required
+@require_POST
+@throttled(ADD_BY_LINK)
+def collection_add_link(request, slug, pk):
+    workspace, access = _load_collection(request, slug, pk, "editor")
+    form = AddLinkForm(request.POST)
+    if form.is_valid():
+        try:
+            _save_link(request, access.collection, form.cleaned_data)
+        except by_link.LinkError as error:
+            form.add_error("url", str(error))
+        else:
+            return _back_to_items(slug, pk)
+    return _render_detail(request, workspace, access, add_link_form=form)
+
+
+def _save_link(request, collection, data) -> None:
+    """Fetch the page if it is new, then save its article through the one save path."""
+    article = by_link.article_for_link(data["url"])
+    _saved, created = items.save_article(
+        collection,
+        article,
+        via=SavedArticle.Via.LINK,
+        added_by=request.user,
+        client_note=data["client_note"],
+        source_label=by_link.link_host(data["url"].strip()),
+    )
+    if created:
+        messages.success(request, _("Article added."))
+    else:
+        messages.info(request, _("This article is already in the collection."))

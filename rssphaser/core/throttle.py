@@ -27,10 +27,11 @@ PREVIEW = Limit("preview", 30, 10 * 60)
 DISCOVERY = Limit("discovery", 20, 10 * 60)
 OPML_IMPORT = Limit("opml-import", 10, 60 * 60)
 DATA_EXPORT = Limit("data-export", 5, 60 * 60)
+ADD_BY_LINK = Limit("add-by-link", 20, 10 * 60)  # each use fetches a page for the member
 
 # Counters of windows older than this are of no use any more (see retention.prune).
 LONGEST_WINDOW_SECONDS = max(
-    rule.window_seconds for rule in (PREVIEW, DISCOVERY, OPML_IMPORT, DATA_EXPORT)
+    rule.window_seconds for rule in (PREVIEW, DISCOVERY, OPML_IMPORT, DATA_EXPORT, ADD_BY_LINK)
 )
 
 

@@ -9,7 +9,7 @@ from rssphaser.accounts.models import ROLE_RANK as WORKSPACE_ROLE_RANK
 from rssphaser.accounts.models import Workspace
 from rssphaser.accounts.permissions import member_workspace_or_404, workspace_role_or_404
 from rssphaser.library import items, services
-from rssphaser.library.forms import CollectionForm, CommentForm, NoteForm
+from rssphaser.library.forms import AddLinkForm, CollectionForm, CommentForm, NoteForm
 from rssphaser.library.models import SavedArticle
 from rssphaser.library.permissions import (
     ROLE_RANK,
@@ -71,6 +71,7 @@ def _items_context(request, access) -> dict:
         "items": items.visible_items(collection),
         "can_edit": can_edit,
         "note_form": NoteForm(),
+        "add_link_form": AddLinkForm(),
         "comment_form": CommentForm(),
         "move_targets": [],
         "undo_item": None,

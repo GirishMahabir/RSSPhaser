@@ -8,6 +8,7 @@ urlpatterns = [
     path("<int:pk>/", views.collection_detail, name="collection_detail"),
     path("<int:pk>/edit/", views.collection_edit, name="collection_edit"),
     path("<int:pk>/delete/", views.collection_delete, name="collection_delete"),
+    path("<int:pk>/items/add-link/", views_items.collection_add_link, name="collection_add_link"),
     path("<int:pk>/items/<int:item_pk>/note/", views_items.item_note, name="item_note"),
     path("<int:pk>/items/<int:item_pk>/up/", views_items.item_up, name="item_up"),
     path("<int:pk>/items/<int:item_pk>/down/", views_items.item_down, name="item_down"),
