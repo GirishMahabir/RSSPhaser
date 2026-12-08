@@ -194,6 +194,8 @@ guide: [OPERATIONS_V1.md](OPERATIONS_V1.md).
 What is backed up: the database (all accounts, workspaces, subscriptions, articles, audit log).
 The settings file `.env.v2` and your TLS certificates are **not** included: keep copies yourself.
 Nothing else needs a backup: the containers hold no other data.
+A dump holds every user's data, including each user's authenticator-app secret in the clear (see the
+[threat model](security/threat-model.md#remaining-risks)): keep dumps and copies of them as private as the database.
 
 ### How it works
 

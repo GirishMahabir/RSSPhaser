@@ -87,6 +87,13 @@ mean the control was tried on a production instance.
   proxy's address. The operator must set it to match the deployment.
 - **Operator and backups are fully trusted.** Dumps are compressed, not encrypted, and hold
   every user's data. A deletion in the site does not remove a person from older backups.
+  That includes the second factor: the sign-in library's `MFAAdapter.encrypt` does nothing by
+  default and RSSPhaser does not replace it (`MFA_ADAPTER` is not set), so authenticator-app
+  secrets and the recovery-code seed sit in the database in the clear, and so in every dump. A
+  leaked backup can therefore defeat the second factor (together with the password). Encrypting
+  them with a key kept apart from `SECRET_KEY` (so that rotating `SECRET_KEY` does not break
+  every authenticator) is on the roadmap, not done. Until then, protect backups like the
+  database.
 - **Outbound fetching limits.** No outbound HTTP proxy in v2.0; DNS lookups are outside the
   60-second fetch deadline; host-specific NAT64 prefixes are not detected by the private-address
   check, so such a network could let the scheduler reach an internal IPv4 address.
