@@ -1,12 +1,15 @@
 """Subscribing a workspace to a source, finding the subscriptions that receive items, and
 resolving the wordlists that apply to a subscription."""
 
+from dataclasses import dataclass
+
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from rssphaser.accounts.models import WorkspaceMember
-from rssphaser.core.quotas import check_room
+from rssphaser.core.quotas import QuotaExceeded, check_room
 from rssphaser.filtering.engine import RuleSet
 from rssphaser.filtering.models import KeywordList
 from rssphaser.filtering.services import compile_lists
@@ -52,6 +55,39 @@ def subscribe_with_status(
         if created and not source_is_new:
             _fetch_everything_now(source)
         return subscription, created
+
+
+@dataclass(frozen=True)
+class SubscribeOutcome:
+    """What happened to each entry of ``subscribe_each``; every entry is counted once."""
+
+    created: int = 0
+    existing: int = 0
+    invalid: int = 0
+    skipped_for_quota: int = 0  # new subscriptions refused because the workspace is full
+
+
+def subscribe_each(workspace, kind: str, entries: list[tuple[dict, str]]) -> SubscribeOutcome:
+    """Subscribe to every (config, label) entry; a bad entry is counted, not fatal.
+
+    Keeps going after the subscription limit is reached: a later entry the workspace already
+    has needs no room, so it must not be counted as skipped.
+    Raises AdapterDisabledError when the instance has switched the source type off.
+    """
+    created = existing = invalid = skipped_for_quota = 0
+    for config, label in entries:
+        try:
+            _subscription, is_new = subscribe_with_status(workspace, kind, config, label=label)
+        except QuotaExceeded:  # before ValidationError, which it is a kind of
+            skipped_for_quota += 1
+        except ValidationError:  # an address with a user name or password, for one
+            invalid += 1
+        else:
+            if is_new:
+                created += 1
+            else:
+                existing += 1
+    return SubscribeOutcome(created, existing, invalid, skipped_for_quota)
 
 
 def _check_subscription_room(workspace, source: Source) -> None:

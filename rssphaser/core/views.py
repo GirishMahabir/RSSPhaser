@@ -13,6 +13,7 @@ from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.accounts.services import ensure_personal_workspace
 from rssphaser.core import starter
 from rssphaser.core.dashboard import dashboard_counts
+from rssphaser.core.quotas import skipped_for_quota_text
 from rssphaser.sources.models import Subscription
 
 logger = logging.getLogger("rssphaser.core")
@@ -70,8 +71,7 @@ def _describe_starter_result(result: starter.StarterResult) -> str:
         "keywords": result.keywords,
     }
     if result.skipped_for_quota:
-        skipped = _("%(count)d skipped because a limit was reached.")
-        return f"{text} {skipped % {'count': result.skipped_for_quota}}"
+        return f"{text} {skipped_for_quota_text(result.skipped_for_quota)}"
     return text
 
 

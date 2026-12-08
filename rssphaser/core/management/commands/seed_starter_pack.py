@@ -3,6 +3,7 @@
 from django.core.management.base import BaseCommand, CommandError
 
 from rssphaser.accounts.models import Workspace
+from rssphaser.core.quotas import skipped_for_quota_text
 from rssphaser.core.starter import (
     StarterPackError,
     apply_starter_pack,
@@ -30,4 +31,4 @@ class Command(BaseCommand):
             raise CommandError(str(error)) from None
         self.stdout.write(f"Added {result.sources} sources and {result.keywords} keywords.")
         if result.skipped_for_quota:
-            self.stdout.write(f"{result.skipped_for_quota} skipped because a limit was reached.")
+            self.stdout.write(skipped_for_quota_text(result.skipped_for_quota))

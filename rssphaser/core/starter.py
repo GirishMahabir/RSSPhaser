@@ -7,12 +7,11 @@ import yaml
 from django.conf import settings
 from django.utils.translation import gettext as _
 
-from rssphaser.core.quotas import QuotaExceeded
 from rssphaser.filtering.engine import normalized_key
 from rssphaser.filtering.models import Keyword
 from rssphaser.filtering.services import add_keywords_from_text, ensure_general_list
 from rssphaser.sources.adapters.rss import RSS_KIND
-from rssphaser.sources.services import AdapterDisabledError, subscribe_with_status
+from rssphaser.sources.services import AdapterDisabledError, subscribe_each
 
 
 @dataclass(frozen=True)
@@ -117,18 +116,9 @@ def apply_starter_pack(workspace, pack: StarterPack) -> StarterResult:
 
 def _add_sources(workspace, sources) -> tuple[int, int]:
     """Subscribe to the enabled sources; returns (added, left out at the quota)."""
-    wanted = [source for source in sources if source.enabled]
-    added = 0
-    for position, source in enumerate(wanted):
-        try:
-            _subscription, created = subscribe_with_status(
-                workspace, RSS_KIND, {"url": source.url}, label=source.name
-            )
-        except QuotaExceeded:
-            return added, len(wanted) - position
-        if created:
-            added += 1
-    return added, 0
+    entries = [({"url": source.url}, source.name) for source in sources if source.enabled]
+    outcome = subscribe_each(workspace, RSS_KIND, entries)
+    return outcome.created, outcome.skipped_for_quota
 
 
 def _add_keywords(workspace, keywords) -> tuple[int, int]:

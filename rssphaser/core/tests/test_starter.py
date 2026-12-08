@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from rssphaser.accounts.models import User
 from rssphaser.core import starter
+from rssphaser.core.models import InstanceSettings
 from rssphaser.filtering.services import ensure_general_list
 from rssphaser.sources.models import Subscription
 
@@ -69,6 +70,17 @@ def test_the_command_prints_both_counts(workspace):
     call_command("seed_starter_pack", workspace=workspace.slug, config=str(V1_CONFIG), stdout=out)
     assert "5" in out.getvalue() and "6" in out.getvalue()
     assert Subscription.objects.filter(workspace=workspace).count() == 5
+
+
+def test_the_command_says_how_many_were_skipped_for_a_limit(workspace):
+    InstanceSettings.objects.update_or_create(
+        pk=1, defaults={"quota_subscriptions_per_workspace": 4}
+    )
+    out = io.StringIO()
+
+    call_command("seed_starter_pack", workspace=workspace.slug, config=str(V1_CONFIG), stdout=out)
+
+    assert "1 item skipped because a limit was reached." in out.getvalue()
 
 
 def test_the_command_rejects_an_unknown_workspace(db):

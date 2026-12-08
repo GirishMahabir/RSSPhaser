@@ -3,13 +3,13 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
-from rssphaser.accounts.models import User
+from rssphaser.accounts.models import User, Workspace
 from rssphaser.core import starter
 from rssphaser.core.models import InstanceSettings
-from rssphaser.core.quotas import QuotaExceeded, check_room, room_left
+from rssphaser.core.quotas import QuotaExceeded, check_room, room_left, skipped_for_quota_text
 from rssphaser.feeds.models import FeedLink
 from rssphaser.filtering.models import Keyword, KeywordList
-from rssphaser.filtering.services import add_keywords_from_text
+from rssphaser.filtering.services import add_keywords_from_text, ensure_general_list
 from rssphaser.sources.models import Source, Subscription
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
@@ -131,7 +131,7 @@ def test_bulk_paste_stops_at_the_limit_and_reports_the_skipped_lines(logged_in, 
 
     text = " ".join(str(message) for message in response.context["messages"])
     assert "Saved 1 term." in text
-    assert "2 skipped" in text and "limit" in text
+    assert "2 items skipped because a limit was reached." in text
     assert wordlist.keywords.count() == 2
 
 
@@ -173,7 +173,7 @@ def test_opml_import_stops_at_quota_and_reports_skips(logged_in, workspace):
 
     text = " ".join(str(message) for message in response.context["messages"])
     assert "2 added" in text
-    assert "3 skipped" in text and "limit" in text
+    assert "3 items skipped because a limit was reached." in text
     assert Subscription.objects.filter(workspace=workspace).count() == 2
 
 
@@ -186,3 +186,63 @@ def test_starter_pack_stops_at_the_limits_and_reports_the_skips(workspace):
     assert (result.sources, result.keywords) == (2, 4)
     assert result.skipped_for_quota == 3 + 2
     assert Subscription.objects.filter(workspace=workspace).count() == 2
+
+
+def _opml_upload(addresses):
+    outlines = b"".join(b'<outline xmlUrl="%s"/>' % address for address in addresses)
+    content = b"<opml><body>" + outlines + b"</body></opml>"
+    return {"file": SimpleUploadedFile("feeds.opml", content, content_type="text/x-opml")}
+
+
+def _flashed(response):
+    return " ".join(str(message) for message in response.context["messages"])
+
+
+def test_opml_after_the_limit_counts_each_feed_by_what_happened_to_it(logged_in, workspace):
+    # Full at 2. Behind the limit: a new feed (skipped), one already subscribed (it needs no
+    # room, so it is "already subscribed"), and one that is not an address (not valid).
+    set_quota(quota_subscriptions_per_workspace=2)
+    for address in ("https://a.example/f", "https://b.example/f"):
+        logged_in.post(reverse("source_new", args=[workspace.slug]), {"url": address})
+    set_quota(quota_subscriptions_per_workspace=2)
+    upload = _opml_upload([b"https://c.example/f", b"https://a.example/f", b"not an address"])
+
+    response = logged_in.post(reverse("opml_import", args=[workspace.slug]), upload, follow=True)
+
+    text = _flashed(response)
+    assert "0 added, 1 already subscribed, 1 not valid." in text
+    assert "1 item skipped because a limit was reached." in text
+
+
+def test_zero_means_unlimited_for_an_opml_import(logged_in, workspace):
+    set_quota(quota_subscriptions_per_workspace=0)
+    addresses = [b"https://%d.example/f" % number for number in range(5)]
+
+    response = logged_in.post(
+        reverse("opml_import", args=[workspace.slug]), _opml_upload(addresses), follow=True
+    )
+
+    assert "5 added" in _flashed(response)
+    assert "skipped" not in _flashed(response)
+
+
+def test_the_general_list_is_created_even_when_the_workspace_is_at_its_wordlist_limit(db):
+    workspace = Workspace.objects.create(kind="team", name="T", slug="t")
+    KeywordList.objects.create(workspace=workspace, name="One")
+    set_quota(quota_wordlists_per_workspace=1)
+
+    general_list = ensure_general_list(workspace)
+
+    assert general_list.pk == workspace.general_list_id
+    assert KeywordList.objects.filter(workspace=workspace).count() == 2
+
+
+@pytest.mark.parametrize(
+    ("count", "expected"),
+    [
+        (1, "1 item skipped because a limit was reached."),
+        (3, "3 items skipped because a limit was reached."),
+    ],
+)
+def test_the_skipped_text_has_singular_and_plural_forms(count, expected):
+    assert skipped_for_quota_text(count) == expected

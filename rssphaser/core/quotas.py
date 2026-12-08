@@ -6,6 +6,7 @@ Callers count what exists with one query and pass it as ``used``. A single creat
 
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 
 from rssphaser.core.models import InstanceSettings
 
@@ -53,3 +54,13 @@ def check_room(kind: str, *, used: int, adding: int = 1) -> None:
     room = _room(limit, used)
     if room is not None and adding > room:
         raise QuotaExceeded(kind, limit)
+
+
+def skipped_for_quota_text(count: int) -> str:
+    """The sentence every bulk operation (OPML import, starter pack, pasted terms) adds when
+    some of its entries were left out because a limit was reached."""
+    return ngettext(
+        "%(count)d item skipped because a limit was reached.",
+        "%(count)d items skipped because a limit was reached.",
+        count,
+    ) % {"count": count}

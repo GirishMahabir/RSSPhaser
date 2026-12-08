@@ -10,6 +10,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.core.forms import error_text
+from rssphaser.core.quotas import skipped_for_quota_text
 from rssphaser.core.throttle import (
     DISCOVERY,
     OPML_IMPORT,
@@ -251,8 +252,7 @@ def _describe_import(result: ImportResult) -> str:
         "invalid": result.invalid,
     }
     if result.skipped_for_quota:
-        skipped = _("%(count)d skipped because the subscription limit was reached.")
-        text = f"{text} {skipped % {'count': result.skipped_for_quota}}"
+        text = f"{text} {skipped_for_quota_text(result.skipped_for_quota)}"
     if result.ignored:
         limit = _("Only the first %(limit)d feeds were read.") % {"limit": result.read}
         text = f"{text} {limit}"

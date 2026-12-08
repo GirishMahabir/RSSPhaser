@@ -131,8 +131,9 @@ Limits that stop one account using up the instance. Set in **Instance settings**
 
 - A user at the limit sees a message naming the limit when they try to add more.
 - Lowering a limit removes nothing: what exists stays, and only new additions are refused.
-- Bulk actions (adding many terms, importing an OPML file, the starter pack) stop at the limit
-  and report how many lines were skipped.
+- Bulk actions (adding many terms, importing an OPML file, the starter pack) stop adding at the
+  limit and report how many items were skipped because of it. An OPML feed the workspace already
+  has is not skipped: it needs no room.
 
 ## Instance settings
 

@@ -10,6 +10,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.core.forms import error_text
+from rssphaser.core.quotas import skipped_for_quota_text
 from rssphaser.core.throttle import PREVIEW, throttled
 from rssphaser.filtering import services
 from rssphaser.filtering.forms import BulkTermsForm, KeywordForm, WordlistForm
@@ -162,8 +163,7 @@ def _describe_bulk_result(result: services.BulkResult) -> str:
         "count": result.saved
     }
     if result.skipped_for_quota:
-        over_quota = _("%(count)d skipped because the list's term limit was reached.")
-        text = f"{text} {over_quota % {'count': result.skipped_for_quota}}"
+        text = f"{text} {skipped_for_quota_text(result.skipped_for_quota)}"
     if not result.rejected:
         return text
     lines = [f"{item.line} ({item.reason})" for item in result.rejected[:MAX_REJECTED_SHOWN]]
@@ -186,7 +186,7 @@ def wordlist_term_bulk(request, slug, pk):
     result = services.add_keywords_from_text(
         keyword_list, data["lines"], mode=data["mode"], kind=data["kind"]
     )
-    is_partial = result.rejected or result.skipped_for_quota
+    is_partial = bool(result.rejected or result.skipped_for_quota)
     level = messages.WARNING if is_partial else messages.SUCCESS
     return _terms_response(request, keyword_list, level, _describe_bulk_result(result))
 
