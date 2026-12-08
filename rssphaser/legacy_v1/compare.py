@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from rssphaser.accounts.services import ensure_personal_workspace
 from rssphaser.articles.models import InboxItem
 
 from .reader import V1Snapshot
@@ -37,8 +36,9 @@ def _v1_times(snapshot: V1Snapshot, since: datetime, until: datetime) -> dict[st
 
 
 def _v2_times(owner, since: datetime, until: datetime) -> dict[str, datetime]:
+    # A plain read: a report must not create the owner's workspace. No workspace, no items.
     items = InboxItem.objects.filter(
-        workspace=ensure_personal_workspace(owner), matched_at__gte=since, matched_at__lt=until
+        workspace__personal_owner=owner, matched_at__gte=since, matched_at__lt=until
     )
     return _earliest_times(items.values_list("article__dedup_id", "matched_at"))
 

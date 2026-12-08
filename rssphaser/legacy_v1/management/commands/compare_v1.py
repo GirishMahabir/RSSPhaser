@@ -25,10 +25,17 @@ def parse_moment(text: str) -> datetime:
     return moment if timezone.is_aware(moment) else moment.replace(tzinfo=UTC)
 
 
+NEAR_EDGES_HEADING = (
+    "Near the window edges (unconfirmed: the two pollers ran at different moments; "
+    "check them by hand)"
+)
+
+
 class Command(BaseCommand):
     help = (
         "Compare the items v1 and v2 matched in a time window, from a restored v1 database. "
-        "It reports differences and exits 0; the go/no-go checklist judges them."
+        "It reports differences and exits 0; the go/no-go checklist judges them. Identifiers near "
+        "the window edges are unconfirmed, not explained: check them by hand."
     )
 
     def add_arguments(self, parser):
@@ -74,7 +81,7 @@ class Command(BaseCommand):
         self.stdout.write(f"near edges: {len(comparison.near_edges)}")
         self._print_list("Only in v1", comparison.only_in_v1)
         self._print_list("Only in v2", comparison.only_in_v2)
-        self._print_list("Near edges", comparison.near_edges)
+        self._print_list(NEAR_EDGES_HEADING, comparison.near_edges)
 
     def _print_list(self, heading: str, dedup_ids: tuple[str, ...]) -> None:
         if not dedup_ids:

@@ -5,10 +5,11 @@ from io import StringIO
 import pytest
 from django.core.management import CommandError, call_command
 
-from rssphaser.accounts.models import User
+from rssphaser.accounts.models import User, Workspace, WorkspaceMember
 from rssphaser.accounts.services import ensure_personal_workspace
 from rssphaser.articles.models import Article, InboxItem
 from rssphaser.core.models import InstanceSettings
+from rssphaser.filtering.models import KeywordList
 from rssphaser.legacy_v1.compare import Comparison, compare
 from rssphaser.legacy_v1.reader import V1MatchRow, V1Snapshot
 from rssphaser.sources.models import Source
@@ -118,6 +119,26 @@ def test_same_id_under_two_sources_counts_once(owner, source):
     assert result.only_in_v2 == ()
 
 
+def test_compare_writes_nothing(owner):
+    Workspace.objects.filter(personal_owner=owner).delete()
+    before = (
+        Workspace.objects.count(),
+        WorkspaceMember.objects.count(),
+        KeywordList.objects.count(),
+    )
+
+    result = run_compare(v1_snapshot(a=NOON), owner)
+
+    after = (
+        Workspace.objects.count(),
+        WorkspaceMember.objects.count(),
+        KeywordList.objects.count(),
+    )
+    assert after == before
+    assert result.only_in_v1 == ("a",)
+    assert result.only_in_v2 == ()
+
+
 def test_items_near_window_edges_reported_separately(owner, source):
     soon_after_since = SINCE + timedelta(minutes=EDGE_MINUTES - 1)
     soon_before_until = UNTIL - timedelta(minutes=EDGE_MINUTES - 1)
@@ -162,7 +183,7 @@ def test_text_output_lists_counts_and_non_empty_lists(owner, source, v1_file):
     assert "near edges: 0" in output
     assert "Only in v1\n  b\n  c" in output
     assert "Only in v2\n  v2-only" in output
-    assert "Near edges" not in output
+    assert "Near the window edges" not in output
 
 
 @pytest.mark.django_db(databases={"default", "v1"}, transaction=True)
