@@ -1,4 +1,5 @@
 import logging
+import os
 from datetime import UTC, datetime, timedelta
 from smtplib import SMTPException
 from types import SimpleNamespace
@@ -54,7 +55,7 @@ def _subscribe(source):
 
 
 def _keys(now=NOW):
-    return {alert.key for alert in current_alerts(instance_health(now), now)}
+    return {alert.key for alert in current_alerts(instance_health(now))}
 
 
 def test_alert_sent_once_reminded_daily_and_resolved(email_on, admin_user, healthy_scheduler):
@@ -124,7 +125,7 @@ def test_backup_failure_alert(settings, tmp_path, healthy_scheduler):
 
     (tmp_path / "last-success").write_text("2026-12-07T10:00:00Z")
     (tmp_path / "last-failure").write_text("2026-12-07T11:00:00Z disk full")
-    [alert] = current_alerts(instance_health(NOW), NOW)
+    [alert] = current_alerts(instance_health(NOW))
     assert alert.key == "backup_failed" and "disk full" in alert.body
 
     (tmp_path / "last-failure").unlink()
@@ -132,6 +133,16 @@ def test_backup_failure_alert(settings, tmp_path, healthy_scheduler):
 
     (tmp_path / "last-success").write_text("2026-12-05T11:59:00Z")  # more than 48 hours ago
     assert _keys() == {"backup_failed"}
+
+
+def test_backup_that_never_ran_alerts(settings, tmp_path, healthy_scheduler):
+    settings.BACKUP_STATUS_DIR = str(tmp_path)
+    stamp = (NOW - timedelta(hours=2)).timestamp()
+    os.utime(tmp_path, (stamp, stamp))
+
+    [alert] = current_alerts(instance_health(NOW))
+
+    assert alert.key == "backup_failed" and "no backup has completed" in alert.body
 
 
 def test_no_email_configured_logs_warning(settings, admin_user, healthy_scheduler, caplog):

@@ -8,7 +8,7 @@ from prometheus_client.parser import text_string_to_metric_families
 
 from rssphaser.accounts.models import User, Workspace
 from rssphaser.articles.models import Article, InboxItem
-from rssphaser.core.health import BackupStatus, instance_health
+from rssphaser.core.health import BackupProblem, BackupStatus, instance_health
 from rssphaser.core.models import InstanceSettings
 from rssphaser.sources.models import Source
 
@@ -84,6 +84,8 @@ def test_metrics_values_match_health_report(client, db, metrics_token, monkeypat
         "rssphaser_scheduler_heartbeat_age_seconds": report.heartbeat_age_seconds,
         "rssphaser_last_poll_age_seconds": 300,
         "rssphaser_backup_last_success_age_seconds": 7200,
+        "rssphaser_polling_overdue": 0,
+        "rssphaser_backup_failing": 0,
         "rssphaser_inbox_items_total": 1,
         "rssphaser_users_active_total": 1,
     }
@@ -97,7 +99,22 @@ def test_metrics_omit_unknown_values(client, db, metrics_token):
     assert "rssphaser_scheduler_heartbeat_age_seconds" not in samples
     assert "rssphaser_last_poll_age_seconds" not in samples
     assert "rssphaser_backup_last_success_age_seconds" not in samples
+    assert "rssphaser_backup_failing" not in samples  # backups are not configured
     assert samples["rssphaser_sources_total"] == 0
+
+
+def test_metrics_flag_polling_overdue_and_failing_backups(client, db, metrics_token, monkeypatch):
+    report = instance_health(now=NOW)
+    backup = BackupStatus(True, None, None, "", problem=BackupProblem.NEVER_RAN)
+    monkeypatch.setattr(
+        "rssphaser.core.metrics.instance_health",
+        lambda: replace(report, polling_overdue=True, backup=backup),
+    )
+
+    samples = _samples(_scrape(client))
+
+    assert samples["rssphaser_polling_overdue"] == 1
+    assert samples["rssphaser_backup_failing"] == 1
 
 
 def test_metrics_content_type(client, db, metrics_token):

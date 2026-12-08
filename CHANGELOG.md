@@ -30,14 +30,16 @@ For people who run and manage an instance.
   stay revoked), and send a test email to yourself.
 - Instance health page at `/admin/health/`: scheduler heartbeat, failing sources, backup status.
 - Email alerts to administrators when polling stalls, a source fails 5 times in a row, or
-  backups fail or are older than 48 hours: one email when raised, a daily reminder, one when
+  backups fail, are older than 48 hours or never ran: one email when raised, a daily reminder, one when
   resolved.
-- Optional `/metrics` for Prometheus, off unless `METRICS_TOKEN` is set.
-- Database backups: a `backup` compose profile that dumps daily at 02:15 UTC and keeps 14
-  copies, with status files that the health page reads.
+- Optional `/metrics` for Prometheus, off unless `METRICS_TOKEN` is set (including flags for
+  overdue polling and failing backups).
+- Database backups: a `backup` compose profile that dumps at start and then daily at 02:15 UTC,
+  and keeps 14 copies, with status files that the health page reads once you set
+  `BACKUP_STATUS_DIR=/backups`.
 - Hardened containers: read-only file system, no extra privileges, no Linux capabilities,
   process and memory limits, images pinned by digest.
-- JSON log lines with a request identifier; feed tokens are hidden in logs.
+- JSON log lines with a request identifier; feed tokens and account keys in addresses are hidden in logs.
 - New guides and examples: operator guide, administrator guide, privacy data map, nginx example
   with a maintenance page, and a documented `.env.v2.example`.
 

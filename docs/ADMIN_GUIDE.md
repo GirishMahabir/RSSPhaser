@@ -167,8 +167,8 @@ values.
 - **Instance health** is at `/admin/health/` and is linked from the Instance settings page.
 - It shows: scheduler status and last heartbeat (stale after 180 seconds), the process holding
   the scheduler lease, the last poll, the number of sources; **failing sources** (5 or more failed
-  polls in a row, with the last error); the last backup success and failure; and whether email is
-  configured.
+  polls in a row, with the last error); whether polling is overdue; whether backups are
+  working, with the last success and failure; and whether email is configured.
 - The alert emails come from the same report. Read what each one means and what to do in the
   [operator guide](OPERATIONS_V2.md#alerts).
 - Under **Sources** in the admin you can open any source (address with passwords hidden) and

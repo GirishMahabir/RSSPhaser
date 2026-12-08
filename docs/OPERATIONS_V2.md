@@ -202,8 +202,8 @@ Nothing else needs a backup: the containers hold no other data.
   ```
 
   Not run here.
-- It dumps the database every day at **02:15 UTC**. The first dump is the next 02:15, not
-  immediately. Take one now with:
+- It takes one dump when it starts, then one every day at **02:15 UTC**. Take one on demand
+  with:
 
   ```bash
   docker compose --env-file .env.v2 -f compose.v2.yml --profile backup run --rm backup once
@@ -224,11 +224,12 @@ Nothing else needs a backup: the containers hold no other data.
     learn how the last run went.
   - A `.partial` file is a dump that was cut off. It is never a valid backup and is removed at
     the next start of the script.
-- `web` and `scheduler` mount the `backups` volume read-only at `/backups` and read the status
-  files (`BACKUP_STATUS_DIR`, set by `compose.v2.yml`). The health page, the alerts and the
-  `rssphaser_backup_last_success_age_seconds` metric come from those two files.
-- If the backup service is never started, there is no alert: the volume exists, but with no
-  status file the health page shows "unknown". Take a first backup and watch that line.
+- `web` and `scheduler` mount the `backups` volume read-only at `/backups`. They watch the
+  status files only when you set `BACKUP_STATUS_DIR=/backups` in `.env.v2` (empty by default,
+  because you may not use the backup service). Then the health page, the alerts and the
+  backup metrics come from those two files. If no backup has been recorded one hour after the
+  volume's directory last changed (for a new volume, when it was created), the health page says
+  so and an alert is sent.
 
 ### Copy backups off the host
 
@@ -395,21 +396,26 @@ rebuild therefore uses the same base image until someone updates the digest.
 - `/admin/health/` (administrators only, behind the second factor) shows:
   - the scheduler: running or not, last heartbeat, which process holds the lease, the last poll
     and the number of sources. The heartbeat counts as stale after **180 seconds** (or when
-    there never was one);
+    there never was one). A "Polling" line says whether polling is overdue (below);
   - failing sources: every source with **5 or more** failed polls in a row, with the last error
     (the address is shown masked);
-  - backups: the last success and last failure from the status files;
+  - backups: whether they are working (failed, too old or never ran), and the last success
+    and last failure from the status files;
   - whether email is configured.
-- The same report feeds the alerts and the metrics, so the three always agree.
+- The same report (`rssphaser/core/health.py`) decides what counts as a problem and feeds the
+  alerts and the metrics, so the three always agree.
 
 ### Alerts
 
 - Three kinds, checked every 5 minutes by the scheduler:
-  - **Polling stalled**: the heartbeat is stale, or no source has been polled for more than
-    twice the polling interval while enabled subscriptions exist.
+  - **Polling stalled**: the heartbeat is stale, or polling is overdue: no source has been
+    polled for more than twice the polling interval while enabled subscriptions exist (with no
+    poll ever recorded, the oldest enabled subscription's age is used).
   - **Source failing**: a source failed 5 polls in a row.
-  - **Backup failed**: the last backup failed, or the last success is older than **48 hours**
-    (only once a status file exists).
+  - **Backup failed**: backups are watched (`BACKUP_STATUS_DIR` is set) and the last backup
+    failed, or the last success is older than **48 hours**, or no success has ever been recorded
+    **one hour** after the status directory last changed (a backup service that never starts or
+    crashes before its first dump).
 - For each alert: one email when it is raised, a reminder every 24 hours while it lasts, and one
   email when it is resolved. An alert that goes away and comes back starts over.
 - Recipients: every active superuser with an email address, in the blind copy field so they do
@@ -437,9 +443,14 @@ rebuild therefore uses the same base image until someone updates the digest.
 - Callers send `Authorization: Bearer <token>`. Use a long random token.
 - The values (read from the database at each scrape): `rssphaser_sources_total`,
   `rssphaser_sources_failing`, `rssphaser_inbox_items_total`, `rssphaser_users_active_total`,
-  `rssphaser_scheduler_heartbeat_age_seconds`, `rssphaser_last_poll_age_seconds` and
-  `rssphaser_backup_last_success_age_seconds`. A value that is unknown (never polled, no
-  heartbeat, backups not set up) is left out instead of shown as 0.
+  `rssphaser_scheduler_heartbeat_age_seconds`, `rssphaser_last_poll_age_seconds`,
+  `rssphaser_backup_last_success_age_seconds`, and two flags that are 1 when the problem
+  exists and 0 otherwise: `rssphaser_polling_overdue` and `rssphaser_backup_failing`. A value
+  that is unknown (never polled, no heartbeat, backups not set up) is left out instead of shown
+  as 0; `rssphaser_backup_failing` is left out when backups are not watched.
+- **Scrape every 60 seconds or less often.** Each scrape counts every row of the inbox table
+  (`rssphaser_inbox_items_total`), which costs time on a large database. The alerts run every
+  5 minutes, so a faster scrape gains little.
 - Example Prometheus scrape job (**not run here**):
 
   ```yaml

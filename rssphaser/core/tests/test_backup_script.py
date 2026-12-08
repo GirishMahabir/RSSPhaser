@@ -2,7 +2,9 @@
 
 import os
 import shutil
+import signal
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -22,14 +24,10 @@ def seed_old_dumps(backup_dir):
     return names
 
 
-def run_backup(tmp_path, dump_command, old_dumps=False):
-    """Run `backup.sh once` with a stub mariadb-dump running the given shell command.
-
-    Returns the backup directory, the names of the seeded old dumps and the process result.
-    """
+def script_environment(tmp_path, dump_command):
+    """A backup directory and an environment whose mariadb-dump is a stub running the command."""
     backup_dir = tmp_path / "backups"
     backup_dir.mkdir()
-    old_names = seed_old_dumps(backup_dir) if old_dumps else []
     stub_dir = tmp_path / "bin"
     stub_dir.mkdir()
     stub = stub_dir / "mariadb-dump"
@@ -43,6 +41,16 @@ def run_backup(tmp_path, dump_command, old_dumps=False):
         "DB_USER": "user",
         "DB_NAME": "name",
     }
+    return backup_dir, environment
+
+
+def run_backup(tmp_path, dump_command, old_dumps=False):
+    """Run `backup.sh once` with a stub mariadb-dump running the given shell command.
+
+    Returns the backup directory, the names of the seeded old dumps and the process result.
+    """
+    backup_dir, environment = script_environment(tmp_path, dump_command)
+    old_names = seed_old_dumps(backup_dir) if old_dumps else []
     # Fixed command line and a script from this repository: nothing untrusted reaches the shell.
     result = subprocess.run(  # noqa: S603
         ["bash", str(SCRIPT), "once"],  # noqa: S607
@@ -90,3 +98,25 @@ def test_failure_leaves_no_new_dump_or_partial_and_writes_last_failure(tmp_path)
     assert "mariadb-dump failed" in (backup_dir / "last-failure").read_text()
     assert mode_of(backup_dir / "last-failure") == 0o644
     assert not (backup_dir / "last-success").exists()
+
+
+def test_daily_mode_takes_a_first_backup_at_start(tmp_path):
+    # Without it a new deployment shows no backup for up to a day, and cannot tell "waiting"
+    # from "never runs". The loop never ends, so stop it once the first backup is written.
+    backup_dir, environment = script_environment(tmp_path, "echo 'CREATE TABLE t (a int);'")
+    # A fixed command line and a script from this repository: nothing untrusted is run.
+    process = subprocess.Popen(  # noqa: S603
+        ["bash", str(SCRIPT), "daily"],  # noqa: S607
+        env=environment,
+        start_new_session=True,  # so the group can be stopped, including its waiting "sleep"
+    )
+    try:
+        deadline = time.monotonic() + 10
+        while not (backup_dir / "last-success").exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+    finally:
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait()
+
+    assert (backup_dir / "last-success").exists()
+    assert len(dumps_in(backup_dir)) == 1

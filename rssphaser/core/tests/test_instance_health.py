@@ -1,15 +1,17 @@
+import os
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.core import mail
 from django.urls import reverse
+from django.utils import timezone
 
 from rssphaser.accounts.models import User, Workspace
 from rssphaser.core.audit import AuditAction
-from rssphaser.core.health import instance_health
+from rssphaser.core.health import BackupProblem, instance_health
 from rssphaser.core.models import AuditEntry, InstanceSettings, SchedulerLease
 from rssphaser.feeds.models import FeedLink
-from rssphaser.sources.models import Source
+from rssphaser.sources.models import Source, Subscription
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 HEALTH_URL = "/admin/health/"
@@ -67,7 +69,7 @@ def test_report_is_a_pure_read_with_fixed_queries(db, django_assert_max_num_quer
     InstanceSettings.get()
     for number in range(6):
         _source(number, failures=5)
-    with django_assert_max_num_queries(5):
+    with django_assert_max_num_queries(6):
         report = instance_health(now=NOW)
     assert len(report.failing_sources) == 6
 
@@ -103,6 +105,102 @@ def test_malformed_or_unreadable_backup_files_show_as_unknown(db, settings, tmp_
     assert backup.configured is True
     assert backup.last_success_at is None and backup.last_failure_at is None
     assert backup.failure_reason == ""
+
+
+# --- polling overdue and backup problems are judged here, once ---
+
+
+def _subscribe(source, *, created_at):
+    workspace = Workspace.objects.create(kind="team", name="W", slug="w")
+    subscription = Subscription.objects.create(workspace=workspace, source=source, label="Feed")
+    Subscription.objects.filter(pk=subscription.pk).update(created_at=created_at)
+
+
+def test_polling_is_overdue_after_twice_the_interval(db):
+    source = _source(1, polled_at=NOW - timedelta(minutes=31))
+    _subscribe(source, created_at=NOW - timedelta(days=1))
+    assert instance_health(now=NOW).polling_overdue is True  # the interval is 15 minutes
+
+    Source.objects.update(last_polled_at=NOW - timedelta(minutes=29))
+    assert instance_health(now=NOW).polling_overdue is False
+
+
+def test_never_polled_source_counts_from_its_subscription(db):
+    subscription_source = _source(1)
+    _subscribe(subscription_source, created_at=NOW - timedelta(minutes=31))
+    assert instance_health(now=NOW).polling_overdue is True
+
+    Subscription.objects.update(created_at=NOW - timedelta(minutes=5))
+    assert instance_health(now=NOW).polling_overdue is False
+
+
+def test_polling_is_not_overdue_with_nothing_to_poll(db):
+    _source(1, polled_at=NOW - timedelta(days=3))  # no subscription
+    assert instance_health(now=NOW).polling_overdue is False
+
+
+def _backup_dir(settings, tmp_path, *, success=None, failure=None, created=None):
+    settings.BACKUP_STATUS_DIR = str(tmp_path)
+    if success:
+        (tmp_path / "last-success").write_text(success)
+    if failure:
+        (tmp_path / "last-failure").write_text(failure)
+    if created:
+        stamp = created.timestamp()
+        os.utime(tmp_path, (stamp, stamp))
+
+
+def test_backup_problem_when_the_last_run_failed(db, settings, tmp_path):
+    _backup_dir(
+        settings,
+        tmp_path,
+        success="2026-12-07T10:00:00Z",
+        failure="2026-12-07T11:00:00Z disk full",
+    )
+    backup = instance_health(now=NOW).backup
+    assert (backup.problem, backup.failing) == (BackupProblem.FAILED, True)
+
+
+def test_backup_problem_when_the_last_success_is_too_old(db, settings, tmp_path):
+    _backup_dir(settings, tmp_path, success="2026-12-05T11:59:00Z")  # over 48 hours
+    assert instance_health(now=NOW).backup.problem == BackupProblem.TOO_OLD
+
+
+def test_backup_without_problem_after_a_recent_success(db, settings, tmp_path):
+    _backup_dir(settings, tmp_path, success="2026-12-07T10:00:00Z")
+    backup = instance_health(now=NOW).backup
+    assert (backup.problem, backup.failing) == (None, False)
+
+
+def test_backup_that_never_ran_is_a_problem_after_the_grace_period(db, settings, tmp_path):
+    _backup_dir(settings, tmp_path, created=NOW - timedelta(hours=2))
+    assert instance_health(now=NOW).backup.problem == BackupProblem.NEVER_RAN
+
+
+def test_backup_gets_time_to_take_its_first_dump(db, settings, tmp_path):
+    _backup_dir(settings, tmp_path, created=NOW - timedelta(minutes=10))
+    assert instance_health(now=NOW).backup.problem is None
+
+
+def test_unconfigured_backup_is_never_a_problem(db, settings):
+    settings.BACKUP_STATUS_DIR = ""
+    assert instance_health(now=NOW).backup.failing is False
+
+
+def test_health_page_shows_polling_and_backup_problems(admin_client, settings, tmp_path):
+    _subscribe(_source(1, polled_at=NOW - timedelta(days=1)), created_at=NOW - timedelta(days=2))
+    _backup_dir(settings, tmp_path, failure="2026-12-07T11:00:00Z disk full")
+
+    page = admin_client.get(HEALTH_URL).content.decode()
+
+    assert "Polling is overdue" in page
+    assert "The last backup failed" in page and "disk full" in page
+
+
+def test_health_page_says_when_a_backup_never_ran(admin_client, settings, tmp_path):
+    _backup_dir(settings, tmp_path, created=timezone.now() - timedelta(days=1))
+    page = admin_client.get(HEALTH_URL).content.decode()
+    assert "no backup has completed" in page
 
 
 def test_health_page_shows_the_report(admin_client, settings, tmp_path):

@@ -34,7 +34,18 @@ class InstanceCollector:
             "Sources that failed several polls in a row.",
             len(report.failing_sources),
         )
+        yield _gauge(
+            "rssphaser_polling_overdue",
+            "1 when no source was polled for twice the polling interval, otherwise 0.",
+            int(report.polling_overdue),
+        )
         yield from _age_gauges(report)
+        if report.backup.configured:
+            yield _gauge(
+                "rssphaser_backup_failing",
+                "1 when the last backup failed, is too old or never ran, otherwise 0.",
+                int(report.backup.failing),
+            )
         yield _gauge(
             "rssphaser_inbox_items_total", "Articles in all inboxes.", InboxItem.objects.count()
         )

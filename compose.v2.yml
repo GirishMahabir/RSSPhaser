@@ -80,8 +80,9 @@ services:
     mem_limit: 512m
     environment:
       <<: [*app_environment, *bootstrap_blanked]
-      # Where the backup status files are read from (empty would mean "not configured").
-      BACKUP_STATUS_DIR: /backups
+      # Set BACKUP_STATUS_DIR=/backups in .env.v2 when you run the backup service: the health
+      # page and the alerts then watch it. Empty means backups are not monitored.
+      BACKUP_STATUS_DIR: ${BACKUP_STATUS_DIR:-}
     volumes:
       - backups:/backups:ro
     depends_on:
@@ -103,7 +104,7 @@ services:
     mem_limit: 512m
     environment:
       <<: [*app_environment, *bootstrap_blanked]
-      BACKUP_STATUS_DIR: /backups
+      BACKUP_STATUS_DIR: ${BACKUP_STATUS_DIR:-}
     volumes:
       - backups:/backups:ro
     depends_on:

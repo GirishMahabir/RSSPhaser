@@ -12,7 +12,6 @@ from smtplib import SMTPException
 
 from django.conf import settings
 from django.core.mail import EmailMessage
-from django.db.models import Min
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
@@ -20,14 +19,12 @@ from django.utils.translation import gettext as _
 
 from rssphaser.accounts.emails import absolute_url
 from rssphaser.accounts.models import User
-from rssphaser.core.health import HealthReport, instance_health
-from rssphaser.core.models import AlertState, InstanceSettings
-from rssphaser.sources.models import Subscription
+from rssphaser.core.health import BackupProblem, HealthReport, instance_health
+from rssphaser.core.models import AlertState
 
 logger = logging.getLogger(__name__)
 
 REMINDER_INTERVAL = timedelta(hours=24)
-BACKUP_MAX_AGE = timedelta(hours=48)
 POLLING_STALLED = "polling_stalled"
 SOURCE_FAILING_PREFIX = "source_failing:"
 BACKUP_FAILED = "backup_failed"
@@ -50,45 +47,23 @@ def alert_title(key: str) -> str:
     return _("Source %(id)s keeps failing") % {"id": source_id}
 
 
-def current_alerts(report: HealthReport, now: datetime) -> list[Alert]:
-    """Everything that needs an administrator right now."""
+def current_alerts(report: HealthReport) -> list[Alert]:
+    """Everything that needs an administrator right now: the report's flags, as alerts."""
     alerts = []
-    alerts += _polling_alerts(report, now)
+    alerts += _polling_alerts(report)
     alerts += _source_alerts(report)
-    alerts += _backup_alerts(report, now)
+    alerts += _backup_alerts(report)
     return alerts
 
 
-def _polling_alerts(report: HealthReport, now: datetime) -> list[Alert]:
+def _polling_alerts(report: HealthReport) -> list[Alert]:
     if report.scheduler_stale:
         reason = _("The scheduler has not reported in recently.")
-    elif _polling_overdue(report, now):
+    elif report.polling_overdue:
         reason = _("No source has been polled for more than twice the polling interval.")
     else:
         return []
     return [_alert(POLLING_STALLED, reason)]
-
-
-def _polling_overdue(report: HealthReport, now: datetime) -> bool:
-    baseline = _polling_baseline(report)
-    if baseline is None:
-        return False
-    interval = timedelta(minutes=InstanceSettings.get().poll_interval_minutes)
-    return now - baseline > 2 * interval
-
-
-def _polling_baseline(report: HealthReport) -> datetime | None:
-    """When polling last made progress; None while there is nothing to poll.
-
-    With no poll ever recorded, the clock starts at the oldest enabled subscription, so a
-    broken tick is caught, yet a source added moments ago is not reported as stalled.
-    """
-    oldest_subscription = Subscription.objects.filter(enabled=True).aggregate(
-        oldest=Min("created_at")
-    )["oldest"]
-    if oldest_subscription is None:
-        return None
-    return report.last_poll_at or oldest_subscription
 
 
 def _source_alerts(report: HealthReport) -> list[Alert]:
@@ -102,16 +77,14 @@ def _source_alerts(report: HealthReport) -> list[Alert]:
     ]
 
 
-def _backup_alerts(report: HealthReport, now: datetime) -> list[Alert]:
+def _backup_alerts(report: HealthReport) -> list[Alert]:
     backup = report.backup
-    if not backup.configured:
-        return []
-    if backup.last_failure_at and (
-        backup.last_success_at is None or backup.last_failure_at > backup.last_success_at
-    ):
+    if backup.problem == BackupProblem.FAILED:
         reason = _("The last backup failed: %(reason)s") % {"reason": backup.failure_reason}
-    elif backup.last_success_at and now - backup.last_success_at > BACKUP_MAX_AGE:
+    elif backup.problem == BackupProblem.TOO_OLD:
         reason = _("The last successful backup is more than 48 hours old.")
+    elif backup.problem == BackupProblem.NEVER_RAN:
+        reason = _("Backups are set up, but no backup has completed yet.")
     else:
         return []
     return [_alert(BACKUP_FAILED, reason)]
@@ -124,7 +97,7 @@ def _alert(key: str, body: str) -> Alert:
 def process_alerts(now: datetime | None = None) -> int:
     """Send what is due and record it; returns how many emails were sent."""
     now = now or timezone.now()
-    current = {alert.key: alert for alert in current_alerts(instance_health(now), now)}
+    current = {alert.key: alert for alert in current_alerts(instance_health(now))}
     delivery = _Delivery.start()
     sent = 0
     for alert in current.values():

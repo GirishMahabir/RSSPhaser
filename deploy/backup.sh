@@ -1,7 +1,7 @@
 #!/bin/bash
 # Database backup for the compose "backup" profile.
 #
-#   backup.sh        run forever, one backup a day at 02:15 UTC
+#   backup.sh        take one backup now, then run forever with one backup a day at 02:15 UTC
 #   backup.sh once   take one backup and exit (used by CI and for manual backups)
 #
 # Settings come from the environment: DB_HOST, DB_NAME, DB_USER and MYSQL_PWD (the password;
@@ -94,6 +94,9 @@ seconds_until_next_run() {
 }
 
 run_daily() {
+    # One backup at start, so a status file exists within minutes: the health page and the
+    # alerts can then tell a service that is waiting for 02:15 from one that never runs.
+    backup_once || true
     while true; do
         sleep "$(seconds_until_next_run)"
         # A failed run is already recorded; the next day gets another try.

@@ -84,7 +84,8 @@ def test_database_is_limited_but_keeps_its_capabilities(services):
 @pytest.mark.parametrize("name", ["web", "scheduler"])
 def test_long_running_services_read_the_backups_volume_only(services, name):
     assert "backups:/backups:ro" in services[name]["volumes"]
-    assert services[name]["environment"]["BACKUP_STATUS_DIR"] == "/backups"
+    # Backups are watched only when the operator turns it on in .env.v2; unset means off.
+    assert services[name]["environment"]["BACKUP_STATUS_DIR"] == "${BACKUP_STATUS_DIR:-}"
 
 
 def test_images_are_pinned_by_digest(services):
