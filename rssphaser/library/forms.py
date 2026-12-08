@@ -38,3 +38,23 @@ class CollectionForm(forms.Form):
                 _("This workspace already has a collection with that name.")
             )
         return name
+
+
+class NoteForm(forms.Form):
+    """The client note of an item; empty clears it."""
+
+    client_note = forms.CharField(max_length=2000, required=False)
+
+
+class CommentForm(forms.Form):
+    text = forms.CharField(max_length=2000)
+
+
+class MoveForm(forms.Form):
+    """The collection to move an item to; only `targets` are valid choices."""
+
+    target = forms.ModelChoiceField(queryset=Collection.objects.none())
+
+    def __init__(self, *args, targets, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["target"].queryset = targets

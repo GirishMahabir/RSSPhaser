@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_items
 
 urlpatterns = [
     path("", views.collection_list, name="collection_list"),
@@ -8,4 +8,16 @@ urlpatterns = [
     path("<int:pk>/", views.collection_detail, name="collection_detail"),
     path("<int:pk>/edit/", views.collection_edit, name="collection_edit"),
     path("<int:pk>/delete/", views.collection_delete, name="collection_delete"),
+    path("<int:pk>/items/<int:item_pk>/note/", views_items.item_note, name="item_note"),
+    path("<int:pk>/items/<int:item_pk>/up/", views_items.item_up, name="item_up"),
+    path("<int:pk>/items/<int:item_pk>/down/", views_items.item_down, name="item_down"),
+    path("<int:pk>/items/<int:item_pk>/remove/", views_items.item_remove, name="item_remove"),
+    path("<int:pk>/items/<int:item_pk>/undo/", views_items.item_undo, name="item_undo"),
+    path("<int:pk>/items/<int:item_pk>/move/", views_items.item_move, name="item_move"),
+    path("<int:pk>/items/<int:item_pk>/comments/", views_items.comment_add, name="comment_add"),
+    path(
+        "<int:pk>/items/<int:item_pk>/comments/<int:comment_pk>/delete/",
+        views_items.comment_delete,
+        name="comment_delete",
+    ),
 ]

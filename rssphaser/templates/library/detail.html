@@ -16,7 +16,7 @@
   <li><a href="#share">{% translate "Share" %}</a></li>
   <li><a href="#rules">{% translate "Auto-save rules" %}</a></li>
 </ul>
-<section id="items" aria-labelledby="items-h"><h2 id="items-h" class="h2-small">{% translate "Items" %}</h2></section>
+{% include "library/_items.html" %}
 <section id="share" aria-labelledby="share-h"><h2 id="share-h" class="h2-small">{% translate "Share" %}</h2></section>
 <section id="rules" aria-labelledby="rules-h"><h2 id="rules-h" class="h2-small">{% translate "Auto-save rules" %}</h2></section>
 {% if is_owner %}

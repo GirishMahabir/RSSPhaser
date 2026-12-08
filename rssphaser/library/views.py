@@ -8,13 +8,18 @@ from django.views.decorators.http import require_http_methods, require_POST
 from rssphaser.accounts.models import ROLE_RANK as WORKSPACE_ROLE_RANK
 from rssphaser.accounts.models import Workspace
 from rssphaser.accounts.permissions import member_workspace_or_404, workspace_role_or_404
-from rssphaser.library import services
-from rssphaser.library.forms import CollectionForm
+from rssphaser.library import items, services
+from rssphaser.library.forms import CollectionForm, CommentForm, NoteForm
+from rssphaser.library.models import SavedArticle
 from rssphaser.library.permissions import (
+    ROLE_RANK,
     CollectionAccess,
     collection_role_or_404,
     collections_enabled_or_404,
+    collections_for,
 )
+
+EDITOR_RANK = ROLE_RANK["editor"]
 
 # The navigation entry these pages belong to (see includes/nav.html).
 NAV_SECTION = "collections"
@@ -47,6 +52,37 @@ def _render_list(request, membership, form):
     return render(request, "library/list.html", _list_context(membership, form))
 
 
+def _removed_item_to_undo(request, collection) -> SavedArticle | None:
+    """The row named by ``?undo=`` after a remove, if it is still removed. Carrying the id in
+    the redirect keeps the page stateless: no session data to expire or leak."""
+    undo_pk = request.GET.get("undo", "")
+    if not undo_pk.isdigit():
+        return None
+    removed = collection.saved_articles.filter(pk=undo_pk, removed_at__isnull=False)
+    return removed.select_related("article").first()
+
+
+def _items_context(request, access) -> dict:
+    """What the items section needs. Move targets are looked up once for the whole page, not
+    per item."""
+    collection = access.collection
+    can_edit = ROLE_RANK[access.role] >= EDITOR_RANK
+    context = {
+        "items": items.visible_items(collection),
+        "can_edit": can_edit,
+        "note_form": NoteForm(),
+        "comment_form": CommentForm(),
+        "move_targets": [],
+        "undo_item": None,
+    }
+    if can_edit:
+        context["move_targets"] = list(
+            collections_for(request.user, "editor").exclude(pk=collection.pk).order_by("name_key")
+        )
+        context["undo_item"] = _removed_item_to_undo(request, collection)
+    return context
+
+
 def _render_detail(request, workspace, access, **extra):
     collection = access.collection
     context = {
@@ -56,6 +92,7 @@ def _render_detail(request, workspace, access, **extra):
         "item_count": services.item_count(collection),
         "share_count": collection.shares.count(),
         "nav_section": NAV_SECTION,
+        **_items_context(request, access),
         **extra,
     }
     context.setdefault(

@@ -1,0 +1,17 @@
+{% load i18n %}
+<section id="items" aria-labelledby="items-h">
+  <h2 id="items-h" class="h2-small">{% translate "Items" %}</h2>
+  {% if undo_item %}
+  <form method="post" action="{% url 'item_undo' slug=workspace.slug pk=collection.pk item_pk=undo_item.pk %}" class="flash info">{% csrf_token %}
+    {% blocktranslate with title=undo_item.article.title %}Removed "{{ title }}".{% endblocktranslate %}
+    <button type="submit" class="ghost">{% translate "Undo" %}</button>
+  </form>
+  {% endif %}
+  <ul class="items">
+    {% for item in items %}
+    {% include "library/_item.html" %}
+    {% empty %}
+    <li class="item"><p class="hint">{% translate "No articles saved here yet." %}</p></li>
+    {% endfor %}
+  </ul>
+</section>

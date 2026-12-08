@@ -4,11 +4,12 @@
 from urllib.parse import urlsplit
 
 from django.db import transaction
-from django.db.models import Exists, Max, OuterRef, Q
+from django.db.models import Exists, Max, OuterRef, Prefetch, Q
+from django.utils import timezone
 
 from rssphaser.articles.models import InboxItem
 from rssphaser.core.services import record_event
-from rssphaser.library.models import SavedArticle
+from rssphaser.library.models import UNDO_WINDOW, Comment, SavedArticle
 
 
 def live(prefix: str = "") -> Q:
@@ -75,21 +76,25 @@ def save_article(
         return saved, True
 
 
-def _get_or_create_row(
-    collection, article, via, added_by, rule, matched_terms, client_note, source_label
-):
-    defaults = {
+def _row_fields(collection, via, added_by, matched_terms, client_note, source_label) -> dict:
+    """The fields a row takes when it is created or revived by a save, in one place."""
+    return {
         "via": via,
         "added_by": added_by,
-        "rule": rule,
         "matched_terms": list(matched_terms),
         "client_note": client_note,
         "source_label": source_label,
         "position": next_position(collection),
     }
+
+
+def _get_or_create_row(
+    collection, article, via, added_by, rule, matched_terms, client_note, source_label
+):
+    fields = _row_fields(collection, via, added_by, matched_terms, client_note, source_label)
     # get_or_create reads the row again when a concurrent save wins the unique constraint.
     return SavedArticle.objects.get_or_create(
-        collection=collection, article=article, defaults=defaults
+        collection=collection, article=article, defaults={**fields, "rule": rule}
     )
 
 
@@ -100,14 +105,12 @@ def _update_note(saved: SavedArticle, client_note: str) -> None:
 
 
 def _revive(saved, collection, via, added_by, matched_terms, client_note, source_label) -> None:
+    fields = _row_fields(collection, via, added_by, matched_terms, client_note, source_label)
+    if not client_note:
+        del fields["client_note"]  # a revival without a note keeps the one the row had
+    for name, value in fields.items():
+        setattr(saved, name, value)
     saved.removed_at = None
-    saved.position = next_position(collection)
-    saved.via = via
-    saved.added_by = added_by
-    saved.matched_terms = list(matched_terms)
-    saved.source_label = source_label
-    if client_note:
-        saved.client_note = client_note
     saved.save()
 
 
@@ -139,3 +142,97 @@ def save_inbox_items(user, workspace, item_ids, collection, *, client_note="") -
         if created:
             newly_saved += 1
     return newly_saved
+
+
+def _in_order(collection):
+    return collection.saved_articles.filter(live()).order_by("position", "pk")
+
+
+def visible_items(collection):
+    """The rows of the collection that are not removed, in order, with their article and
+    comments (and the comment authors) loaded, so a page renders them in a fixed number of
+    queries."""
+    comments = Comment.objects.select_related("author").order_by("created_at", "pk")
+    return (
+        _in_order(collection)
+        .select_related("article")
+        .prefetch_related(Prefetch("comments", queryset=comments))
+    )
+
+
+def set_note(saved: SavedArticle, text: str) -> None:
+    """Replace the client note; an empty text clears it."""
+    saved.client_note = text
+    saved.save(update_fields=["client_note"])
+
+
+def move_up(saved: SavedArticle) -> None:
+    _swap_with_neighbour(saved, step=-1)
+
+
+def move_down(saved: SavedArticle) -> None:
+    _swap_with_neighbour(saved, step=1)
+
+
+def _swap_with_neighbour(saved: SavedArticle, step: int) -> None:
+    """Swap positions with the next visible row in the direction of `step`; removed rows are
+    skipped, and at either end nothing happens."""
+    with transaction.atomic():
+        rows = list(_in_order(saved.collection))
+        ids = [row.pk for row in rows]
+        if saved.pk not in ids:
+            return
+        neighbour_index = ids.index(saved.pk) + step
+        if not 0 <= neighbour_index < len(rows):
+            return
+        mine = rows[neighbour_index - step]
+        theirs = rows[neighbour_index]
+        mine.position, theirs.position = theirs.position, mine.position
+        mine.save(update_fields=["position"])
+        theirs.save(update_fields=["position"])
+
+
+def remove(saved: SavedArticle) -> None:
+    """Soft-remove: the row stays for UNDO_WINDOW so it can be put back."""
+    saved.removed_at = timezone.now()
+    saved.save(update_fields=["removed_at"])
+
+
+def undo_remove(saved: SavedArticle) -> bool:
+    """Put a removed row back where it was; False when it is not removed or the window is over."""
+    if saved.removed_at is None:
+        return False
+    if timezone.now() - saved.removed_at > UNDO_WINDOW:
+        return False
+    saved.removed_at = None
+    saved.save(update_fields=["removed_at"])
+    return True
+
+
+def move_to(saved: SavedArticle, target) -> None:
+    """Move the article to another collection. Without a row there yet, this row goes over
+    (comments with it) to the end; with one, that row is revived if removed and this row is
+    soft-removed, so nothing is duplicated."""
+    with transaction.atomic():
+        existing = SavedArticle.objects.filter(collection=target, article_id=saved.article_id)
+        twin = existing.first()
+        if twin is None:
+            saved.collection = target
+            saved.position = next_position(target)
+            saved.save(update_fields=["collection", "position"])
+            return
+        if twin.removed_at is not None:
+            twin.removed_at = None
+            twin.position = next_position(target)
+            twin.save(update_fields=["removed_at", "position"])
+        remove(saved)
+
+
+def add_comment(saved: SavedArticle, author, text: str) -> Comment:
+    return Comment.objects.create(
+        saved_article=saved, author=author, author_label=author.get_username(), text=text
+    )
+
+
+def delete_comment(comment: Comment) -> None:
+    comment.delete()

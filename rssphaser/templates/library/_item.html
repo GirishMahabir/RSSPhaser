@@ -1,0 +1,66 @@
+{% load i18n %}
+{# One saved article. `can_edit` shows the controls; `is_owner` lets the owner delete any comment. #}
+<li id="item-{{ item.pk }}" class="item">
+  {% if can_edit %}
+  <div class="order">
+    <form method="post" action="{% url 'item_up' slug=workspace.slug pk=collection.pk item_pk=item.pk %}">{% csrf_token %}
+      <button type="submit" class="ghost" aria-label="{% blocktranslate with title=item.article.title %}Move up: {{ title }}{% endblocktranslate %}">{% translate "Up" %}</button>
+    </form>
+    <form method="post" action="{% url 'item_down' slug=workspace.slug pk=collection.pk item_pk=item.pk %}">{% csrf_token %}
+      <button type="submit" class="ghost" aria-label="{% blocktranslate with title=item.article.title %}Move down: {{ title }}{% endblocktranslate %}">{% translate "Down" %}</button>
+    </form>
+  </div>
+  {% endif %}
+  <div class="item-body">
+    <h3 class="item-title">{% if item.link %}<a href="{{ item.link }}" rel="noopener noreferrer">{{ item.article.title }}</a>{% else %}{{ item.article.title }}{% endif %}</h3>
+    <p class="item-meta">
+      {% if item.source_label %}<span>{{ item.source_label }}</span>{% endif %}
+      <span>{{ item.article.published_at|date:"j M Y" }}</span>
+    </p>
+    {% if item.client_note %}<p class="note"><b>{% translate "Client note (may go in digests)" %}</b>{{ item.client_note }}</p>{% endif %}
+    {% for comment in item.comments.all %}
+    <div class="comment">
+      <b>{% translate "Internal comment (never emailed)" %}</b>
+      {{ comment.text }}
+      <span class="meta">{{ comment.author_label }}<span class="sep">.</span>{{ comment.created_at|date:"j M Y" }}</span>
+      {% if can_edit and comment.author_id == request.user.pk or is_owner %}
+      <form method="post" action="{% url 'comment_delete' slug=workspace.slug pk=collection.pk item_pk=item.pk comment_pk=comment.pk %}">{% csrf_token %}
+        <button type="submit" class="link-danger">{% translate "Delete comment" %}</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% if can_edit %}
+    <div class="item-actions">
+      <details>
+        <summary>{% translate "Edit note" %}</summary>
+        <form method="post" action="{% url 'item_note' slug=workspace.slug pk=collection.pk item_pk=item.pk %}" class="form-grid">{% csrf_token %}
+          <label class="field"><span class="eyebrow">{% translate "Client note (may go in digests)" %}</span>
+            <textarea name="client_note" rows="2" maxlength="2000">{{ item.client_note }}</textarea></label>
+          <div><button type="submit" class="ghost">{% translate "Save note" %}</button></div>
+        </form>
+      </details>
+      <details>
+        <summary>{% translate "Comment" %}</summary>
+        <form method="post" action="{% url 'comment_add' slug=workspace.slug pk=collection.pk item_pk=item.pk %}" class="form-grid">{% csrf_token %}
+          <label class="field"><span class="eyebrow">{% translate "Internal comment (never emailed)" %}</span>
+            <textarea name="text" rows="2" maxlength="2000" required></textarea></label>
+          <div><button type="submit" class="ghost">{% translate "Add comment" %}</button></div>
+        </form>
+      </details>
+      {% if move_targets %}
+      <form method="post" action="{% url 'item_move' slug=workspace.slug pk=collection.pk item_pk=item.pk %}">{% csrf_token %}
+        <label class="field"><span class="eyebrow">{% translate "Move to..." %}</span>
+          <select name="target" aria-label="{% blocktranslate with title=item.article.title %}Move to another collection: {{ title }}{% endblocktranslate %}">
+            {% for target in move_targets %}<option value="{{ target.pk }}">{{ target.name }}</option>{% endfor %}
+          </select></label>
+        <button type="submit" class="ghost">{% translate "Move" %}</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{% url 'item_remove' slug=workspace.slug pk=collection.pk item_pk=item.pk %}">{% csrf_token %}
+        <button type="submit" class="link-danger">{% translate "Remove" %}</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</li>

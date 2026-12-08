@@ -8,6 +8,7 @@ from django.utils.translation import gettext_lazy as _
 
 from rssphaser.core.fields import ExactCharField
 from rssphaser.filtering.engine import normalized_key
+from rssphaser.sources.content import safe_link
 
 # How long a removed article can be put back before retention deletes the row.
 UNDO_WINDOW = timedelta(days=1)
@@ -137,6 +138,11 @@ class SavedArticle(models.Model):
 
     def __str__(self):
         return f"{self.article} in {self.collection}"
+
+    @property
+    def link(self) -> str:
+        """The article's link if it is a safe http(s) one, else an empty string."""
+        return safe_link(self.article.link)
 
 
 class Comment(models.Model):

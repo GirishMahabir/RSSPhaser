@@ -309,3 +309,14 @@ input[type=checkbox],input[type=radio]{width:17px; height:17px; accent-color:var
   .item{padding:12px; gap:4px 10px}
   .pager{justify-content:center; flex-wrap:wrap}
 }
+
+/* collection items: notes, comments, order buttons and inline forms */
+.note{margin:8px 0 0; padding:8px 12px; border-left:3px solid var(--accent); background:var(--accent-soft); font-size:13.5px; border-radius:0 6px 6px 0}
+.note b,.comment b{font-size:11px; letter-spacing:.1em; text-transform:uppercase; display:block; color:var(--accent-ink)}
+.comment{margin:8px 0 0; padding:8px 12px; border:1px dashed var(--line-strong); background:#fff; font-size:13.5px; border-radius:6px}
+.comment b{color:var(--muted)}
+.order{display:flex; flex-direction:column; gap:4px}
+.item-actions form{display:inline}
+.item-actions details{display:inline-block}
+.item-actions details[open]{display:block; width:100%}
+.item-actions summary{cursor:pointer; padding:5px 11px; font-size:12.5px; border:1px solid var(--line-strong); border-radius:var(--radius); color:var(--ink-soft)}
