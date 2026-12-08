@@ -78,6 +78,12 @@ def add_item(workspace, subscription, name, *, title=None, text="", matched_at=N
     )
 
 
+def run_rules(inbox_item_ids):
+    """`save_by_rules` as the pipeline calls it, with the switch read from the settings."""
+    switch = InstanceSettings.get().collections_enabled
+    return autosave.save_by_rules(inbox_item_ids, collections_enabled=switch)
+
+
 def saved_rows():
     return SavedArticle.objects.filter(via="rule")
 
@@ -153,7 +159,7 @@ def test_rule_respects_source_scope(workspace, collection, subscription):
     wanted = add_item(workspace, subscription, "wanted", title="kernel flaw")
     add_item(workspace, other, "unwanted", title="kernel flaw")
 
-    saved = autosave.save_by_rules(list(InboxItem.objects.values_list("pk", flat=True)))
+    saved = run_rules(list(InboxItem.objects.values_list("pk", flat=True)))
 
     assert saved == 1
     assert saved_rows().get().article_id == wanted.article_id
@@ -164,7 +170,7 @@ def test_scoped_rule_skips_item_whose_subscription_is_gone(workspace, collection
     orphan = add_item(workspace, subscription, "orphan", title="kernel flaw")
     InboxItem.objects.filter(pk=orphan.pk).update(subscription=None)
 
-    assert autosave.save_by_rules([orphan.pk]) == 0
+    assert run_rules([orphan.pk]) == 0
 
 
 def test_unscoped_rule_takes_item_whose_subscription_is_gone(workspace, collection, subscription):
@@ -172,7 +178,7 @@ def test_unscoped_rule_takes_item_whose_subscription_is_gone(workspace, collecti
     orphan = add_item(workspace, subscription, "orphan", title="kernel flaw")
     InboxItem.objects.filter(pk=orphan.pk).update(subscription=None)
 
-    assert autosave.save_by_rules([orphan.pk]) == 1
+    assert run_rules([orphan.pk]) == 1
     assert saved_rows().get().source_label == "example.com"
 
 
@@ -181,7 +187,7 @@ def test_title_only_rule_ignores_body(workspace, collection, subscription):
     body_only = add_item(workspace, subscription, "a", title="Advisory", text="a kernel flaw")
     in_title = add_item(workspace, subscription, "b", title="Kernel flaw", text="")
 
-    assert autosave.save_by_rules([body_only.pk, in_title.pk]) == 1
+    assert run_rules([body_only.pk, in_title.pk]) == 1
     assert saved_rows().get().article_id == in_title.article_id
 
 
@@ -189,14 +195,14 @@ def test_title_and_body_rule_reads_the_body(workspace, collection, subscription)
     make_rule(collection, "kernel")
     body_only = add_item(workspace, subscription, "a", title="Advisory", text="a kernel flaw")
 
-    assert autosave.save_by_rules([body_only.pk]) == 1
+    assert run_rules([body_only.pk]) == 1
 
 
 def test_rule_records_rule_and_terms(workspace, collection, subscription):
     rule = make_rule(collection, "kernel", "flaw")
     item = add_item(workspace, subscription, "x", title="Kernel flaw")
 
-    autosave.save_by_rules([item.pk])
+    run_rules([item.pk])
 
     saved = saved_rows().get()
     assert saved.rule == rule
@@ -207,10 +213,10 @@ def test_rule_records_rule_and_terms(workspace, collection, subscription):
 def test_rule_never_revives_a_removed_item(workspace, collection, subscription):
     make_rule(collection, "kernel")
     item = add_item(workspace, subscription, "x", title="Kernel flaw")
-    autosave.save_by_rules([item.pk])
+    run_rules([item.pk])
     items.remove(saved_rows().get())
 
-    assert autosave.save_by_rules([item.pk]) == 0
+    assert run_rules([item.pk]) == 0
     assert saved_rows().get().removed_at is not None
 
 
@@ -221,18 +227,16 @@ def test_rule_needs_target_in_its_workspace(workspace, collection, subscription)
     AutoSaveRule.objects.filter(pk=rule.pk).update(target=forged)
     item = add_item(workspace, subscription, "x", title="Kernel flaw")
 
-    assert autosave.save_by_rules([item.pk]) == 0
+    assert run_rules([item.pk]) == 0
     assert not SavedArticle.objects.exists()
 
 
-def test_rule_without_target_or_disabled_saves_nothing(workspace, collection, subscription):
-    first = make_rule(collection, "kernel")
-    second = make_rule(collection, "kernel", name="Second")
-    AutoSaveRule.objects.filter(pk=first.pk).update(target=None)
-    autosave.set_enabled(second, False)
+def test_disabled_rule_saves_nothing(workspace, collection, subscription):
+    rule = make_rule(collection, "kernel")
+    autosave.set_enabled(rule, False)
     item = add_item(workspace, subscription, "x", title="Kernel flaw")
 
-    assert autosave.save_by_rules([item.pk]) == 0
+    assert run_rules([item.pk]) == 0
 
 
 def test_rules_off_while_switch_off(workspace, collection, subscription):
@@ -240,7 +244,7 @@ def test_rules_off_while_switch_off(workspace, collection, subscription):
     item = add_item(workspace, subscription, "x", title="Kernel flaw")
     InstanceSettings.objects.update(collections_enabled=False)
 
-    assert autosave.save_by_rules([item.pk]) == 0
+    assert run_rules([item.pk]) == 0
     assert not SavedArticle.objects.exists()
 
 
@@ -295,7 +299,7 @@ def test_create_rule_checks_the_quota(workspace, collection):
 def test_delete_rule_keeps_saved_rows(workspace, collection, subscription):
     rule = make_rule(collection, "kernel")
     item = add_item(workspace, subscription, "x", title="Kernel flaw")
-    autosave.save_by_rules([item.pk])
+    run_rules([item.pk])
 
     autosave.delete_rule(rule)
 
@@ -418,3 +422,32 @@ def test_deleting_a_rules_only_wordlist_disables_it(owner_client, workspace, col
     assert "Reading" in page.content.decode()
     assert AutoSaveRule.objects.get(pk=only.pk).enabled is False
     assert AutoSaveRule.objects.get(pk=paired.pk).enabled is True
+
+
+# Cost of the ingest path
+
+
+def test_no_rules_costs_one_query(workspace, subscription, django_assert_num_queries):
+    item = add_item(workspace, subscription, "x", title="Kernel flaw")
+
+    with django_assert_num_queries(1):
+        autosave.save_by_rules([item.pk], collections_enabled=True)
+
+
+def test_switch_off_costs_no_query(workspace, collection, subscription, django_assert_num_queries):
+    make_rule(collection, "kernel")
+    item = add_item(workspace, subscription, "x", title="Kernel flaw")
+
+    with django_assert_num_queries(0):
+        autosave.save_by_rules([item.pk], collections_enabled=False)
+
+
+def test_deleting_a_collection_deletes_its_rules(workspace, collection):
+    rule = make_rule(collection, "kernel")
+    other_collection = Collection.objects.create(workspace=workspace, name="Other")
+    other_rule = make_rule(other_collection, "kernel", name="Other rule")
+
+    collection.delete()
+
+    assert not AutoSaveRule.objects.filter(pk=rule.pk).exists()
+    assert AutoSaveRule.objects.filter(pk=other_rule.pk).exists()

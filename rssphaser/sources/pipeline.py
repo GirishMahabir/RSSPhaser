@@ -233,7 +233,8 @@ def _store_items(
     new_articles = _create_articles(source, kept, existing, now)
     inbox_ids = _create_inbox_items(source, kept, now)
     _record_matched_events(source, inbox_ids)
-    save_by_rules(list(chain.from_iterable(inbox_ids.values())))
+    new_inbox_ids = list(chain.from_iterable(inbox_ids.values()))
+    save_by_rules(new_inbox_ids, collections_enabled=settings.collections_enabled)
     _mark_backfilled(subscriptions, now)
     return PollOutcome(
         "ok",

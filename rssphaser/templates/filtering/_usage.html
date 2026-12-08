@@ -5,7 +5,7 @@
   <li>{% translate "Source" %} {{ subscription.label }}</li>
   {% endfor %}
   {% for rule in rules %}
-  <li>{% translate "Auto-save rules" %}: {{ rule.name }}{% if rule.target %} → {{ rule.target.name }}{% endif %}</li>
+  <li>{% translate "Auto-save rules" %}: {{ rule.name }} → {{ rule.target.name }}</li>
   {% endfor %}
 </ul>
 {% else %}

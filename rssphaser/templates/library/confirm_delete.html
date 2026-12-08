@@ -15,7 +15,7 @@
   {% else %}
   <p class="empty">{% translate "No auto-save rule saves into this collection." %}</p>
   {% endif %}
-  <p class="hint">{% translate "Deleting removes the collection, its items and its comments. The articles themselves stay. The rules above are switched off." %}</p>
+  <p class="hint">{% translate "Deleting removes the collection, its items and its comments. The articles themselves stay. The rules above are deleted with it." %}</p>
   <form method="post" action="{% url 'collection_delete' slug=workspace.slug pk=collection.pk %}" class="actions">
     {% csrf_token %}
     <button type="submit" class="link-danger">{% translate "Delete collection" %}</button>

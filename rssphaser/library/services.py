@@ -1,4 +1,3 @@
-from django.db import transaction
 from django.db.models import Count, QuerySet
 
 from rssphaser.core.quotas import check_room
@@ -66,8 +65,5 @@ def collection_usage(collection: Collection) -> list[AutoSaveRule]:
 
 
 def delete_collection(collection: Collection) -> None:
-    """Delete the collection. Rules aimed at it are switched off first, because deleting only
-    detaches them (SET_NULL) and a rule without a target must not stay enabled."""
-    with transaction.atomic():
-        AutoSaveRule.objects.filter(target=collection).update(enabled=False)
-        collection.delete()
+    """Delete the collection, with its items, comments and the rules saving into it."""
+    collection.delete()

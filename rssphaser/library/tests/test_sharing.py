@@ -200,7 +200,7 @@ def test_transfer_moves_collection_and_keeps_old_owner_as_editor(
     assert {event.workspace for event in kinds} == {workspace, bob.personal_workspace}
 
 
-def test_transfer_disables_previous_owners_rules(client, owner, workspace, collection, bob):
+def test_transfer_deletes_previous_owners_rules(client, owner, workspace, collection, bob):
     keyword_list = filtering_services.create_list(workspace, "Words")
     rule = AutoSaveRule.objects.create(workspace=workspace, name="R", target=collection)
     rule.keyword_lists.add(keyword_list)
@@ -209,10 +209,8 @@ def test_transfer_disables_previous_owners_rules(client, owner, workspace, colle
 
     transfer_to(client, owner, workspace, collection, bob)
 
-    rule.refresh_from_db()
     other_rule.refresh_from_db()
-    assert rule.enabled is False
-    assert rule.target is None
+    assert not AutoSaveRule.objects.filter(pk=rule.pk).exists()
     assert other_rule.enabled is True
     assert other_rule.target == other
 
@@ -230,8 +228,7 @@ def test_new_owner_neither_sees_nor_toggles_old_owners_rules(
 
     assert "Secret rule" not in page.content.decode()
     assert toggle.status_code == 404
-    rule.refresh_from_db()
-    assert rule.enabled is False
+    assert not AutoSaveRule.objects.filter(pk=rule.pk).exists()
 
 
 def test_failed_email_does_not_undo_the_transfer(

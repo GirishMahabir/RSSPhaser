@@ -83,9 +83,9 @@ class AutoSaveRule(models.Model):
         "accounts.Workspace", on_delete=models.CASCADE, related_name="auto_save_rules"
     )
     name = models.CharField(max_length=120)
-    target = models.ForeignKey(
-        Collection, null=True, on_delete=models.SET_NULL, related_name="auto_save_rules"
-    )
+    # Deleting the collection deletes the rules saving into it: a rule without a target could
+    # be neither seen nor deleted, yet would still count toward the quota.
+    target = models.ForeignKey(Collection, on_delete=models.CASCADE, related_name="auto_save_rules")
     keyword_lists = models.ManyToManyField("filtering.KeywordList", related_name="auto_save_rules")
     # Empty means every source of the workspace.
     subscriptions = models.ManyToManyField(

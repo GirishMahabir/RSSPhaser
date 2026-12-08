@@ -14,7 +14,6 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from rssphaser.articles.models import InboxItem
-from rssphaser.core.models import InstanceSettings
 from rssphaser.core.quotas import check_room
 from rssphaser.filtering.engine import RuleSet, match
 from rssphaser.filtering.services import compile_lists
@@ -96,7 +95,6 @@ def _active_rules_by_workspace(workspace_ids) -> dict[int, list[_ActiveRule]]:
         AutoSaveRule.objects.filter(
             workspace_id__in=workspace_ids,
             enabled=True,
-            target__isnull=False,
             target__workspace_id=F("workspace_id"),
         )
     )
@@ -116,7 +114,7 @@ def _in_scope(active: _ActiveRule, inbox_item: InboxItem) -> bool:
 def _target_is_own(rule: AutoSaveRule) -> bool:
     """Checked at every evaluation, not only when the rule is loaded: a rule must never write
     into another workspace's collection."""
-    return rule.target is not None and rule.target.workspace_id == rule.workspace_id
+    return rule.target.workspace_id == rule.workspace_id
 
 
 def _match_item(active: _ActiveRule, inbox_item: InboxItem):
@@ -155,13 +153,23 @@ def _evaluate(inbox_items, active_by_workspace: dict[int, list[_ActiveRule]]) ->
 
 
 def _loaded(inbox_items: QuerySet[InboxItem]) -> QuerySet[InboxItem]:
-    return inbox_items.select_related("article", "subscription", "workspace")
+    return inbox_items.select_related("article", "subscription")
 
 
-def save_by_rules(inbox_item_ids: list[int]) -> int:
+def _has_rules_for(inbox_item_ids: list[int]) -> bool:
+    """One cheap query: is any of the items' workspaces running an enabled rule? Asked before
+    the items are loaded, because loading them reads every article's full text."""
+    workspaces = InboxItem.objects.filter(pk__in=inbox_item_ids).values("workspace_id")
+    return AutoSaveRule.objects.filter(enabled=True, workspace_id__in=workspaces).exists()
+
+
+def save_by_rules(inbox_item_ids: list[int], *, collections_enabled: bool) -> int:
     """Run the enabled rules over the new inbox items; returns how many rows were newly saved.
-    Does nothing while the collections switch is off."""
-    if not inbox_item_ids or not InstanceSettings.get().collections_enabled:
+    Does nothing while the collections switch is off. The pipeline passes the switch it already
+    read, so a poll never reads the instance settings again."""
+    if not inbox_item_ids or not collections_enabled:
+        return 0
+    if not _has_rules_for(inbox_item_ids):
         return 0
     inbox_items = list(_loaded(InboxItem.objects.filter(pk__in=inbox_item_ids)))
     workspace_ids = {inbox_item.workspace_id for inbox_item in inbox_items}

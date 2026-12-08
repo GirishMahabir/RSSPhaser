@@ -86,9 +86,10 @@ def test_duplicate_and_too_long_names_are_refused(client, owner, workspace, coll
     assert Collection.objects.count() == 1
 
 
-def test_delete_confirmation_lists_rules_and_disables_them(client, owner, workspace, collection):
+def test_delete_confirmation_lists_rules_and_deletes_them(client, owner, workspace, collection):
     rule = AutoSaveRule.objects.create(workspace=workspace, name="Linux items", target=collection)
-    other = AutoSaveRule.objects.create(workspace=workspace, name="Unrelated", target=None)
+    elsewhere = Collection.objects.create(workspace=workspace, name="Elsewhere")
+    other = AutoSaveRule.objects.create(workspace=workspace, name="Unrelated", target=elsewhere)
     sign_in(client, owner)
 
     page = client.get(url("collection_delete", workspace, collection.pk))
@@ -100,10 +101,8 @@ def test_delete_confirmation_lists_rules_and_disables_them(client, owner, worksp
 
     client.post(url("collection_delete", workspace, collection.pk))
 
-    rule.refresh_from_db()
-    other.refresh_from_db()
-    assert (rule.enabled, rule.target) == (False, None)
-    assert other.enabled is True
+    assert not AutoSaveRule.objects.filter(pk=rule.pk).exists()
+    assert AutoSaveRule.objects.filter(pk=other.pk).exists()
 
 
 def test_viewer_and_editor_cannot_rename_or_delete(client, workspace, collection):

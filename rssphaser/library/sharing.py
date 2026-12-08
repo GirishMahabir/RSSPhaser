@@ -92,12 +92,10 @@ def _refuse_name_clash(collection: Collection, target_workspace) -> None:
         )
 
 
-def _detach_rules_of(workspace, collection: Collection) -> None:
+def _delete_rules_of(workspace, collection: Collection) -> None:
     """The old workspace's rules must stop feeding a collection it no longer owns. They are
-    detached too, so the new owner neither sees them nor can switch them back on."""
-    AutoSaveRule.objects.filter(workspace=workspace, target=collection).update(
-        enabled=False, target=None
-    )
+    deleted, not handed over: the new owner's wordlists are their own."""
+    AutoSaveRule.objects.filter(workspace=workspace, target=collection).delete()
 
 
 def _move_collection(collection: Collection, new_owner: User, acting_user: User) -> None:
@@ -110,7 +108,7 @@ def _move_collection(collection: Collection, new_owner: User, acting_user: User)
     CollectionShare.objects.update_or_create(
         collection=collection, user=acting_user, defaults={"role": CollectionShare.Role.EDITOR}
     )
-    _detach_rules_of(old_workspace, collection)
+    _delete_rules_of(old_workspace, collection)
 
 
 def _record_transfer(collection, old_workspace, new_workspace, request) -> None:
