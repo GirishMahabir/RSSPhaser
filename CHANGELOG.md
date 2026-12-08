@@ -75,8 +75,8 @@ For people who use the site.
 - No outbound HTTP proxy support, and no credentials inside feed addresses.
 - DNS lookups are outside the 60-second fetch deadline.
 - Host-specific NAT64 prefixes are not detected by the private-address check.
-- Behind a reverse proxy the sign-in library's per-address limit and session list use the
-  proxy's address.
+- Behind a reverse proxy the sign-in library sees every visitor as the proxy's address, so 10
+  failed sign-ins a minute from anyone make sign-in fail for everyone for that minute.
 - Deleting a user is not recorded in the audit log.
 
 Details and workarounds: [operator guide](docs/OPERATIONS_V2.md#limits-to-know-about).

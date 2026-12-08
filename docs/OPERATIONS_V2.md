@@ -54,8 +54,10 @@ guide: [OPERATIONS_V1.md](OPERATIONS_V1.md).
 
    Not run here. [.env.v2.example](../.env.v2.example) has one comment per variable.
 2. Set at least `SECRET_KEY`, `PUBLIC_BASE_URL`, `DB_PASSWORD` and the first administrator
-   (`ADMIN_USER`, `ADMIN_EMAIL`, and one of `ADMIN_PASSWORD`, `ADMIN_PASSWORD_FILE` or
-   `ADMIN_PASSWORD_HASH`).
+   (`ADMIN_USER`, one of `ADMIN_PASSWORD`, `ADMIN_PASSWORD_FILE` or
+   `ADMIN_PASSWORD_HASH`), and `ADMIN_EMAIL`. The bootstrap accepts an empty
+   `ADMIN_EMAIL`, but it is recommended: alerts and password reset need an email address on the
+   account.
    - Start-up refuses the example `SECRET_KEY`, the example `DB_PASSWORD` and the example
      administrator password.
    - `SECRET_KEY` must be at least 50 characters. Generate one with
@@ -212,7 +214,8 @@ Nothing else needs a backup: the containers hold no other data.
     `mariadb-dump --single-transaction --routines`, so the site keeps working during a backup.
   - Dumps are mode 0600 (readable only by the owner), because they hold every user's data.
   - The newest **14** dumps are kept; older ones are deleted after each successful backup.
-    That is 14 days only if every day succeeds.
+    That is 14 days only if every day succeeds. A manual `backup once` run counts toward the
+    14 like any other dump (the script keeps the newest 14 files of any origin).
   - `last-success` and `last-failure`: one line each, `<UTC time> <reason>` (reasons:
     `wrote <file name>` or `mariadb-dump failed`). They are mode 0644, so the `web` and
     `scheduler` containers can read them, and are never deleted. Compare the two times to
@@ -301,7 +304,12 @@ Only after a successful rehearsal. All commands **not run here**.
 
    ```bash
    docker compose --env-file .env.v2 -f compose.v2.yml stop web scheduler
+   docker compose --env-file .env.v2 -f compose.v2.yml --profile backup stop backup
    ```
+
+   The `backup` service is part of the `backup` profile, so the profile flag is needed to name
+   it. Stopping it keeps the scheduled 02:15 UTC dump from running during the restore and
+   counting a half-loaded database as a backup.
 
 2. Take one more backup first if the database still works
    (`... --profile backup run --rm backup once`), so the current state is not lost.
@@ -313,9 +321,10 @@ Only after a successful rehearsal. All commands **not run here**.
    was older than the code:
 
    ```bash
-   docker compose --env-file .env.v2 -f compose.v2.yml up -d
+   docker compose --env-file .env.v2 -f compose.v2.yml --profile backup up -d
    ```
 
+   The profile flag starts `backup` again; without it only the other services start.
 5. Open `/admin/health/` and check the scheduler, then sign in and look at an inbox.
 6. A restore puts back the old data, including feed links that were revoked after the dump.
    Revoke them again if needed.
@@ -421,7 +430,8 @@ rebuild therefore uses the same base image until someone updates the digest.
 
 - `/metrics` exists only when `METRICS_TOKEN` (or `METRICS_TOKEN_FILE`) is set. Without it,
   every request to `/metrics` gets the normal "page not found" (404), so the page cannot be
-  detected. Wrong tokens, wrong methods and a missing header get the same 404.
+  detected. Without a valid token, wrong tokens, any method and a missing header get the same 404. With a
+  valid token, only GET and HEAD are served; other methods get 405.
 - Callers send `Authorization: Bearer <token>`. Use a long random token.
 - The values (read from the database at each scrape): `rssphaser_sources_total`,
   `rssphaser_sources_failing`, `rssphaser_inbox_items_total`, `rssphaser_users_active_total`,
@@ -499,13 +509,19 @@ rebuild therefore uses the same base image until someone updates the digest.
   addresses into IPv6) is not recognised, so the address check cannot see the IPv4 address
   inside it. Do not run the scheduler on such a network without other controls.
 - **One scheduler.** Run one `scheduler` container.
-- **The sign-in library ignores the forwarded address.** RSSPhaser's own audit log and
-  throttles use the client address as described above, but the sign-in library (allauth) reads
-  the connection address. `rssphaser/settings.py` does not set `ALLAUTH_TRUSTED_PROXY_COUNT`.
-  Behind a reverse proxy this means that library's per-address limit on failed sign-ins (10 a
-  minute) counts every visitor together, as one address (the proxy's), and its session list
-  records the proxy's address. The per-account limit (5 per 5 minutes per login name) is not
-  affected. Read from the code, **not tested** with a proxy.
+- **The sign-in library ignores the forwarded address, which can lock everyone out.**
+  RSSPhaser's own audit log and throttles use the client address as described above, but the
+  sign-in library (allauth) reads the connection address. `rssphaser/settings.py` does not set
+  `ALLAUTH_TRUSTED_PROXY_COUNT` (allauth's default is 0). Behind a reverse proxy, allauth
+  therefore sees every visitor as the proxy's address:
+  - `login_failed` allows 10 failed sign-ins a minute per address (`10/m/ip,5/5m/key` in
+    `settings.py`). Ten failed attempts a minute from **anyone** make sign-in fail for
+    **everyone** for the rest of that minute, and an attacker can repeat that every minute.
+  - `reset_password` allows 20 requests a minute per address (`20/m/ip,5/m/key`); it is shared
+    the same way.
+  - The per-account parts (5 per 5 minutes per login name; 5 a minute per email address) are
+    not affected, and the session list records the proxy's address.
+  - Read from the code, **not tested** with a proxy.
 - Quotas, retention and polling intervals are set in the admin's instance settings (see the
   [administrator guide](ADMIN_GUIDE.md#instance-settings)).
 

@@ -94,7 +94,8 @@ personal workspace with everything in it (subscriptions, wordlists, inbox, feed 
 be undone except from a backup. The audit log keeps its entries about the user: they name the
 person by the username they had at the time. (The code has an action name for deletions,
 `user_deleted`, but nothing writes it yet, so deleting a user is **not** recorded in the audit
-log; see the concerns in the task report.)
+log; this is listed under remaining risks in the
+[threat model](security/threat-model.md#remaining-risks).)
 
 Changing a user's email address on their page replaces the address that they sign in and reset
 their password with; the new address counts as verified because you entered it.
