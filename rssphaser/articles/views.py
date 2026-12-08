@@ -15,10 +15,10 @@ from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.articles import services
 from rssphaser.articles.forms import InboxFilterForm
 from rssphaser.core.models import InstanceSettings
+from rssphaser.core.view_helpers import report_invalid
 from rssphaser.library import items as library_items
 from rssphaser.library.forms import NoteForm
 from rssphaser.library.permissions import collections_for
-from rssphaser.library.view_helpers import report_invalid
 from rssphaser.sources.content import safe_link
 
 PAGE_SIZE = 50

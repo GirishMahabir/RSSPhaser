@@ -9,9 +9,10 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from rssphaser.core.throttle import SHARE, throttled
+from rssphaser.core.view_helpers import report_invalid
 from rssphaser.library import sharing
 from rssphaser.library.forms import ShareForm, ShareRoleForm, TransferForm
-from rssphaser.library.view_helpers import back_to, load_collection, render_detail, report_invalid
+from rssphaser.library.view_helpers import back_to, load_collection, render_detail
 
 
 def _back_to_share(slug, pk):

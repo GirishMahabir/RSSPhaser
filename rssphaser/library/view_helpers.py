@@ -1,7 +1,6 @@
 """What the collection views share: loading a collection with the viewer's access, rendering
 the detail page with all its sections, redirecting back to one, and reporting errors."""
 
-from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
@@ -38,19 +37,6 @@ def back_to(slug, pk, section, undo_pk=None):
     if undo_pk is not None:
         address += f"?undo={undo_pk}"
     return redirect(f"{address}#{section}")
-
-
-def report_invalid(request, form) -> None:
-    """Show every error of an invalid form as an error message."""
-    for errors in form.errors.values():
-        for error in errors:
-            messages.error(request, error)
-
-
-def report_refused(request, error) -> None:
-    """Show why a service refused (its ValidationError) as an error message."""
-    for message in error.messages:
-        messages.error(request, message)
 
 
 def _removed_item_to_undo(request, collection) -> SavedArticle | None:

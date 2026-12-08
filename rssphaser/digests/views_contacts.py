@@ -5,11 +5,11 @@ from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods
 
+from rssphaser.core.view_helpers import report_refused
 from rssphaser.digests import contacts
 from rssphaser.digests.forms import ContactForm
 from rssphaser.digests.permissions import contact_or_404
 from rssphaser.digests.view_helpers import NAV_SECTION, load_workspace
-from rssphaser.library.view_helpers import report_refused
 
 
 def _render_list(request, workspace, form):

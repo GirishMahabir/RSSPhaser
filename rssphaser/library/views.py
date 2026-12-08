@@ -6,15 +6,11 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods, require_POST
 
 from rssphaser.accounts.permissions import workspace_role_or_404
+from rssphaser.core.view_helpers import report_refused
 from rssphaser.library import services
 from rssphaser.library.forms import CollectionForm
 from rssphaser.library.permissions import can_create_collections, collections_enabled_or_404
-from rssphaser.library.view_helpers import (
-    NAV_SECTION,
-    load_collection,
-    render_detail,
-    report_refused,
-)
+from rssphaser.library.view_helpers import NAV_SECTION, load_collection, render_detail
 
 
 def _list_context(membership, form) -> dict:

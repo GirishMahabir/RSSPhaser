@@ -9,11 +9,12 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from rssphaser.core.throttle import ADD_BY_LINK, throttled
+from rssphaser.core.view_helpers import report_invalid
 from rssphaser.library import by_link, items
 from rssphaser.library.forms import AddLinkForm, CommentForm, MoveForm, NoteForm
 from rssphaser.library.models import Comment, SavedArticle
 from rssphaser.library.permissions import collections_for
-from rssphaser.library.view_helpers import back_to, load_collection, render_detail, report_invalid
+from rssphaser.library.view_helpers import back_to, load_collection, render_detail
 from rssphaser.sources.content import link_host
 
 

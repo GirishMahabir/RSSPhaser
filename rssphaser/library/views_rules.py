@@ -10,9 +10,10 @@ from django.utils.translation import ngettext
 from django.views.decorators.http import require_POST
 
 from rssphaser.core.throttle import APPLY_RULE, throttled
+from rssphaser.core.view_helpers import report_refused
 from rssphaser.library import autosave
 from rssphaser.library.forms import RuleForm
-from rssphaser.library.view_helpers import back_to, load_collection, render_detail, report_refused
+from rssphaser.library.view_helpers import back_to, load_collection, render_detail
 
 
 def _back_to_rules(slug, pk):
