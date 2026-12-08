@@ -489,6 +489,9 @@ rebuild therefore uses the same base image until someone updates the digest.
   for a human-friendly format; `LOG_LEVEL` sets the level, default INFO). Read them with
   `docker compose --env-file .env.v2 -f compose.v2.yml logs web` (not run here).
 - Each web request has an `X-Request-ID`; the same value is in the log lines of that request.
+- gunicorn's own lines (the access log and its start-up and error messages) are **plain text,
+  not JSON**, so the standard output mixes the two. Each access line ends with the request's
+  `X-Request-ID`, so you can find the application's JSON lines for it (`request_id`).
 - Secrets that sit in a URL path are hidden in the application log and in gunicorn's access
   log: feed tokens (`/f/<token>/`), password-reset and invitation keys
   (`/accounts/password/reset/key/<key>/`) and email-confirmation keys

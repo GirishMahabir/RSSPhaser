@@ -41,7 +41,7 @@ For people who run and manage an instance.
   `BACKUP_STATUS_DIR=/backups`.
 - Hardened containers: read-only file system, no extra privileges, no Linux capabilities,
   process and memory limits, images pinned by digest.
-- JSON log lines with a request identifier; feed tokens and account keys in addresses are hidden in logs.
+- JSON log lines with a request identifier (gunicorn's access lines are text and end with it); feed tokens and account keys in addresses are hidden in logs.
 - New guides and examples: operator guide, administrator guide, privacy data map, nginx example
   with a maintenance page, and a documented `.env.v2.example`.
 

@@ -1,10 +1,15 @@
+import json
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 from gunicorn.config import Config
+from gunicorn.glogging import SafeAtoms
 
-from rssphaser.core.gunicorn_logging import RedactingLogger
+from rssphaser.core.gunicorn_logging import ACCESS_LOG_FORMAT, RedactingLogger
 from rssphaser.core.redaction import redact
+
+DOCKERFILE = Path(__file__).resolve().parents[3] / "Dockerfile.v2"
 
 
 def test_redact_replaces_token():
@@ -26,14 +31,14 @@ def test_redact_hides_email_confirmation_keys():
     assert redact(path) == "/accounts/confirm-email/[redacted]/"
 
 
-def _atoms_for(path):
+def _atoms_for(path, headers=()):
     environ = {
         "REQUEST_METHOD": "GET",
         "RAW_URI": path,
         "PATH_INFO": path,
         "SERVER_PROTOCOL": "HTTP/1.1",
     }
-    response = SimpleNamespace(status="200 OK", headers=[], sent=10)
+    response = SimpleNamespace(status="200 OK", headers=list(headers), sent=10)
     return RedactingLogger(Config()).atoms(response, [], environ, timedelta(seconds=1))
 
 
@@ -49,3 +54,17 @@ def test_access_log_atoms_redact_reset_and_confirmation_keys():
     assert "4d5e6f" not in reset["r"]
     confirm = _atoms_for("/accounts/confirm-email/MQ:1tABcd:Zx9/")
     assert "Zx9" not in confirm["r"]
+
+
+def test_access_log_line_carries_the_request_id():
+    atoms = _atoms_for("/inbox/", headers=[("X-Request-ID", "req-42")])
+    line = ACCESS_LOG_FORMAT % SafeAtoms(atoms)
+    assert line.endswith(" req-42")
+
+
+def test_the_image_starts_gunicorn_with_that_access_log_format():
+    command_line = next(
+        line for line in DOCKERFILE.read_text().splitlines() if line.startswith("CMD ")
+    )
+    arguments = json.loads(command_line.removeprefix("CMD "))
+    assert arguments[arguments.index("--access-logformat") + 1] == ACCESS_LOG_FORMAT
