@@ -228,7 +228,7 @@ An owner can add rules under **Auto-save rules** in the collection.
 - The shared collection shows under **Shared with you** in the other person's list. Sharing does
   not send an email. It is written to the audit log.
 - **Hand over ownership** gives the collection to someone it is shared with. It moves into their
-  personal workspace, you stay an **Editor**, your rules for it are switched off and detached,
+  personal workspace, you stay an **Editor**, your auto-save rules for it are deleted,
   and both of you get an email. The new owner cannot already have a collection of that name.
 - A collection owned by a personal workspace goes away with the user: an administrator cannot
   delete an account that still owns collections. Hand them over or delete them first.

@@ -236,6 +236,25 @@ def test_move_when_target_already_has_article(owner, workspace, collection, sour
     assert titles(collection) == []
 
 
+def test_move_message_warns_when_the_copy_already_there_wins(
+    client, owner, workspace, collection, source
+):
+    saved = save(collection, source, "one")
+    target = Collection.objects.create(workspace=workspace, name="Archive")
+    items.save_article(target, saved.article, via="manual")
+    other = save(collection, source, "two")
+    client.force_login(owner)
+
+    onto_copy = client.post(item_url("item_move", collection, saved), {"target": target.pk})
+    plain = client.post(item_url("item_move", collection, other), {"target": target.pk})
+    shown = [str(message) for message in client.get(detail_url(collection)).context["messages"]]
+
+    assert onto_copy.status_code == plain.status_code == 302
+    assert len(shown) == 2
+    assert "note and comments of this copy are removed" in shown[0]
+    assert "removed" not in shown[1]
+
+
 def test_move_to_empty_target_keeps_comments(owner, workspace, collection, source):
     saved = save(collection, source, "one")
     save(collection, source, "two")

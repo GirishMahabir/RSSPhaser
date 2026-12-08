@@ -222,10 +222,11 @@ def undo_remove(saved: SavedArticle) -> bool:
     return True
 
 
-def move_to(saved: SavedArticle, target) -> None:
-    """Move the article to another collection. Without a row there yet, this row goes over
-    (comments with it) to the end; with one, that row is revived if removed and this row is
-    soft-removed, so nothing is duplicated."""
+def move_to(saved: SavedArticle, target) -> bool:
+    """Move the article to another collection; True when the target already held a copy.
+    Without a row there yet, this row goes over (comments with it) to the end; with one, that
+    row is revived if removed and this row is soft-removed, so nothing is duplicated, and this
+    row's note and comments are lost to the retention clean-up."""
     with transaction.atomic():
         existing = SavedArticle.objects.filter(collection=target, article_id=saved.article_id)
         twin = existing.first()
@@ -233,12 +234,13 @@ def move_to(saved: SavedArticle, target) -> None:
             saved.collection = target
             saved.position = next_position(target)
             saved.save(update_fields=["collection", "position"])
-            return
+            return False
         if twin.removed_at is not None:
             twin.removed_at = None
             twin.position = next_position(target)
             twin.save(update_fields=["removed_at", "position"])
         remove(saved)
+        return True
 
 
 def add_comment(saved: SavedArticle, author, text: str) -> Comment:

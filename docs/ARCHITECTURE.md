@@ -40,6 +40,13 @@ Direction of use: `sources` builds on `articles`, `filtering` and `core`; `artic
 and `legacy_v1` build on `sources` services where they need them. The import reuses the
 pipeline's article helpers and the source services instead of copying them.
 
+`library` builds on `sources`, `articles`, `filtering` and `core`, and is used by `sources` (the
+pipeline runs `library.autosave.save_by_rules`; retention reads `library.models`) and by `articles`
+(the inbox saves through `library.items` and its forms, permissions and view helpers). The
+packages depend on each other, but no module imports in a circle: `library` must never import
+`sources.pipeline`, `sources.retention` or `articles.services` and `articles.views`, which import
+`library`.
+
 ## The library app
 
 Models: `Collection` (owned by a workspace), `CollectionShare` (a user and a role, viewer or
@@ -54,8 +61,8 @@ reach it) and `AutoSaveRule`.
 | `items.py` | `save_article`, the one save path for manual saves, rules and links (position, revival, the `article.saved` event); notes, order, soft remove and undo (`UNDO_WINDOW`, one day), move, comments. `live()` is the one definition of "not removed". |
 | `by_link.py` | Fetches one page through the safe HTTP client (`make_client`) and stores it as an article of one instance-wide source of kind `link` that no subscription uses, so it is never polled. |
 | `autosave.py` | Creates rules and evaluates them: `save_by_rules` is called by `sources/pipeline.py` inside the poll's transaction; `apply_to_recent` runs one rule over 7 days. |
-| `sharing.py` | Share, change role, unshare and transfer. All four are audit actions; a transfer also emails both users after the commit and detaches the old owner's rules. |
-| `views*.py`, `forms.py`, `urls.py` | Thin views under `w/<slug>/collections/`; templates in `templates/library/`. |
+| `sharing.py` | Share, change role, unshare and transfer. All four are audit actions; a transfer also emails both users after the commit and deletes the old owner's rules for the collection. Only an owner of the collection reaches these. |
+| `views*.py`, `view_helpers.py`, `forms.py`, `urls.py` | Thin views under `w/<slug>/collections/`; `view_helpers.py` holds what they share (load a collection with the viewer's access, render the detail page, redirect to a section, report errors). Templates are in `templates/library/`. |
 
 Rules of the design:
 

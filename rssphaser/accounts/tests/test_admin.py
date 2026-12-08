@@ -1,6 +1,8 @@
 import pytest
 from allauth.account.models import EmailAddress
 from allauth.account.utils import filter_users_by_email
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
@@ -248,7 +250,7 @@ def test_user_owning_collections_cannot_be_deleted(admin_client, django_user_mod
     assert admin_client.post(delete_url, {"post": "yes"}).status_code == 403
     assert User.objects.filter(pk=user.pk).exists()
     change = admin_client.get(reverse("admin:accounts_user_change", args=[user.pk]))
-    assert "Transfer or delete this user&#x27;s 2 collections" in change.content.decode()
+    assert "2 collections before deleting the account" in change.content.decode()
 
 
 def test_user_without_collections_still_deletable(admin_client, django_user_model):
@@ -262,3 +264,14 @@ def test_user_without_collections_still_deletable(admin_client, django_user_mode
 def test_user_list_has_no_bulk_delete(admin_client):
     users = admin_client.get(reverse("admin:accounts_user_changelist")).content.decode()
     assert 'value="delete_selected"' not in users
+
+
+def test_change_page_counts_owned_collections_once(admin_client, django_user_model):
+    user = django_user_model.objects.create_user("keeper")
+    _owning_collections(user)
+
+    with CaptureQueriesContext(connection) as queries:
+        admin_client.get(reverse("admin:accounts_user_change", args=[user.pk]))
+
+    counts = [query for query in queries if "library_collection" in query["sql"]]
+    assert len(counts) == 1

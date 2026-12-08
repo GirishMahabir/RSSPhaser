@@ -104,9 +104,9 @@ be undone except from a backup. The list has no bulk delete action, so each user
 their own page. **A user whose personal workspace owns collections cannot be deleted**: the page
 says "Transfer or delete this user's N collections before deleting the account", and the delete
 page answers 403. Ask the user to hand the collections over or delete them (see
-[Collections](#collections)); then delete the account. The audit log keeps its entries about the user: they name the
-person by the username they had at the time, and each deletion is itself written to the audit log
-(`user_deleted`, with you as the actor and the username as the target).
+[Collections](#collections)); then delete the account. The audit log keeps its entries about the
+user: they name the person by the username they had at the time, and each deletion is itself
+written to the audit log (`user_deleted`, with you as the actor and the username as the target).
 
 Changing a user's email address on their page replaces the address that they sign in and reset
 their password with; the new address counts as verified because you entered it.
@@ -152,13 +152,14 @@ Limits that stop one account using up the instance. Set in **Instance settings**
 
 ## Collections
 
-- The feature is **off by default**. Tick **Collections** under Instance settings, **Features**,
+- The feature is **off by default**. Tick **Collections enabled** under Instance settings, **Features**,
   to turn it on. While it is off, every collection address answers "not found", the menu entry
   and the inbox save controls are hidden, and auto-save rules are not evaluated.
 - Two quotas apply per workspace (see Quotas): collections (100) and auto-save rules (50).
-- Users share collections with other active users and hand them over themselves. You cannot see
+- Collection owners share collections with other active users and hand them over. You cannot see
   collection content in the admin, and there is no admin page for it. Sharing, role changes,
   unsharing and handing over are written to the audit log.
+- Deleting or handing over a collection also deletes the auto-save rules that save into it.
 - Deleting a user is refused while their personal workspace owns collections (see
   [Deactivating and reactivating users](#deactivating-and-reactivating-users)). Deactivating is
   not affected.
@@ -183,9 +184,9 @@ Admin, **Instance settings** (one row; it cannot be added or deleted). Groups an
 - **Security**: "Require second factor". Administrators always need one; tick this to ask it of
   every user. Users without one are then sent to set it up at their next page.
 - **Features**: turn the RSS source type on or off (default on) and the GitHub advisories
-  source type on or off (default off); **Collections** on or off (default **off**); and the "legacy feed user" (the user whose personal
-  workspace the old `/feed.xml` address serves; the address answers 404 when none is set or that
-  user is inactive).
+  source type on or off (default off); **Collections enabled** on or off (default **off**); and
+  the "legacy feed user" (the user whose personal workspace the old `/feed.xml` address serves;
+  the address answers 404 when none is set or that user is inactive).
 - **Scheduler**: the last heartbeat time, read-only.
 
 Saving writes an audit entry that lists the **names** of the fields you changed, not their
@@ -201,14 +202,18 @@ values.
 
 - **Instance health** is at `/admin/health/` and is linked from the Instance settings page.
 - It shows: scheduler status and last heartbeat (stale after 180 seconds), the process holding
-  the scheduler lease, the last poll, the number of sources; **failing sources** (5 or more failed
+  the scheduler lease, the last poll, the number of sources (this includes the source that holds
+  articles added by link, see below); **failing sources** (5 or more failed
   polls in a row, with the last error); whether polling is overdue; whether backups are
   working, with the last success and failure; and whether email is configured.
 - The alert emails come from the same report. Read what each one means and what to do in the
   [operator guide](OPERATIONS_V2.md#alerts).
 - Under **Sources** in the admin you can open any source (address with passwords hidden) and
   delete a broken one. Sources are shared between workspaces; deleting one removes it for every
-  subscriber.
+  subscriber. A source with saved articles cannot be deleted: a collection holds them, so Django
+  answers with its "protected objects" page and lists them. The articles added by link all belong
+  to one source of kind `link` with no address; it appears in this list, counts in the health
+  page's number of sources, and is never polled.
 
 ## The audit log
 
@@ -220,8 +225,11 @@ values.
   `TRUST_PROXY_HEADERS` in the [operator guide](OPERATIONS_V2.md#client-addresses-and-trust_proxy_headers)).
   It is personal data and is deleted with the entry.
 - Actions recorded: sign in, failed sign in, sign out, password change and reset, email change,
-  second factor added, removed and failed (a wrong code, without the code), recovery code used, user invited, invitation link created, deactivated, reactivated, deleted and role changed,
-  instance settings changed, feed link created and revoked, data exported, test email sent, collection shared, share role changed, collection unshared and collection handed over.
+  second factor added, removed and failed (a wrong code, without the code), recovery code used,
+  user invited, invitation link created, deactivated, reactivated, deleted and role changed,
+  instance settings changed, feed link created and revoked, data exported, test email sent,
+  collection shared, share role changed, collection unshared and collection handed over. A
+  collection is named by its number there, not by its name.
 - A failed sign-in for a name that is not an account records no name, so typed passwords or
   mistyped names never end up in the log. Details never hold secrets or workspace content.
 - Kept 365 days by default (see Retention above).

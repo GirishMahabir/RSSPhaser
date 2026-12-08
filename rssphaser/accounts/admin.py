@@ -29,9 +29,14 @@ def _is_requester(request, user):
     return user.pk == request.user.pk
 
 
-def _owned_collection_count(user):
-    """The collections of the user's personal workspace: what deleting the account would take."""
-    return Collection.objects.filter(workspace__personal_owner=user).count()
+def _owned_collection_count(user) -> int:
+    """The collections of the user's personal workspace: what deleting the account would take.
+    Counted once per user object: the change page asks for it several times."""
+    if not hasattr(user, "owned_collection_count"):
+        user.owned_collection_count = Collection.objects.filter(
+            workspace__personal_owner=user
+        ).count()
+    return user.owned_collection_count
 
 
 @admin.register(User)

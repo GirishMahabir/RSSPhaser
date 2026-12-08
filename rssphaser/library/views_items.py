@@ -94,8 +94,15 @@ def item_move(request, slug, pk, item_pk):
     if not form.is_valid():
         raise Http404  # a target the user cannot edit looks the same as one that does not exist
     target = form.cleaned_data["target"]
-    items.move_to(saved, target)
-    messages.success(request, _('Moved to "%(name)s".') % {"name": target.name})
+    had_copy = items.move_to(saved, target)
+    if had_copy:
+        message = _(
+            'Moved to "%(name)s". The collection already held this article, so its own note and '
+            "comments stay and the note and comments of this copy are removed."
+        )
+    else:
+        message = _('Moved to "%(name)s".')
+    messages.success(request, message % {"name": target.name})
     return _back_to_items(slug, pk)
 
 
