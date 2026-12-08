@@ -317,3 +317,11 @@ def test_every_registered_job_refreshes_connections(monkeypatch):
         calls.clear()
         job.func(*job.args, **job.kwargs)
         assert calls == ["close", job.id, "close"]
+
+
+def test_fetch_workers_defaults_and_reads_the_environment(monkeypatch):
+    monkeypatch.delenv("FETCH_WORKERS", raising=False)
+    assert scheduler.fetch_workers() == scheduler.DEFAULT_FETCH_WORKERS == 5
+
+    monkeypatch.setenv("FETCH_WORKERS", "8")
+    assert scheduler.fetch_workers() == 8

@@ -10,6 +10,7 @@ from django.db import close_old_connections, connections
 from django.db.models import F, Q
 from django.utils import timezone
 
+from rssphaser.core.env import Env
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.services import acquire_lease, release_lease
 from rssphaser.sources.adapters import switched_off_kinds
@@ -22,6 +23,12 @@ SCHEDULER_JOB = {"job": "scheduler"}
 
 LEASE_NAME = "scheduler"
 LEASE_TTL_SECONDS = 90
+DEFAULT_FETCH_WORKERS = 5
+
+
+def fetch_workers() -> int:
+    """How many sources are fetched at once; the scheduler and the load-test benchmark agree."""
+    return Env().int("FETCH_WORKERS", DEFAULT_FETCH_WORKERS)
 
 
 def close_connections() -> None:

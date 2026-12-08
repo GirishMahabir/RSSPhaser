@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "rssphaser.articles",
     "rssphaser.feeds",
     "rssphaser.legacy_v1",
+    "rssphaser.loadtest",
 ]
 
 MIDDLEWARE = [

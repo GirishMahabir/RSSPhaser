@@ -12,13 +12,11 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand
 
 from rssphaser.core import alerts
-from rssphaser.core.env import Env
 from rssphaser.sources import retention
-from rssphaser.sources.scheduler import Runner, with_fresh_connections
+from rssphaser.sources.scheduler import Runner, fetch_workers, with_fresh_connections
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_FETCH_WORKERS = 5
 JOB_OPTIONS = {"max_instances": 1, "coalesce": True}
 
 
@@ -27,9 +25,9 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         holder = f"{socket.gethostname()}:{os.getpid()}"
-        fetch_workers = Env().int("FETCH_WORKERS", DEFAULT_FETCH_WORKERS)
-        logger.info("Scheduler started; holder=%s, fetch workers=%s", holder, fetch_workers)
-        runner = Runner(holder, fetch_workers=fetch_workers)
+        workers = fetch_workers()
+        logger.info("Scheduler started; holder=%s, fetch workers=%s", holder, workers)
+        runner = Runner(holder, fetch_workers=workers)
         scheduler = build_scheduler(runner)
         stop_on_signal(scheduler, runner)
         scheduler.start()
