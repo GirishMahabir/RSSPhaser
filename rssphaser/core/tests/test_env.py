@@ -7,6 +7,7 @@ from rssphaser.core.env import (
     database_config,
     mailers_config,
     public_url_parts,
+    v1_database_config,
     validate_secret_key,
 )
 
@@ -125,3 +126,56 @@ def test_secret_list_reads_variable_or_file(tmp_path):
     assert Env({}).secret_list("K") == []
     with pytest.raises(ImproperlyConfigured):
         Env({"K": "a", "K_FILE": str(f)}).secret_list("K")
+
+
+def test_v1_database_config_is_empty_without_a_name():
+    assert v1_database_config(Env({"DB_ENGINE": "mariadb", "DB_NAME": "n"})) == {}
+
+
+def test_v1_database_config_defaults_to_the_v2_server_but_not_its_name():
+    env = Env(
+        {"DB_HOST": "db", "DB_NAME": "v2", "DB_USER": "u", "DB_PASSWORD": "p", "V1_DB_NAME": "old"}
+    )
+    cfg = v1_database_config(env)["v1"]
+    assert cfg["ENGINE"] == "django.db.backends.mysql"
+    assert (cfg["NAME"], cfg["HOST"], cfg["USER"], cfg["PASSWORD"], cfg["PORT"]) == (
+        "old",
+        "db",
+        "u",
+        "p",
+        "3306",
+    )
+
+
+def test_v1_database_config_own_values_win_and_read_the_password_file(tmp_path):
+    secret = tmp_path / "pw"
+    secret.write_text("filepw\n")
+    env = Env(
+        {
+            "DB_HOST": "db",
+            "DB_USER": "u",
+            "DB_PASSWORD": "p",
+            "V1_DB_NAME": "old",
+            "V1_DB_HOST": "other",
+            "V1_DB_PORT": "3307",
+            "V1_DB_USER": "r",
+            "V1_DB_PASSWORD_FILE": str(secret),
+        }
+    )
+    cfg = v1_database_config(env)["v1"]
+    assert (cfg["HOST"], cfg["PORT"], cfg["USER"], cfg["PASSWORD"]) == (
+        "other",
+        "3307",
+        "r",
+        "filepw",
+    )
+
+
+def test_v1_database_config_sqlite_is_for_tests():
+    env = Env({"V1_DB_NAME": "x.sqlite3", "V1_DB_ENGINE": "sqlite"})
+    assert v1_database_config(env)["v1"]["ENGINE"] == "django.db.backends.sqlite3"
+
+
+def test_v1_database_config_rejects_other_engines():
+    with pytest.raises(ImproperlyConfigured):
+        v1_database_config(Env({"V1_DB_NAME": "x", "V1_DB_ENGINE": "postgresql"}))

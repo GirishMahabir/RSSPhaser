@@ -13,6 +13,7 @@ from rssphaser.core.env import (
     mailers_config,
     public_url_parts,
     refuse_example,
+    v1_database_config,
     validate_secret_key,
 )
 
@@ -68,6 +69,7 @@ INSTALLED_APPS = [
     "rssphaser.sources",
     "rssphaser.articles",
     "rssphaser.feeds",
+    "rssphaser.legacy_v1",
 ]
 
 MIDDLEWARE = [
@@ -128,6 +130,9 @@ else:
     DATABASES = database_config(env)
     if not DEBUG:
         refuse_example("DB_PASSWORD", DATABASES["default"].get("PASSWORD"), EXAMPLE_DB_PASSWORDS)
+    DATABASES.update(v1_database_config(env))
+# Sends the v1 models to the "v1" alias, read-only, and keeps them out of every migration.
+DATABASE_ROUTERS = ["rssphaser.legacy_v1.router.V1Router"]
 
 CACHES = {
     "default": {

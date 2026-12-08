@@ -12,6 +12,9 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-" + "x" * 48)
 os.environ.setdefault("DB_ENGINE", "sqlite")
 os.environ.setdefault("PUBLIC_BASE_URL", "http://testserver")
 os.environ.setdefault("STATIC_MANIFEST", "0")
+# Every test leg reads a v1 database from a throwaway in-memory SQLite, whatever DB_ENGINE is.
+os.environ.setdefault("V1_DB_NAME", ":memory:")
+os.environ.setdefault("V1_DB_ENGINE", "sqlite")
 
 
 def pytest_configure(config):

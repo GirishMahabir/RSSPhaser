@@ -110,19 +110,67 @@ def database_config(env):
         raise ImproperlyConfigured(
             f"DB_ENGINE must be mariadb, postgresql or sqlite, not {engine!r}"
         )
-    config = {
-        "ENGINE": backend,
-        "NAME": env.str("DB_NAME"),
-        "USER": env.str("DB_USER"),
-        "PASSWORD": env.secret("DB_PASSWORD"),
-        "HOST": env.str("DB_HOST"),
-        "PORT": env.str("DB_PORT", port),
-        "CONN_MAX_AGE": 60,
-        "CONN_HEALTH_CHECKS": True,
-    }
+    config = server_database(
+        backend,
+        name=env.str("DB_NAME"),
+        user=env.str("DB_USER"),
+        password=env.secret("DB_PASSWORD"),
+        host=env.str("DB_HOST"),
+        port=env.str("DB_PORT", port),
+    )
     if options:
         config["OPTIONS"] = options
     return {"default": config}
+
+
+def server_database(backend, *, name, user, password, host, port):
+    """The settings entry shared by every database that lives on a server."""
+    return {
+        "ENGINE": backend,
+        "NAME": name,
+        "USER": user,
+        "PASSWORD": password,
+        "HOST": host,
+        "PORT": port,
+        "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
+    }
+
+
+def v1_database_config(env):
+    """The `v1` alias holding a restored v1 dump, or nothing when V1_DB_NAME is unset.
+
+    Server, user and password default to the v2 DB_* values. A v1 dump is MariaDB SQL, so
+    production is MariaDB-only; V1_DB_ENGINE=sqlite exists for the test suite alone, so that
+    every test leg can read a throwaway SQLite file instead of needing a second server.
+    """
+    name = env.str("V1_DB_NAME")
+    if not name:
+        return {}
+    engine = env.str("V1_DB_ENGINE", "mariadb")
+    if engine == "sqlite":
+        return {"v1": {"ENGINE": "django.db.backends.sqlite3", "NAME": name}}
+    if engine != "mariadb":
+        raise ImproperlyConfigured(
+            f"V1_DB_ENGINE must be mariadb (or sqlite in tests), not {engine!r}"
+        )
+    config = server_database(
+        "django.db.backends.mysql",
+        name=name,
+        user=env.str("V1_DB_USER", env.str("DB_USER")),
+        password=_v1_password(env),
+        host=env.str("V1_DB_HOST", env.str("DB_HOST")),
+        port=env.str("V1_DB_PORT", env.str("DB_PORT", "3306")),
+    )
+    config["OPTIONS"] = {"charset": "utf8mb4"}
+    return {"v1": config}
+
+
+def _v1_password(env):
+    """V1_DB_PASSWORD (or _FILE) when either is set, else the v2 database password."""
+    if env.str("V1_DB_PASSWORD") is not None or env.str("V1_DB_PASSWORD_FILE") is not None:
+        return env.secret("V1_DB_PASSWORD")
+    return env.secret("DB_PASSWORD")
 
 
 def mailers_config(env, debug):
