@@ -1,5 +1,6 @@
 """A digest's runs: the draft review page, the delivery history and what happens from them."""
 
+import hashlib
 import uuid
 
 from django.contrib import messages
@@ -36,6 +37,26 @@ RUNS_SHOWN = 50
 def _load_run(request, slug, run_pk):
     workspace = load_workspace(request, slug)
     return workspace, run_or_404(workspace, run_pk)
+
+
+def _preview_src(workspace, run, items) -> str:
+    """The preview body's address, with a value that changes whenever an item's tick or place
+    does, so the frame reloads after each change instead of showing a cached email."""
+    state = ",".join(f"{item.pk}:{int(item.included)}" for item in items)
+    version = hashlib.sha256(state.encode()).hexdigest()[:10]
+    address = reverse("run_preview_body", args=[workspace.slug, run.pk])
+    return f"{address}?v={version}"
+
+
+def _items_context(workspace, run) -> dict:
+    items = runs.ordered_items(run)
+    return {
+        "workspace": workspace,
+        "run": run,
+        "items": items,
+        "preview_src": _preview_src(workspace, run, items),
+        "included_count": sum(1 for item in items if item.included),
+    }
 
 
 def _to_review(slug, run_pk, section=""):
@@ -76,7 +97,7 @@ def run_review(request, slug, run_pk):
     if run.status != DigestRun.Status.DRAFT:
         context["emails"] = run.emails.order_by("email", "pk")
         return render(request, "digests/run_detail.html", context)
-    context["items"] = runs.ordered_items(run)
+    context.update(_items_context(workspace, run))
     context["approve_token"] = uuid.uuid4()
     return render(request, "digests/review.html", context)
 
@@ -121,11 +142,10 @@ def _refused_not_a_draft(request, slug, run_pk):
 
 
 def _answer_items(request, workspace, run):
-    """The items section for htmx, a redirect back to it otherwise."""
+    """The items section (and the reloaded preview frame) for htmx, a redirect otherwise."""
     if not request.htmx:
         return _to_review(workspace.slug, run.pk, "items")
-    context = {"workspace": workspace, "run": run, "items": runs.ordered_items(run)}
-    return render(request, "digests/_review_items.html", context)
+    return render(request, "digests/_review_update.html", _items_context(workspace, run))
 
 
 def _change_item(request, slug, run_pk, item_pk, change):
@@ -191,6 +211,12 @@ def _already_handled(request, slug, run_pk):
     return _to_review(slug, run_pk)
 
 
+def _refused(request, error, destination):
+    """Show why a service refused (the daily email limit) and go to `destination`."""
+    report_refused(request, error)
+    return destination
+
+
 @login_required
 @require_POST
 def run_approve(request, slug, run_pk):
@@ -201,8 +227,7 @@ def run_approve(request, slug, run_pk):
     try:
         approved = runs.approve(run, by=request.user, request_token=token, request=request)
     except ValidationError as error:  # the daily email limit is reached
-        report_refused(request, error)
-        return _to_review(slug, run_pk)
+        return _refused(request, error, _to_review(slug, run_pk))
     if not approved:
         return _already_handled(request, slug, run_pk)
     messages.success(request, _("Approved: the emails are queued."))
@@ -231,8 +256,7 @@ def digest_send_now(request, slug, pk):
     try:
         run = runs.send_now(digest, by=request.user, request_token=token, request=request)
     except ValidationError as error:  # the daily email limit is reached
-        report_refused(request, error)
-        return redirect("digest_edit", slug=slug, pk=pk)
+        return _refused(request, error, redirect("digest_edit", slug=slug, pk=pk))
     if run is None:
         messages.info(request, _("Nothing new to send."))
         return redirect("digest_edit", slug=slug, pk=pk)

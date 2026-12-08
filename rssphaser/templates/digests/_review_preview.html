@@ -1,0 +1,3 @@
+{% load i18n %}
+{# Swapped out of band after every item change, so the frame loads the new email. #}
+<iframe id="preview-frame" sandbox src="{{ preview_src }}" title="{% translate 'Email preview' %}" class="email-preview"{% if oob %} hx-swap-oob="true"{% endif %}></iframe>

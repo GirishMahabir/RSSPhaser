@@ -1,3 +1,4 @@
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -9,7 +10,7 @@ from rssphaser.accounts.models import User
 from rssphaser.articles.models import Article
 from rssphaser.core.audit import AuditAction
 from rssphaser.core.models import AuditEntry, InstanceSettings
-from rssphaser.digests import runs, services
+from rssphaser.digests import notify, runs, services
 from rssphaser.digests.models import Contact, DigestRun, OutboundEmail
 from rssphaser.library.models import Collection, SavedArticle
 from rssphaser.sources.models import Source
@@ -86,6 +87,8 @@ def test_review_toggles_reorders_and_edits_intro_in_place(client, owner, workspa
     assert response.status_code == 200
     assert 'id="items"' in response.content.decode()
     assert "<html" not in response.content.decode()
+    assert 'id="preview-frame"' in response.content.decode()
+    assert 'hx-swap-oob="true"' in response.content.decode()
     assert run.items.get(title=first).included is False
 
     before = titles_in_order(run)
@@ -276,8 +279,37 @@ def test_review_is_for_owners_only(client, workspace, run):
 
 
 def test_owner_notification_links_to_the_review_page(workspace, run):
-    from rssphaser.digests import notify
-
     notify.notify_owners(run)
 
     assert url("run_review", workspace, run.pk) in mail.outbox[0].body
+
+
+def test_the_preview_frame_address_changes_with_each_item_change(client, owner, workspace, run):
+    client.force_login(owner)
+    title = titles_in_order(run)[0]
+    frame = re.compile(r'id="preview-frame" sandbox src="([^"]+)"')
+    before = frame.search(client.get(url("run_review", workspace, run.pk)).content.decode())
+
+    response = client.post(item_url("run_item_toggle", workspace, run, title), **HTMX)
+
+    after = frame.search(response.content.decode())
+    assert before.group(1) != after.group(1)
+
+
+def test_an_item_of_another_run_of_the_same_workspace_is_404(client, owner, workspace, digest, run):
+    other = DigestRun.objects.create(digest=digest, window_end=NOW, subject="s")
+    client.force_login(owner)
+    item = run.items.first()
+
+    assert client.post(url("run_item_toggle", workspace, other.pk, item.pk)).status_code == 404
+    assert client.post(url("run_item_up", workspace, other.pk, item.pk)).status_code == 404
+    assert run.items.get(pk=item.pk).included is True
+
+
+def test_skipping_a_skipped_run_says_it_was_already_handled(client, owner, workspace, run):
+    client.force_login(owner)
+    runs.skip(run, by=owner)
+
+    response = client.post(url("run_skip", workspace, run.pk), follow=True)
+
+    assert "already handled" in response.content.decode()

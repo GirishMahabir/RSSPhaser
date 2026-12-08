@@ -20,31 +20,26 @@ def digest_workspace_or_404(user, slug: str) -> Workspace:
 
 
 def digest_or_404(workspace: Workspace, pk: int) -> Digest:
-    return _in_workspace_or_404(Digest, workspace, pk)
+    return _first_or_404(Digest.objects.filter(workspace=workspace, pk=pk))
 
 
 def run_or_404(workspace: Workspace, pk: int) -> DigestRun:
     """A run of one of the workspace's own digests."""
     runs = DigestRun.objects.filter(digest__workspace=workspace, pk=pk)
-    run = runs.select_related("digest").first()
-    if run is None:
-        raise Http404
-    return run
+    return _first_or_404(runs.select_related("digest"))
 
 
 def run_item_or_404(run: DigestRun, pk: int) -> DigestRunItem:
-    item = run.items.filter(pk=pk).first()
-    if item is None:
-        raise Http404
-    return item
+    """An item of this very run."""
+    return _first_or_404(run.items.filter(pk=pk))
 
 
 def contact_or_404(workspace: Workspace, pk: int) -> Contact:
-    return _in_workspace_or_404(Contact, workspace, pk)
+    return _first_or_404(Contact.objects.filter(workspace=workspace, pk=pk))
 
 
-def _in_workspace_or_404(model, workspace: Workspace, pk: int):
-    row = model.objects.filter(workspace=workspace, pk=pk).first()
+def _first_or_404(rows):
+    row = rows.first()
     if row is None:
         raise Http404
     return row

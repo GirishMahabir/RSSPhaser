@@ -5,7 +5,7 @@
 <div class="page-head">
   <p class="eyebrow">{{ workspace.name }}</p>
   <h1>{% blocktranslate with name=digest.name %}Draft of {{ name }}{% endblocktranslate %}</h1>
-  <p>{% blocktranslate with period=period count=items|length %}Draft {{ period }} · {{ count }} articles{% endblocktranslate %}</p>
+  <p>{% blocktranslate count count=included_count with period=period %}Draft {{ period }} · {{ count }} article{% plural %}Draft {{ period }} · {{ count }} articles{% endblocktranslate %}</p>
 </div>
 <section class="panel" aria-labelledby="intro-heading">
   <div class="panel-head"><h2 id="intro-heading">{% translate "Introduction" %}</h2></div>
@@ -21,7 +21,7 @@
 </section>
 <section class="panel" aria-labelledby="preview-heading">
   <div class="panel-head"><h2 id="preview-heading">{% translate "The email as recipients would see it" %}</h2></div>
-  <iframe sandbox src="{% url 'run_preview_body' slug=workspace.slug run_pk=run.pk %}" title="{% translate 'Email preview' %}" class="email-preview"></iframe>
+  {% include "digests/_review_preview.html" %}
   <div class="actions">
     <form method="post" action="{% url 'run_test_send' slug=workspace.slug run_pk=run.pk %}">
       {% csrf_token %}
