@@ -159,7 +159,10 @@ def test_editing_keeps_unsubscribed_state(workspace, collection, contact):
     services.save_digest(
         workspace, digest=digest, **save_args(collection, contact, recipients=[other])
     )
-    assert list(digest.recipients.values_list("contact", flat=True)) == [other.pk]
+    # The unsubscribed contact's row stays even when unticked; a ticked one would be dropped.
+    assert digest.recipients.count() == 2
+    services.save_digest(workspace, digest=digest, **save_args(collection, contact, recipients=[]))
+    assert list(digest.recipients.values_list("contact", flat=True)) == [contact.pk]
 
 
 def test_digest_and_recipient_quotas(workspace, collection, contact):
@@ -226,3 +229,71 @@ def test_toggle_disables_and_reenables(client, owner, workspace, collection, con
     digest.refresh_from_db()
     assert (digest.enabled, digest.disabled_reason) == (True, "")
     assert digest.next_run_at is not None
+
+
+def test_turning_on_a_digest_without_collections_is_refused(
+    client, owner, workspace, collection, contact
+):
+    digest = services.save_digest(workspace, **save_args(collection, contact))
+    digest.collections.clear()
+    Digest.objects.filter(pk=digest.pk).update(enabled=False, next_run_at=None)
+    client.force_login(owner)
+
+    with pytest.raises(ValidationError):
+        services.set_enabled(digest, True)
+    client.post(url("digest_toggle", workspace, digest.pk))
+
+    digest.refresh_from_db()
+    assert (digest.enabled, digest.next_run_at) == (False, None)
+
+
+def test_other_workspaces_digest_is_404_under_any_slug(client, owner, workspace, collection):
+    stranger = User.objects.create_user("eve")
+    theirs = stranger.personal_workspace
+    their_collection = Collection.objects.create(workspace=theirs, name="Theirs")
+    their_contact = Contact.objects.create(workspace=theirs, name="T", email="t@example.test")
+    digest = services.save_digest(theirs, **save_args(their_collection, their_contact))
+    client.force_login(owner)
+    edit = url("digest_edit", workspace, digest.pk)
+
+    assert client.get(edit).status_code == 404
+    assert (
+        client.post(edit, form_data(collection, their_contact, name="Hijacked")).status_code == 404
+    )
+    assert client.post(url("digest_delete", workspace, digest.pk)).status_code == 404
+    assert client.post(url("digest_toggle", workspace, digest.pk)).status_code == 404
+    assert client.get(url("digest_edit", theirs, digest.pk)).status_code == 404
+
+    digest.refresh_from_db()
+    assert (digest.name, digest.enabled) == ("Weekly", True)
+
+
+def test_unsubscribed_stays_unsubscribed_when_unticked_and_reticked(
+    client, owner, workspace, collection, contact
+):
+    digest = services.save_digest(workspace, **save_args(collection, contact))
+    DigestRecipient.objects.filter(digest=digest).update(unsubscribed_at=timezone.now())
+    client.force_login(owner)
+    edit = url("digest_edit", workspace, digest.pk)
+
+    page = client.get(edit).content.decode()
+    assert "Reader (unsubscribed)" in page
+
+    client.post(edit, form_data(collection, contact, recipients=[]))
+    assert DigestRecipient.objects.get(digest=digest).unsubscribed_at is not None
+    client.post(edit, form_data(collection, contact))
+
+    assert DigestRecipient.objects.get(digest=digest).unsubscribed_at is not None
+
+
+def test_unsubscribed_recipients_take_no_quota_room(workspace, collection, contact):
+    other = Contact.objects.create(workspace=workspace, name="B", email="b@example.test")
+    digest = services.save_digest(workspace, **save_args(collection, contact))
+    DigestRecipient.objects.filter(digest=digest).update(unsubscribed_at=timezone.now())
+    InstanceSettings.objects.filter(pk=1).update(quota_recipients_per_digest=1)
+
+    services.save_digest(
+        workspace, digest=digest, **save_args(collection, contact, recipients=[contact, other])
+    )
+
+    assert digest.recipients.count() == 2

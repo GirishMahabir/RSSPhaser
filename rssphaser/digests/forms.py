@@ -92,6 +92,7 @@ class DigestForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.workspace = workspace
         self.instance = instance
+        self._unsubscribed = self._unsubscribed_contact_ids()
         self._limit_choices()
         self.initial.update(self._initial_values(user, instance))
 
@@ -103,7 +104,19 @@ class DigestForm(forms.Form):
             workspace=self.workspace
         ).order_by("name", "pk")
         self.fields["reply_to"].queryset = self._reply_to_users()
+        self.fields["recipients"].label_from_instance = self._recipient_label
         self.fields["weekday"].choices = [(day, weekday_name(day)) for day in range(7)]
+
+    def _unsubscribed_contact_ids(self) -> set:
+        if self.instance is None:
+            return set()
+        rows = self.instance.recipients.filter(unsubscribed_at__isnull=False)
+        return set(rows.values_list("contact_id", flat=True))
+
+    def _recipient_label(self, contact) -> str:
+        if contact.pk in self._unsubscribed:
+            return _("%(name)s (unsubscribed)") % {"name": contact.name}
+        return contact.name
 
     def _reply_to_users(self):
         managers = WorkspaceMember.objects.filter(

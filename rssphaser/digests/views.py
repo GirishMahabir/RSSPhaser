@@ -76,8 +76,13 @@ def digest_edit(request, slug, pk):
 def digest_toggle(request, slug, pk):
     workspace = load_workspace(request, slug)
     digest = digest_or_404(workspace, pk)
-    services.set_enabled(digest, not digest.enabled)
-    messages.success(request, _("Digest turned on.") if digest.enabled else _("Digest turned off."))
+    try:
+        services.set_enabled(digest, not digest.enabled)
+    except ValidationError as error:  # nothing to send
+        report_refused(request, error)
+    else:
+        message = _("Digest turned on.") if digest.enabled else _("Digest turned off.")
+        messages.success(request, message)
     return redirect("digest_list", slug=slug)
 
 

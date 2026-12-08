@@ -23,6 +23,15 @@ def _refuse_foreign(rows, workspace: Workspace, message: str) -> None:
         raise ValidationError(message)
 
 
+def _active_recipient_count(digest: Digest | None, recipients: list[Contact]) -> int:
+    """Contacts that would receive mail: an unsubscribed one never does, so it takes no room."""
+    unsubscribed = set()
+    if digest is not None:
+        rows = digest.recipients.filter(unsubscribed_at__isnull=False)
+        unsubscribed = set(rows.values_list("contact_id", flat=True))
+    return len([contact for contact in recipients if contact.pk not in unsubscribed])
+
+
 def _validate(workspace, digest, name, collections, recipients) -> None:
     validate_name_key_fits(Digest, name)
     _refuse_foreign(
@@ -33,13 +42,16 @@ def _validate(workspace, digest, name, collections, recipients) -> None:
     )
     if digest is None:
         check_room("digests", used=Digest.objects.filter(workspace=workspace).count())
-    check_room("recipients", used=0, adding=len(recipients))
+    check_room("recipients", used=0, adding=_active_recipient_count(digest, recipients))
 
 
 def _sync_recipients(digest: Digest, contacts: list[Contact]) -> None:
-    """Keep the rows of contacts that stay, so an unsubscribe survives an edit."""
+    """Keep the rows of contacts that stay, and the rows of those who unsubscribed even when
+    unticked: deleting one would let a later tick silently resubscribe the person. Only the
+    unsubscribe link can clear that state."""
     wanted = {contact.pk for contact in contacts}
-    digest.recipients.exclude(contact_id__in=wanted).delete()
+    unticked = digest.recipients.exclude(contact_id__in=wanted)
+    unticked.filter(unsubscribed_at__isnull=True).delete()
     existing = set(digest.recipients.values_list("contact_id", flat=True))
     DigestRecipient.objects.bulk_create(
         DigestRecipient(digest=digest, contact_id=contact_id) for contact_id in wanted - existing
@@ -105,7 +117,10 @@ def delete_digest(digest: Digest, *, request) -> None:
 
 
 def set_enabled(digest: Digest, enabled: bool, *, now: datetime | None = None) -> None:
-    """Turning a digest back on forgets why it was off and schedules its next run."""
+    """Turning a digest back on forgets why it was off and schedules its next run. A digest
+    without a collection has nothing to send, so it cannot be turned on."""
+    if enabled and not digest.collections.exists():
+        raise ValidationError(_("Add a collection to this digest before turning it on."))
     digest.enabled = enabled
     if enabled:
         digest.disabled_reason = ""
