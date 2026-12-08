@@ -18,4 +18,16 @@
     <li><a href="{% url 'export_data' %}">{% translate "Export my data" %}</a><span class="hint">{% translate "Download your wordlists, sources and settings as a JSON file." %}</span></li>
   </ul>
 </section>
+{% if digests_enabled %}
+<section class="panel" aria-labelledby="branding-heading">
+  <div class="panel-head"><h2 id="branding-heading">{% translate "Email branding" %}</h2></div>
+  <ul class="settings-links">
+    {% for workspace in user_workspaces %}
+    {% if workspace.pk in digest_workspace_ids %}
+    <li><a href="{% url 'workspace_branding' slug=workspace.slug %}">{% blocktranslate with name=workspace.name %}Branding: {{ name }}{% endblocktranslate %}</a><span class="hint">{% translate "Name, colour, footer and logo of your digest emails." %}</span></li>
+    {% endif %}
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% endblock %}

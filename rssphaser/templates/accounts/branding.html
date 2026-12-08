@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Email branding" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow"><a href="{% url 'account_settings' %}">{% translate "Account" %}</a></p>
+  <h1>{% translate "Email branding" %}</h1>
+  <p>{% blocktranslate with name=workspace.name %}How the digest emails of {{ name }} look.{% endblocktranslate %}</p>
+</div>
+<section class="panel" aria-labelledby="branding-heading">
+  <div class="panel-head"><h2 id="branding-heading">{% translate "Brand" %}</h2></div>
+  <form method="post" action="{% url 'workspace_branding' slug=workspace.slug %}" enctype="multipart/form-data" class="form-grid">
+    {% csrf_token %}
+    {% for field in form %}
+    <label class="field" for="{{ field.id_for_label }}"><span class="eyebrow">{{ field.label }}</span>{{ field }}
+      {% if field.help_text %}<span class="hint">{{ field.help_text }}</span>{% endif %}
+    </label>
+    {% endfor %}
+    <div><button type="submit">{% translate "Save" %}</button></div>
+  </form>
+</section>
+{% endblock %}
