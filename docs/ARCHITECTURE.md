@@ -32,12 +32,41 @@ tests. Views stay thin and call services.
 | `sources` | Sources and subscriptions, the adapters, the safe HTTP client, the polling pipeline, the scheduler's runner, retention, the 7-day preview, OPML, feed discovery, `run_scheduler`, `check_adapters`. |
 | `articles` | Stored articles, recent items, inbox items and read marks; the inbox pages. `building.py` holds the helpers that turn an item into article fields. |
 | `feeds` | Private feed links (only a hash of the token is stored), the RSS builder, and the legacy `/feed.xml`. |
+| `library` | Collections of saved articles, behind the `collections_enabled` switch. See below. |
 | `legacy_v1` | Reading a restored v1 database, the import, the comparison, and the redirects of old v1 paths. See [UPGRADING_FROM_V1.md](UPGRADING_FROM_V1.md). |
 | `loadtest` | Seeding and benchmarks for the budgets in the design. It is installed in every instance. |
 
 Direction of use: `sources` builds on `articles`, `filtering` and `core`; `articles`, `feeds`
 and `legacy_v1` build on `sources` services where they need them. The import reuses the
 pipeline's article helpers and the source services instead of copying them.
+
+## The library app
+
+Models: `Collection` (owned by a workspace), `CollectionShare` (a user and a role, viewer or
+editor), `SavedArticle` (an article in a collection, with the client note, how it came there,
+its position and `removed_at`), `Comment` (internal, a separate model so that no digest query can
+reach it) and `AutoSaveRule`.
+
+| Module | Job |
+|---|---|
+| `permissions.py` | The one access rule: `role_for` and `collection_role_or_404` (a stranger or too low a role gets 404), and `collections_for(user, minimum)`. Workspace owners and admins are owners, members are editors, others have their share's role. |
+| `services.py` | Create, rename and delete collections; the lists with item counts; the quota check. |
+| `items.py` | `save_article`, the one save path for manual saves, rules and links (position, revival, the `article.saved` event); notes, order, soft remove and undo (`UNDO_WINDOW`, one day), move, comments. `live()` is the one definition of "not removed". |
+| `by_link.py` | Fetches one page through the safe HTTP client (`make_client`) and stores it as an article of one instance-wide source of kind `link` that no subscription uses, so it is never polled. |
+| `autosave.py` | Creates rules and evaluates them: `save_by_rules` is called by `sources/pipeline.py` inside the poll's transaction; `apply_to_recent` runs one rule over 7 days. |
+| `sharing.py` | Share, change role, unshare and transfer. All four are audit actions; a transfer also emails both users after the commit and detaches the old owner's rules. |
+| `views*.py`, `forms.py`, `urls.py` | Thin views under `w/<slug>/collections/`; templates in `templates/library/`. |
+
+Rules of the design:
+
+- With `InstanceSettings.collections_enabled` off, the access helpers raise 404 and
+  `save_by_rules` does nothing.
+- Retention (`sources/retention.py`) deletes removed rows after the undo window and never
+  deletes an article a collection holds (`SavedArticle.article` is `PROTECT`).
+- The personal data export (`accounts/export.py`, format version 2) carries a user's
+  collections, their own comments and the share counts.
+- `UserAdmin` refuses to delete a user whose personal workspace owns collections, because the
+  collections and their shares would go with it.
 
 ## The polling pipeline
 
@@ -95,6 +124,8 @@ expired sessions).
   item the source showed lately, used for previews and for knowing what is still upstream) and
   `InboxItem` (a workspace's match, with matched terms and score).
 - `KeywordList` and `Keyword`, per workspace; the general list is one of them.
+- `Collection`, `CollectionShare`, `SavedArticle`, `Comment` and `AutoSaveRule` (the `library`
+  app).
 - `InstanceSettings` (one row), `AuditEntry`, `Event`, `SchedulerLease`, `ThrottleCounter`,
   `AlertState`.
 - The v1 tables are unmanaged models in `legacy_v1`. A database router sends them to the `v1`

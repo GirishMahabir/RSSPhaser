@@ -268,3 +268,90 @@ def test_account_settings_pages_load_cleanly(
         _assert_layout(page, width)
     assert not [m for m in messages if "Content Security Policy" in m], messages
     page.close()
+
+
+class _FakeLinkClient:
+    """Stands in for the safe HTTP client, so the test never opens a network connection."""
+
+    def get(self, url):
+        from rssphaser.sources.http import HttpResult
+
+        page = b"<html><head><title>Linked advisory</title></head><body></body></html>"
+        return HttpResult(
+            status=200, headers={"content-type": "text/html"}, body=page, final_url=url
+        )
+
+
+def _turn_collections_on():
+    from rssphaser.core.models import InstanceSettings
+
+    InstanceSettings.objects.update_or_create(pk=1, defaults={"collections_enabled": True})
+
+
+def _inbox_with_one_article(workspace):
+    from rssphaser.articles.models import Article, InboxItem
+    from rssphaser.sources.models import Source, Subscription
+
+    source = Source.objects.create(
+        kind="rss", config={"url": "https://example.org/f.xml"}, fetch_key="e" * 64
+    )
+    subscription = Subscription.objects.create(workspace=workspace, source=source, label="Wire")
+    article = Article.objects.create(
+        source=source, dedup_id="x", title="Exim flaw", html="<p>Exim details</p>", content_hash="d"
+    )
+    InboxItem.objects.create(
+        workspace=workspace, article=article, subscription=subscription, matched_terms=["exim"]
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_collection_save_and_add_by_link_in_place(
+    browser_page, live_server, django_user_model, monkeypatch, width, height
+):
+    from rssphaser.library.models import Collection
+
+    # The live server runs in a thread of this process, so the replacement applies to it too.
+    monkeypatch.setattr("rssphaser.library.by_link.make_client", _FakeLinkClient)
+    _turn_collections_on()
+    user = django_user_model.objects.create_user("vera", password="a-long-password-4")
+    workspace = user.personal_workspace
+    collection = Collection.objects.create(workspace=workspace, name="Client A")
+    _inbox_with_one_article(workspace)
+    page = browser_page.new_page(viewport={"width": width, "height": height})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    _sign_in(page, live_server, "vera")
+
+    page.goto(f"{live_server.url}/w/{workspace.slug}/inbox/")
+    page.wait_for_load_state("networkidle")
+    page.click(".item-title a >> nth=0")
+    page.wait_for_selector("#preview .save-form")
+    page.fill("#save-note", "Patch this week")
+    page.click("#preview .save-form button[type=submit]")
+    page.wait_for_load_state("networkidle")
+
+    page.goto(f"{live_server.url}/w/{workspace.slug}/collections/{collection.pk}/")
+    page.wait_for_load_state("networkidle")
+    assert page.locator("#items .item-title:has-text('Exim flaw')").count() == 1
+    assert "Patch this week" in page.locator("#items .note").inner_text()
+    _assert_layout(page, width)
+
+    page.click("#items details:has(summary:has-text('Edit note')) summary")
+    page.fill("#items textarea[name=client_note]", "Patch today")
+    page.click("button:has-text('Save note')")
+    page.wait_for_selector("#items .note:has-text('Patch today')")
+
+    page.click("#items button:has-text('Remove')")
+    page.wait_for_selector("#items button:has-text('Undo')")
+    assert page.locator("#items .item-title").count() == 0
+    page.click("#items button:has-text('Undo')")
+    page.wait_for_selector("#items .item-title:has-text('Exim flaw')")
+
+    page.fill("#items input[type=url]", "https://example.org/advisory/2026-0042")
+    page.click("button:has-text('Fetch and add')")
+    page.wait_for_selector("#items .item-title:has-text('Linked advisory')")
+
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    _assert_layout(page, width)
+    page.close()

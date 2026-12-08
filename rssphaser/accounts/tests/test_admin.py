@@ -6,6 +6,7 @@ from django.urls import reverse
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
 from rssphaser.accounts.services import store_verified_email
 from rssphaser.accounts.tests.helpers import change_form as _change_form
+from rssphaser.library.models import Collection
 
 
 def test_admin_lists_users_and_workspaces(admin_client):
@@ -90,9 +91,7 @@ def test_workspace_admin_has_no_bulk_delete(admin_client):
     html = admin_client.get(reverse("admin:accounts_workspace_changelist")).content.decode()
     assert str(team) in html
     assert 'value="delete_selected"' not in html
-    # The user list keeps Django's bulk delete: the control above is not a global change.
-    users = admin_client.get(reverse("admin:accounts_user_changelist")).content.decode()
-    assert 'value="delete_selected"' in users
+    # The user list has none either, for its own reason: see test_user_list_has_no_bulk_delete.
 
 
 def test_admin_deletes_user_together_with_personal_workspace(admin_client, django_user_model):
@@ -233,3 +232,33 @@ def test_admin_change_form_rejects_an_email_another_user_holds_as_an_address_row
     assert "email" in response.context["adminform"].form.errors
     user.refresh_from_db()
     assert user.email == "editme@example.org"
+
+
+def _owning_collections(user, count=2):
+    for number in range(count):
+        Collection.objects.create(workspace=user.personal_workspace, name=f"C{number}")
+
+
+def test_user_owning_collections_cannot_be_deleted(admin_client, django_user_model):
+    user = django_user_model.objects.create_user("keeper")
+    _owning_collections(user)
+    delete_url = reverse("admin:accounts_user_delete", args=[user.pk])
+
+    assert admin_client.get(delete_url).status_code == 403
+    assert admin_client.post(delete_url, {"post": "yes"}).status_code == 403
+    assert User.objects.filter(pk=user.pk).exists()
+    change = admin_client.get(reverse("admin:accounts_user_change", args=[user.pk]))
+    assert "Transfer or delete this user&#x27;s 2 collections" in change.content.decode()
+
+
+def test_user_without_collections_still_deletable(admin_client, django_user_model):
+    user = django_user_model.objects.create_user("lightfoot")
+    delete_url = reverse("admin:accounts_user_delete", args=[user.pk])
+    assert admin_client.get(delete_url).status_code == 200
+    change = admin_client.get(reverse("admin:accounts_user_change", args=[user.pk]))
+    assert "Transfer or delete" not in change.content.decode()
+
+
+def test_user_list_has_no_bulk_delete(admin_client):
+    users = admin_client.get(reverse("admin:accounts_user_changelist")).content.decode()
+    assert 'value="delete_selected"' not in users

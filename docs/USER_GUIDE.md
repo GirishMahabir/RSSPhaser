@@ -16,11 +16,14 @@ Words in short:
 - Your **workspace** is your own space for sources, wordlists and inbox. Pages of other
   people's workspaces answer "not found".
 - A **feed link** is a private address that shows your inbox in a feed reader.
+- A **collection** is a named set of saved articles that you keep, comment on and can share
+  (see [Collections](#collections)).
 - OPML (Outline Processor Markup Language) is the file format feed readers use to swap lists of
   feeds. JSON (JavaScript Object Notation) is a plain-text data format.
 
 The main menu has: **Inbox**, **Overview**, **Sources**, **Wordlists**, **Feed links**,
-**Account** and **Sign out**.
+**Account** and **Sign out**. **Collections** appears only when an administrator has turned the
+feature on (it is off by default).
 
 ## Getting started
 
@@ -152,6 +155,84 @@ titles and excerpts of the last 7 days of the sources you subscribe to (the newe
 items). It shows how many were examined and matched, and up to 20 examples. Use it before you
 rely on a change.
 
+## Collections
+
+Collections are on only when an administrator has turned them on; until then the menu entry, the
+save controls in the inbox and every collection address are missing ("not found").
+
+### Create and save
+
+- Open **Collections**. Owners and admins of the workspace can create a collection (a name and an
+  optional description). Names are unique in a workspace, ignoring case.
+- In the inbox, open an article's preview, choose a collection under **Save to**, add an optional
+  **Note for the client** and press **Save**. The bar above the list saves the ticked rows at
+  once. The choice lists every collection you may edit, also those of other workspaces.
+- The inbox filter **Saved only** shows the articles that one of the workspace's collections
+  holds. A saved article is never deleted by the clean-up, even after its inbox item is.
+- Saving the same article twice does nothing, except that a new note replaces the old one.
+
+### Roles
+
+| Who | Role | Can |
+|---|---|---|
+| Owner or admin of the collection's workspace | owner | everything below, and manage shares, rules, name and deletion, and hand the collection over |
+| Member of the collection's workspace | editor | read, add and remove articles, edit client notes, comment |
+| Someone it is shared with as **Viewer** | viewer | read only |
+| Someone it is shared with as **Editor** | editor | as above |
+| Everyone else | none | the pages answer "not found" |
+
+### Client note and comment
+
+- The **client note** belongs to the article in that collection. It is the text meant for the
+  client and **may go into digests** (a later release).
+- A **comment** is internal team discussion. It shows who wrote it and when, and it **never
+  leaves the site**: no email or digest carries it. You can delete your own; an owner can delete
+  any.
+- Each item has **Edit note** and **Comment**. **Up** and **Down** change the order, and
+  **Move** sends the article to another collection you may edit.
+
+### Remove and undo
+
+- **Remove** takes an article out of the list at once and shows **Undo** on the next page.
+- The row is kept for 24 hours; the daily clean-up deletes it after that. A removed article
+  counts nowhere (not in the item count, not in the export).
+- Saving the same article again by hand or by link puts it back. A rule never does: a person
+  removed it on purpose.
+
+### Add by link
+
+- On a collection's page, **Add an article by link** takes a web address (http or https, no
+  user name or password in it) and an optional client note. The site fetches the page once and
+  keeps its title and description as an article.
+- Fetching goes through the same safe client as sources: private and internal addresses are
+  refused. You can add 20 links in 10 minutes.
+- A link that is already in the collection is not added twice.
+
+### Auto-save rules
+
+An owner can add rules under **Auto-save rules** in the collection.
+
+- A rule has a name, one or more of the workspace's **wordlists**, an optional source scope
+  (empty means every source) and **Match in**: title only, or title and body.
+- Each new inbox item of the workspace that a rule matches is saved into the collection, with the
+  rule and the matched terms recorded. Rules run when new articles are stored.
+- **Apply to last 7 days** runs one rule over the items matched in the last 7 days (10 uses in
+  10 minutes). **Turn off** and **Delete** stop it; articles it saved stay.
+- A workspace can have 50 rules by default.
+
+### Sharing and handing over
+
+- An owner opens **Share**, enters a user name or an email address of an active user and
+  chooses **Viewer** or **Editor**. People who are already members of the workspace need no
+  share. Change a role or **Stop sharing** any time; it takes effect on the next page they load.
+- The shared collection shows under **Shared with you** in the other person's list. Sharing does
+  not send an email. It is written to the audit log.
+- **Hand over ownership** gives the collection to someone it is shared with. It moves into their
+  personal workspace, you stay an **Editor**, your rules for it are switched off and detached,
+  and both of you get an email. The new owner cannot already have a collection of that name.
+- A collection owned by a personal workspace goes away with the user: an administrator cannot
+  delete an account that still owns collections. Hand them over or delete them first.
+
 ## Feed links
 
 A feed link lets a feed reader (or a chat tool) read your inbox without signing in.
@@ -191,6 +272,10 @@ The file holds, for your account and each workspace you belong to:
 - every subscription (label, type, address with the query part removed, on or off, which
   lists it uses);
 - the **number** of items in each inbox (not the articles themselves);
+- every collection of your workspaces: name, description, the number of shares (not with whom),
+  and its saved articles (title, link, client note, when added, how: by hand, rule or link)
+  with **your own** comments only (removed articles are left out);
+- under `shared_with_me`, the name and your role of each collection others shared with you;
 - your feed links' labels and dates.
 
 It never holds a feed link's address or token, a password, a second-factor secret, a session or

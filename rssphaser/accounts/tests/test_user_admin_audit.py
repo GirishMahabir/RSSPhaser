@@ -98,20 +98,6 @@ def test_deleting_a_user_is_recorded(admin_client, admin_user, mia):
     assert (entry.target, entry.actor) == ("mia", admin_user)
 
 
-def test_bulk_deleting_users_records_each_one(admin_client, mia):
-    other = User.objects.create_user("noah", "noah@example.org", "pw-long-enough-1")
-    admin_client.post(
-        reverse("admin:accounts_user_changelist"),
-        {
-            "action": "delete_selected",
-            "_selected_action": [mia.pk, other.pk],
-            "post": "yes",
-        },
-    )
-    targets = sorted(entry.target for entry in _entries(AuditAction.USER_DELETED))
-    assert targets == ["mia", "noah"]
-
-
 def test_revocations_by_an_administrator_name_the_administrator(admin_client, admin_user, mia):
     workspace = Workspace.objects.create(kind="team", name="t", slug="t")
     FeedLink.objects.create(user=mia, workspace=workspace, label="l", token_hash="h" * 64)

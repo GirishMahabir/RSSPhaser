@@ -1,12 +1,14 @@
 from allauth.mfa.models import Authenticator
 from django.conf import settings
 from django.contrib import admin, messages
+from django.contrib.admin.options import ActionLocation
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 
 from rssphaser.accounts.forms import AdminUserChangeForm, InviteUserForm
 from rssphaser.accounts.invitations import invite_user, renew_invitation
@@ -19,11 +21,17 @@ from rssphaser.accounts.services import (
     store_verified_email,
 )
 from rssphaser.core.audit import AuditAction, record
+from rssphaser.library.models import Collection
 
 
 def _is_requester(request, user):
     """Deactivating yourself would lock the instance out of its own administrator."""
     return user.pk == request.user.pk
+
+
+def _owned_collection_count(user):
+    """The collections of the user's personal workspace: what deleting the account would take."""
+    return Collection.objects.filter(workspace__personal_owner=user).count()
 
 
 @admin.register(User)
@@ -36,6 +44,35 @@ class UserAdmin(BaseUserAdmin):
     list_display = ("username", "email", "display_name", "is_staff", "is_active")
     actions = ["deactivate_users", "reactivate_users", "new_invitation_link"]
     role_fields = ("is_staff", "is_superuser")
+    readonly_fields = ("collections_notice",)
+
+    def get_actions(self, request, action_location=ActionLocation.CHANGE_LIST):
+        # Bulk delete would skip the one-user-at-a-time check of the collections a user owns.
+        actions = super().get_actions(request, action_location)
+        actions.pop("delete_selected", None)
+        return actions
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if obj is not None and _owned_collection_count(obj):
+            return (*fieldsets, (None, {"fields": ("collections_notice",)}))
+        return fieldsets
+
+    @admin.display(description=_("Collections"))
+    def collections_notice(self, obj):
+        count = _owned_collection_count(obj)
+        return ngettext(
+            "Transfer or delete this user's %(count)d collection before deleting the account.",
+            "Transfer or delete this user's %(count)d collections before deleting the account.",
+            count,
+        ) % {"count": count}
+
+    def has_delete_permission(self, request, obj=None):
+        # Deleting the user deletes the personal workspace and every collection in it, which
+        # shared readers and editors would lose without warning.
+        if obj is not None and _owned_collection_count(obj):
+            return False
+        return super().has_delete_permission(request, obj)
 
     @admin.action(description=_("Deactivate selected users and revoke their feed links"))
     def deactivate_users(self, request, queryset):
@@ -109,12 +146,6 @@ class UserAdmin(BaseUserAdmin):
         username = obj.get_username()  # the name is gone once the row is
         super().delete_model(request, obj)
         record(AuditAction.USER_DELETED, request=request, target=username)
-
-    def delete_queryset(self, request, queryset):
-        usernames = list(queryset.values_list("username", flat=True))
-        super().delete_queryset(request, queryset)
-        for username in usernames:
-            record(AuditAction.USER_DELETED, request=request, target=username)
 
     def add_view(self, request, form_url="", extra_context=None):
         """Replace the "add user" page with an invitation: people choose their own password."""

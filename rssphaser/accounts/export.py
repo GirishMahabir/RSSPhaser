@@ -2,6 +2,7 @@
 
 Built from a fixed number of queries however much data there is. Secrets never go in: no
 feed-link token or hash, password hash, second-factor secret, session or other users' details.
+Collections carry only the user's own comments and the number of shares, never who they are with.
 """
 
 import json
@@ -16,10 +17,12 @@ from rssphaser.accounts.services import user_workspaces
 from rssphaser.articles.models import InboxItem
 from rssphaser.feeds.models import FeedLink
 from rssphaser.filtering.models import KeywordList
+from rssphaser.library.items import live
+from rssphaser.library.models import Collection, CollectionShare, Comment, SavedArticle
 from rssphaser.sources.models import Subscription
 
 FORMAT_NAME = "rssphaser-export"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 
 
 def export_user_data(user: User) -> dict:
@@ -33,6 +36,7 @@ def export_user_data(user: User) -> dict:
         "exported_at": _iso(timezone.now()),
         "account": _account(user),
         "workspaces": _workspaces(user, workspaces),
+        "shared_with_me": _shared_with_me(user),
         "feed_links": _feed_links(user),
     }
 
@@ -60,6 +64,7 @@ def _workspaces(user: User, workspaces: list) -> list[dict]:
     wordlists = _wordlists_by_workspace(workspaces)
     subscriptions = _subscriptions_by_workspace(workspaces)
     inbox_counts = _inbox_counts(workspaces)
+    collections = _collections_by_workspace(user, workspaces)
     return [
         {
             "name": workspace.name,
@@ -68,6 +73,7 @@ def _workspaces(user: User, workspaces: list) -> list[dict]:
             "wordlists": wordlists[workspace.pk],
             "subscriptions": subscriptions[workspace.pk],
             "inbox_item_count": inbox_counts.get(workspace.pk, 0),
+            "collections": collections[workspace.pk],
         }
         for workspace in workspaces
     ]
@@ -134,6 +140,72 @@ def _inbox_counts(workspaces: list) -> dict[int, int]:
         .order_by()
     )
     return {row["workspace_id"]: row["total"] for row in rows}
+
+
+def _collections_by_workspace(user: User, workspaces: list) -> dict[int, list[dict]]:
+    collections = Collection.objects.filter(workspace__in=workspaces).annotate(
+        share_count=Count("shares")
+    )
+    items = _items_by_collection(workspaces)
+    comments = _own_comments_by_item(user, workspaces)
+    grouped = defaultdict(list)
+    for collection in sorted(collections, key=lambda item: (item.name, item.pk)):
+        grouped[collection.workspace_id].append(_collection(collection, items, comments))
+    return grouped
+
+
+def _collection(collection: Collection, items: dict, comments: dict) -> dict:
+    return {
+        "name": collection.name,
+        "description": collection.description,
+        "share_count": collection.share_count,
+        "items": [_saved_article(saved, comments) for saved in items[collection.pk]],
+    }
+
+
+def _items_by_collection(workspaces: list) -> dict[int, list[SavedArticle]]:
+    # Rows in their undo window are as good as gone, so they are not exported.
+    rows = (
+        SavedArticle.objects.filter(live(), collection__workspace__in=workspaces)
+        .select_related("article")
+        .order_by("position", "pk")
+    )
+    grouped = defaultdict(list)
+    for saved in rows:
+        grouped[saved.collection_id].append(saved)
+    return grouped
+
+
+def _own_comments_by_item(user: User, workspaces: list) -> dict[int, list[Comment]]:
+    comments = Comment.objects.filter(
+        live("saved_article__"),
+        author=user,
+        saved_article__collection__workspace__in=workspaces,
+    ).order_by("created_at", "pk")
+    grouped = defaultdict(list)
+    for comment in comments:
+        grouped[comment.saved_article_id].append(comment)
+    return grouped
+
+
+def _saved_article(saved: SavedArticle, comments: dict) -> dict:
+    return {
+        "title": saved.article.title,
+        "link": saved.article.link,
+        "client_note": saved.client_note,
+        "added_at": _iso(saved.added_at),
+        "via": saved.via,
+        "my_comments": [
+            {"text": comment.text, "created_at": _iso(comment.created_at)}
+            for comment in comments[saved.pk]
+        ],
+    }
+
+
+def _shared_with_me(user: User) -> list[dict]:
+    shares = CollectionShare.objects.filter(user=user).select_related("collection")
+    rows = [{"collection": share.collection.name, "role": share.role} for share in shares]
+    return sorted(rows, key=lambda row: (row["collection"], row["role"]))
 
 
 def _feed_links(user: User) -> list[dict]:

@@ -3,6 +3,31 @@
 This file lists changes in terms users and operators notice. v1 (Flask) is documented in the
 [README](README.md) and [docs/OPERATIONS_V1.md](docs/OPERATIONS_V1.md); this file covers v2.
 
+## Unreleased: v2.1.0
+
+Collections. Off by default: an administrator turns them on under Instance settings, Features.
+See the [user guide](docs/USER_GUIDE.md#collections) and the
+[administrator guide](docs/ADMIN_GUIDE.md#collections).
+
+### Milestone 5: collections
+
+- Save inbox articles into named collections, one by one or in bulk. A collection has a client
+  note per article (may go into digests later) and internal comments (never emailed).
+- Roles: owners and admins of the workspace own a collection, members edit it, and people it is
+  shared with are viewers or editors. Everyone else gets "not found".
+- Remove an article with a 24-hour undo. Reorder, move between collections and add an article by
+  link (20 per 10 minutes, through the safe HTTP client).
+- Auto-save rules put new inbox items that match wordlists into a collection; "Apply to last 7
+  days" runs one on past items (10 per 10 minutes).
+- Share with another user, change the role, stop sharing, or hand the collection over (an email
+  goes to both users). These are recorded in the audit log.
+- New quotas: 100 collections and 50 auto-save rules per workspace. The `collections_enabled`
+  switch is off by default; while off, every collection address answers 404 and rules do not run.
+- A user who owns collections cannot be deleted in the admin until they are transferred or
+  deleted. The user list no longer has a bulk delete action.
+- The data export is now format version 2: it adds each workspace's collections (with the user's
+  own comments and the number of shares) and the collections shared with the user.
+
 ## Unreleased: v2.0.0
 
 RSSPhaser v2 is a multi-user rewrite on Django. It runs next to v1 and is not released yet.

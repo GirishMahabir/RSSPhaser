@@ -98,9 +98,13 @@ does. Changing **Staff status** or **Superuser status** on that page is recorded
 with the page's "this form" link is recorded as `password_changed`, with you as the actor and the
 user as the target.
 
-Deleting a user (the user's page, **Delete**, or the delete action in the list) is different: it removes the user and their
+Deleting a user (the user's page, **Delete**) is different: it removes the user and their
 personal workspace with everything in it (subscriptions, wordlists, inbox, feed links). It cannot
-be undone except from a backup. The audit log keeps its entries about the user: they name the
+be undone except from a backup. The list has no bulk delete action, so each user is deleted from
+their own page. **A user whose personal workspace owns collections cannot be deleted**: the page
+says "Transfer or delete this user's N collections before deleting the account", and the delete
+page answers 403. Ask the user to hand the collections over or delete them (see
+[Collections](#collections)); then delete the account. The audit log keeps its entries about the user: they name the
 person by the username they had at the time, and each deletion is itself written to the audit log
 (`user_deleted`, with you as the actor and the username as the target).
 
@@ -137,12 +141,31 @@ Limits that stop one account using up the instance. Set in **Instance settings**
 | Wordlists per workspace | 50 |
 | Terms per wordlist | 500 |
 | Feed links per user (active ones) | 20 |
+| Collections per workspace | 100 |
+| Auto-save rules per workspace | 50 |
 
 - A user at the limit sees a message naming the limit when they try to add more.
 - Lowering a limit removes nothing: what exists stays, and only new additions are refused.
 - Bulk actions (adding many terms, importing an OPML file, the starter pack) stop adding at the
   limit and report how many items were skipped because of it. An OPML feed the workspace already
   has is not skipped: it needs no room.
+
+## Collections
+
+- The feature is **off by default**. Tick **Collections** under Instance settings, **Features**,
+  to turn it on. While it is off, every collection address answers "not found", the menu entry
+  and the inbox save controls are hidden, and auto-save rules are not evaluated.
+- Two quotas apply per workspace (see Quotas): collections (100) and auto-save rules (50).
+- Users share collections with other active users and hand them over themselves. You cannot see
+  collection content in the admin, and there is no admin page for it. Sharing, role changes,
+  unsharing and handing over are written to the audit log.
+- Deleting a user is refused while their personal workspace owns collections (see
+  [Deactivating and reactivating users](#deactivating-and-reactivating-users)). Deactivating is
+  not affected.
+- Removed articles are deleted by the daily clean-up one day after removal. An article that a
+  collection holds is never deleted by the clean-up.
+- Adding an article by link fetches the page from the server: 20 uses in 10 minutes per user,
+  through the same safe client as sources (no private addresses).
 
 ## Instance settings
 
@@ -160,7 +183,7 @@ Admin, **Instance settings** (one row; it cannot be added or deleted). Groups an
 - **Security**: "Require second factor". Administrators always need one; tick this to ask it of
   every user. Users without one are then sent to set it up at their next page.
 - **Features**: turn the RSS source type on or off (default on) and the GitHub advisories
-  source type on or off (default off); and the "legacy feed user" (the user whose personal
+  source type on or off (default off); **Collections** on or off (default **off**); and the "legacy feed user" (the user whose personal
   workspace the old `/feed.xml` address serves; the address answers 404 when none is set or that
   user is inactive).
 - **Scheduler**: the last heartbeat time, read-only.
@@ -198,7 +221,7 @@ values.
   It is personal data and is deleted with the entry.
 - Actions recorded: sign in, failed sign in, sign out, password change and reset, email change,
   second factor added, removed and failed (a wrong code, without the code), recovery code used, user invited, invitation link created, deactivated, reactivated, deleted and role changed,
-  instance settings changed, feed link created and revoked, data exported, test email sent.
+  instance settings changed, feed link created and revoked, data exported, test email sent, collection shared, share role changed, collection unshared and collection handed over.
 - A failed sign-in for a name that is not an account records no name, so typed passwords or
   mistyped names never end up in the log. Details never hold secrets or workspace content.
 - Kept 365 days by default (see Retention above).

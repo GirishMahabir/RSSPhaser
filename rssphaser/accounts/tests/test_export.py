@@ -18,11 +18,13 @@ from rssphaser.feeds.models import FeedLink
 from rssphaser.feeds.services import create_feed_link
 from rssphaser.filtering.models import Keyword
 from rssphaser.filtering.services import create_list
+from rssphaser.library.items import add_comment, remove, save_article
+from rssphaser.library.models import Collection, CollectionShare
 from rssphaser.sources.models import Source, Subscription
 
 PASSWORD = "a-long-test-password-1"
 TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # noqa: S105  (a fixture value)
-QUERY_BOUND = 10  # measured 8; fixed however many workspaces, lists and subscriptions exist
+QUERY_BOUND = 12  # measured 12; fixed however many workspaces, lists and subscriptions exist
 
 
 @pytest.fixture
@@ -63,7 +65,7 @@ def test_export_contains_own_data_only(mia, filled):
 
     data = export_user_data(mia)
 
-    assert data["format"] == "rssphaser-export" and data["version"] == 1
+    assert data["format"] == "rssphaser-export" and data["version"] == 2
     assert data["account"]["username"] == "mia"
     assert [w["slug"] for w in data["workspaces"]] == [filled.slug]
     exported = data["workspaces"][0]
@@ -191,3 +193,52 @@ def test_download_filename_survives_a_non_ascii_username(client, db):
 def test_download_is_never_cached(client, mia):
     client.force_login(mia)
     assert "no-store" in client.get(reverse("export_data"))["Cache-Control"]
+
+
+def _saved_collection(workspace, user, *, title="Exim flaw", name="Client A"):
+    collection = Collection.objects.create(workspace=workspace, name=name, description="For A")
+    article = Article.objects.create(
+        source=Source.objects.create(kind="rss", config={}, fetch_key=title[:1] * 64),
+        title=title,
+        link=f"https://example.org/{title[:1]}",
+        content_hash="h",
+        canonical_url_hash=title[:1],
+    )
+    saved, _ = save_article(
+        collection, article, via="manual", added_by=user, client_note="Patch now"
+    )
+    return collection, saved
+
+
+def test_export_includes_collections_without_other_users_details(mia, filled):
+    colleague = User.objects.create_user("colin", "colin@example.org", PASSWORD)
+    collection, saved = _saved_collection(filled, mia)
+    CollectionShare.objects.create(collection=collection, user=colleague, role="viewer")
+    add_comment(saved, mia, "My own remark")
+    add_comment(saved, colleague, "Colin's remark")
+    owner = User.objects.create_user("olga", "olga@example.org", PASSWORD)
+    other, _ = _saved_collection(
+        ensure_personal_workspace(owner), owner, title="Other", name="Hers"
+    )
+    CollectionShare.objects.create(collection=other, user=mia, role="editor")
+
+    data = export_user_data(mia)
+
+    exported = data["workspaces"][0]["collections"][0]
+    assert exported["name"] == "Client A" and exported["description"] == "For A"
+    assert exported["share_count"] == 1
+    item = exported["items"][0]
+    assert item["title"] == "Exim flaw" and item["link"] == "https://example.org/E"
+    assert item["client_note"] == "Patch now" and item["via"] == "manual"
+    assert [c["text"] for c in item["my_comments"]] == ["My own remark"]
+    assert data["shared_with_me"] == [{"collection": "Hers", "role": "editor"}]
+    text = json.dumps(data)
+    for hidden in ("colin", "colin@example.org", "Colin's remark", "olga", "Other"):
+        assert hidden not in text
+
+
+def test_export_leaves_out_removed_saved_articles(mia, filled):
+    _, saved = _saved_collection(filled, mia)
+    remove(saved)
+    exported = export_user_data(mia)["workspaces"][0]["collections"][0]
+    assert exported["items"] == []
