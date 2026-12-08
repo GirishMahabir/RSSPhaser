@@ -4,6 +4,8 @@ Only an owner of the collection reaches these functions (the views check that). 
 grant is audited: sharing, a role change, unsharing and a transfer.
 """
 
+from typing import NamedTuple
+
 from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
@@ -43,11 +45,16 @@ def _audit_detail(share: CollectionShare) -> dict:
     return {"collection": share.collection_id, "role": share.role}
 
 
+def _audit_target(collection: Collection) -> str:
+    """Collection names are often a client's, so the audit log names the collection by its id."""
+    return f"collection {collection.pk}"
+
+
 def _record_share(action: str, share: CollectionShare, request) -> None:
     record(
         action,
         request=request,
-        target=f"{share.user.get_username()} on {share.collection.name}",
+        target=f"{share.user.get_username()} on {_audit_target(share.collection)}",
         workspace=share.collection.workspace,
         detail=_audit_detail(share),
     )
@@ -115,7 +122,7 @@ def _record_transfer(collection, old_workspace, new_workspace, request) -> None:
     record(
         AuditAction.COLLECTION_TRANSFERRED,
         request=request,
-        target=collection.name,
+        target=_audit_target(collection),
         workspace=old_workspace,
         detail={"collection": collection.pk, "to_workspace": new_workspace.pk},
     )
@@ -130,9 +137,15 @@ def _collection_link(user: User, collection: Collection) -> str:
     return mail.absolute_url(reverse("collection_detail", args=[slug, collection.pk]))
 
 
-def _transfer_emails(collection: Collection, old_owner: User, new_owner: User) -> list[tuple]:
-    """The (address, title, text) of each email to send; a user without an address gets none.
-    Built inside the transaction so that nothing can fail after the commit."""
+class _Email(NamedTuple):
+    address: str
+    title: str
+    text: str
+
+
+def _transfer_emails(collection: Collection, old_owner: User, new_owner: User) -> list[_Email]:
+    """The email to send to each user; a user without an address gets none. Built inside the
+    transaction so that nothing can fail after the commit."""
     name = collection.name
     new_text = _("You now own the collection %(name)s.\n\n%(link)s") % {
         "name": name,
@@ -145,24 +158,26 @@ def _transfer_emails(collection: Collection, old_owner: User, new_owner: User) -
         "link": _collection_link(old_owner, collection),
     }
     emails = [
-        (new_owner.email, _("A collection was handed over to you"), new_text),
-        (old_owner.email, _("You handed over a collection"), old_text),
+        _Email(new_owner.email, _("A collection was handed over to you"), new_text),
+        _Email(old_owner.email, _("You handed over a collection"), old_text),
     ]
-    return [email for email in emails if email[0]]
+    return [email for email in emails if email.address]
 
 
-def _send_all(emails: list[tuple]) -> None:
+def _send_all(emails: list[_Email]) -> None:
     """`mail.send` logs a failed send and never raises, so a failure here cannot undo the
     transfer or break the request."""
-    for address, title, text in emails:
-        mail.send(title, text, to=[address])
+    for email in emails:
+        mail.send(email.title, email.text, to=[email.address])
 
 
 def transfer(collection: Collection, new_owner: User, *, request) -> None:
-    """Hand the collection to a user it is shared with; the previous owner stays an editor."""
+    """Hand the collection to an active user it is shared with; the previous owner stays an
+    editor."""
     acting_user = request.user
     old_workspace = collection.workspace
-    if not CollectionShare.objects.filter(collection=collection, user=new_owner).exists():
+    shares = CollectionShare.objects.filter(collection=collection, user=new_owner)
+    if not new_owner.is_active or not shares.exists():
         raise SharingError(_("A collection can only be handed over to a user it is shared with."))
     with transaction.atomic():
         _move_collection(collection, new_owner, acting_user)

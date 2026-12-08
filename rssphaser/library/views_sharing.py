@@ -8,9 +8,10 @@ from django.shortcuts import get_object_or_404, redirect
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
+from rssphaser.core.throttle import SHARE, throttled
 from rssphaser.library import sharing
 from rssphaser.library.forms import ShareForm, ShareRoleForm, TransferForm
-from rssphaser.library.view_helpers import back_to, load_collection, render_detail
+from rssphaser.library.view_helpers import back_to, load_collection, render_detail, report_invalid
 
 
 def _back_to_share(slug, pk):
@@ -24,6 +25,7 @@ def _load_share(access, share_pk):
 
 @login_required
 @require_POST
+@throttled(SHARE)
 def share_new(request, slug, pk):
     workspace, access = load_collection(request, slug, pk, "owner")
     form = ShareForm(request.POST)
@@ -48,6 +50,8 @@ def share_role(request, slug, pk, share_pk):
     if form.is_valid():
         sharing.set_role(share, form.cleaned_data["role"], request=request)
         messages.success(request, _("Role changed."))
+    else:
+        report_invalid(request, form)
     return _back_to_share(slug, pk)
 
 

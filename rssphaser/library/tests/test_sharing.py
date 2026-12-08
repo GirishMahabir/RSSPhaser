@@ -3,6 +3,7 @@ from django.core import mail
 from django.urls import reverse
 
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
+from rssphaser.core import throttle
 from rssphaser.core.models import AuditEntry, Event
 from rssphaser.filtering import services as filtering_services
 from rssphaser.library import sharing
@@ -303,3 +304,72 @@ def test_transfer_skips_users_without_email(
         post(client, "collection_transfer", workspace, collection, share=row.pk)
 
     assert [message.to for message in mail.outbox] == [["alice@example.org"]]
+
+
+def test_transfer_form_offers_only_active_share_holders(client, owner, workspace, collection, bob):
+    row = share_with(collection, bob, "editor")
+    User.objects.filter(pk=bob.pk).update(is_active=False)
+    client.force_login(owner)
+
+    page = client.get(detail_url(workspace, collection))
+    response = post(client, "collection_transfer", workspace, collection, share=row.pk)
+
+    collection.refresh_from_db()
+    assert list(page.context["transfer_form"].fields["share"].queryset) == []
+    assert response.status_code == 200  # the form refuses the choice
+    assert collection.workspace == workspace
+
+
+def test_transfer_service_refuses_a_deactivated_user(client, owner, workspace, collection, bob):
+    share_with(collection, bob, "editor")
+    User.objects.filter(pk=bob.pk).update(is_active=False)
+    bob.refresh_from_db()
+    client.force_login(owner)
+    request = client.get(detail_url(workspace, collection)).wsgi_request
+
+    with pytest.raises(sharing.SharingError):
+        sharing.transfer(collection, bob, request=request)
+
+    collection.refresh_from_db()
+    assert collection.workspace == workspace
+
+
+def test_sharing_by_identifier_is_throttled(client, owner, workspace, collection):
+    client.force_login(owner)
+
+    codes = [
+        post(client, "share_new", workspace, collection, identifier="nobody", role="viewer")
+        for _ in range(throttle.SHARE.limit + 1)
+    ]
+
+    assert codes[-2].status_code == 302
+    assert codes[-1].status_code == 429
+
+
+def test_audit_entries_name_the_collection_by_id(client, owner, workspace, bob):
+    collection = Collection.objects.create(workspace=workspace, name="Acme Corp advisories")
+    client.force_login(owner)
+    post(client, "share_new", workspace, collection, identifier="bob", role="viewer")
+    row = CollectionShare.objects.get(user=bob)
+    post(client, "share_role", workspace, collection, row.pk, role="editor")
+    post(client, "collection_transfer", workspace, collection, share=row.pk)
+
+    entries = AuditEntry.objects.filter(action__startswith="collection_")
+
+    assert entries.count() == 3
+    for entry in entries:
+        assert "Acme" not in entry.target
+        assert "Acme" not in str(entry.detail)
+        assert str(collection.pk) in entry.target
+
+
+def test_invalid_share_role_is_reported(client, owner, workspace, collection, bob):
+    row = share_with(collection, bob, "viewer")
+    client.force_login(owner)
+
+    post(client, "share_role", workspace, collection, row.pk, role="owner")
+    page = client.get(detail_url(workspace, collection))
+
+    row.refresh_from_db()
+    assert row.role == "viewer"
+    assert [str(message) for message in page.context["messages"]]

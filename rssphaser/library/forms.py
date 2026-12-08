@@ -117,11 +117,14 @@ class ShareRoleForm(forms.Form):
 
 
 class TransferForm(forms.Form):
-    """The person to hand the collection to; only users it is shared with are valid choices."""
+    """The person to hand the collection to; only active users it is shared with are valid
+    choices."""
 
     share = forms.ModelChoiceField(label=_("New owner"), queryset=CollectionShare.objects.none())
 
     def __init__(self, *args, collection, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["share"].queryset = collection.shares.select_related("user")
+        self.fields["share"].queryset = collection.shares.filter(
+            user__is_active=True
+        ).select_related("user")
         self.fields["share"].label_from_instance = _share_label

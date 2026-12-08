@@ -359,3 +359,28 @@ def test_items_page_query_count_is_constant(client, owner, workspace, collection
         items.add_comment(saved, owner, "b")
 
     assert count_queries(client, collection) == one_item
+
+
+@pytest.mark.parametrize("change", ["revoked", "downgraded"])
+def test_share_holder_who_loses_edit_rights_changes_nothing(
+    client, owner, collection, source, change
+):
+    saved = save(collection, source, "one")
+    holder = share(collection, "hank", "editor")
+    client.force_login(holder)
+    row = holder.collection_shares.get()
+    if change == "revoked":
+        row.delete()
+    else:
+        row.role = "viewer"
+        row.save()
+
+    removed = client.post(item_url("item_remove", collection, saved, user=holder))
+    commented = client.post(
+        item_url("comment_add", collection, saved, user=holder), {"text": "Still here?"}
+    )
+
+    assert removed.status_code == commented.status_code == 404
+    saved.refresh_from_db()
+    assert saved.removed_at is None
+    assert not Comment.objects.exists()
