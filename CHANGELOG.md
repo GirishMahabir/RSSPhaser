@@ -29,6 +29,7 @@ For people who run and manage an instance.
   "Active" on the user's page does the same), reactivate them (feed links
   stay revoked), and send a test email to yourself.
 - Instance health page at `/admin/health/`: scheduler heartbeat, failing sources, backup status.
+- Invitation, alert and test emails share one sender and carry the `[RSSPhaser]` subject prefix.
 - Email alerts to administrators when polling stalls, a source fails 5 times in a row, or
   backups fail, are older than 48 hours or never ran: one email when raised, a daily reminder, one when
   resolved.

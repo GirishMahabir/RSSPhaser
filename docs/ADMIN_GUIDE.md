@@ -158,7 +158,8 @@ Saving writes an audit entry that lists the **names** of the fields you changed,
 values.
 
 - Action **Send a test email to myself**: select the settings row on the list page and choose it.
-  It sends one message to your own address and says whether it worked (needs `EMAIL_HOST`
+  It sends one message to your own address and says whether it worked (the reason for a
+  failure is in the `web` log; needs `EMAIL_HOST`
   configured on the server and an email address on your account). Each use is written to the
   audit log.
 

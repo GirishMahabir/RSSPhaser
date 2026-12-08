@@ -71,6 +71,7 @@ def test_invitation_email_uses_public_base_url(admin_client, email_on, settings)
     )
     message = mail.outbox[0]
     assert message.to == ["newbie@example.org"]
+    assert message.subject == "[RSSPhaser] You have been invited to RSSPhaser"
     assert "evil.example" not in message.body
     assert LINK_PATTERN.search(message.body)
     html = message.alternatives[0].content
@@ -199,7 +200,7 @@ def test_failed_send_shows_the_link_instead(admin_client, email_on, settings, ca
     response = _post_invite(admin_client)
     assert response.status_code == 200
     assert LINK_PATTERN.search(response.content.decode())
-    assert "invitation email" in caplog.text
+    assert "Could not send the email" in caplog.text
 
 
 def test_staff_without_add_permission_cannot_open_the_invite_page(
@@ -224,3 +225,18 @@ class FailingBackend:
 
     def send_messages(self, messages):
         raise OSError("connection refused")
+
+
+def test_a_failure_while_creating_the_account_leaves_no_user_and_sends_nothing(
+    inviter, email_on, monkeypatch
+):
+    def fail(user):
+        raise RuntimeError("the address row could not be written")
+
+    monkeypatch.setattr("rssphaser.accounts.invitations.store_verified_email", fail)
+
+    with pytest.raises(RuntimeError):
+        invite_user(username="newbie", email="newbie@example.org", invited_by=inviter)
+
+    assert not User.objects.filter(username="newbie").exists()
+    assert mail.outbox == []

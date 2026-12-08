@@ -250,6 +250,7 @@ def test_test_email_action_sends_to_admin(admin_client, admin_user, settings):
 
     (message,) = mail.outbox
     assert message.to == ["boss@example.org"]
+    assert message.subject.startswith("[RSSPhaser] ")
     assert AuditEntry.objects.filter(action=AuditAction.TEST_EMAIL_SENT).count() == 1
 
 

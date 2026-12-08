@@ -8,17 +8,15 @@ once more when it goes away. AlertState remembers where each one stands between 
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from smtplib import SMTPException
 
 from django.conf import settings
-from django.core.mail import EmailMessage
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from rssphaser.accounts.emails import absolute_url
 from rssphaser.accounts.models import User
+from rssphaser.core import mail
 from rssphaser.core.health import BackupProblem, HealthReport, instance_health
 from rssphaser.core.models import AlertState
 
@@ -98,7 +96,7 @@ def process_alerts(now: datetime | None = None) -> int:
     """Send what is due and record it; returns how many emails were sent."""
     now = now or timezone.now()
     current = {alert.key: alert for alert in current_alerts(instance_health(now))}
-    delivery = _Delivery.start()
+    delivery = _Delivery()
     sent = 0
     for alert in current.values():
         sent += _raise_or_remind(alert, delivery, now)
@@ -118,7 +116,7 @@ def _raise_or_remind(alert: Alert, delivery: "_Delivery", now: datetime) -> int:
 
 def _raise(alert: Alert, delivery: "_Delivery", now: datetime) -> int:
     """A new alert, or one that went away and came back (which starts over)."""
-    sent = delivery.send("alert_raised", _("Alert"), alert.subject, alert)
+    sent = delivery.send("alert_raised", _("Alert"), alert)
     if not sent.done:
         return 0
     AlertState.objects.update_or_create(
@@ -129,7 +127,7 @@ def _raise(alert: Alert, delivery: "_Delivery", now: datetime) -> int:
 
 
 def _remind(alert: Alert, state: AlertState, delivery: "_Delivery", now: datetime) -> int:
-    sent = delivery.send("alert_reminder", _("Reminder"), alert.subject, alert)
+    sent = delivery.send("alert_reminder", _("Reminder"), alert)
     if sent.done:
         state.last_sent_at = now
         state.save(update_fields=["last_sent_at"])
@@ -137,7 +135,9 @@ def _remind(alert: Alert, state: AlertState, delivery: "_Delivery", now: datetim
 
 
 def _resolve(state: AlertState, delivery: "_Delivery", now: datetime) -> int:
-    sent = delivery.send("alert_resolved", _("Resolved"), alert_title(state.key), None)
+    # Nothing is wrong any more, so there is no body: the email names what was resolved.
+    gone = Alert(key=state.key, subject=alert_title(state.key), body="")
+    sent = delivery.send("alert_resolved", _("Resolved"), gone)
     if sent.done:
         state.resolved_at = now
         state.save(update_fields=["resolved_at"])
@@ -153,41 +153,39 @@ class _Sent:
 class _Delivery:
     """Emails to the administrators, or the reason there is nobody to email."""
 
-    def __init__(self, recipients: list[str]):
-        self.recipients = recipients
+    def __init__(self):
+        self.recipients, self.no_recipients_reason = _recipients()
+        self.warned = False
 
-    @classmethod
-    def start(cls) -> "_Delivery":
-        """Warns once per run when email cannot be sent, so alerts are not flooded later."""
-        recipients = list(
-            User.objects.filter(is_superuser=True, is_active=True)
-            .exclude(email="")
-            .order_by("pk")
-            .values_list("email", flat=True)
-        )
-        if not settings.EMAIL_CONFIGURED:
-            logger.warning("Alerts are not emailed: email is not configured")
-            recipients = []
-        elif not recipients:
-            logger.warning("Alerts are not emailed: no active superuser has an email address")
-        return cls(recipients)
-
-    def send(self, template: str, event: str, title: str, alert: Alert | None) -> _Sent:
+    def send(self, template: str, event: str, alert: Alert) -> _Sent:
         if not self.recipients:
+            self._warn_once()
             return _Sent(done=True, emails=0)
-        context = {
-            "alert": alert,
-            "title": title,
-            "health_url": absolute_url(reverse("instance_health")),
-        }
-        message = EmailMessage(
-            f"{settings.ACCOUNT_EMAIL_SUBJECT_PREFIX}{event}: {title}",
+        context = {"alert": alert, "health_url": mail.absolute_url(reverse("instance_health"))}
+        sent = mail.send(
+            f"{event}: {alert.subject}",
             render_to_string(f"core/email/{template}.txt", context),
             bcc=self.recipients,  # hidden, so administrators do not see each other's addresses
         )
-        try:
-            message.send()
-        except (OSError, SMTPException) as error:
-            logger.warning("Alert email could not be sent; will retry: %s", error)
-            return _Sent(done=False, emails=0)
-        return _Sent(done=True, emails=1)
+        return _Sent(done=sent, emails=int(sent))
+
+    def _warn_once(self) -> None:
+        """Said when an alert is due and cannot be emailed: once per run, never when idle."""
+        if not self.warned:
+            logger.warning("Alerts are not emailed: %s", self.no_recipients_reason)
+            self.warned = True
+
+
+def _recipients() -> tuple[list[str], str]:
+    """The administrators' addresses, or no addresses and the reason why."""
+    if not settings.EMAIL_CONFIGURED:
+        return [], "email is not configured"
+    addresses = list(
+        User.objects.filter(is_superuser=True, is_active=True)
+        .exclude(email="")
+        .order_by("pk")
+        .values_list("email", flat=True)
+    )
+    if not addresses:
+        return [], "no active superuser has an email address"
+    return addresses, ""

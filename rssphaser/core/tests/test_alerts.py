@@ -31,9 +31,9 @@ def admin_user(db):
 
 @pytest.fixture
 def healthy_scheduler(db):
-    """A heartbeat that stays fresh however far a test moves its clock."""
+    """A heartbeat that stays fresh for the day or so a test moves its clock."""
     instance = InstanceSettings.get()
-    instance.scheduler_heartbeat_at = NOW + timedelta(days=30)
+    instance.scheduler_heartbeat_at = NOW + timedelta(days=2)
     instance.save()
 
 
@@ -160,21 +160,72 @@ def test_no_email_configured_logs_warning(settings, admin_user, healthy_schedule
     assert all(state.last_sent_at == NOW for state in AlertState.objects.all())
 
 
+def test_nothing_to_alert_logs_nothing_even_without_email(
+    settings, admin_user, healthy_scheduler, caplog
+):
+    settings.EMAIL_CONFIGURED = False
+
+    with caplog.at_level(logging.WARNING, "rssphaser.core.alerts"):
+        assert process_alerts(NOW) == 0
+
+    assert caplog.records == []
+
+
 def test_failed_send_is_logged_and_retried(
     email_on, admin_user, healthy_scheduler, monkeypatch, caplog
 ):
     _source(failures=5, polled_at=NOW)
 
-    def refuse(self, fail_silently=False):
+    def refuse(self, *args, **kwargs):
         raise SMTPException("refused")
 
-    with monkeypatch.context() as patch, caplog.at_level(logging.WARNING, "rssphaser.core.alerts"):
+    with monkeypatch.context() as patch, caplog.at_level(logging.WARNING, "rssphaser.core.mail"):
         patch.setattr("django.core.mail.message.EmailMessage.send", refuse)
         assert process_alerts(NOW) == 0
-    assert "could not be sent" in caplog.text
+    assert "Could not send the email" in caplog.text
     assert AlertState.objects.count() == 0
 
     assert process_alerts(NOW + FIVE_MINUTES) == 1
+
+
+def _refuse_sending(monkeypatch):
+    def refuse(self, *args, **kwargs):
+        raise SMTPException("refused")
+
+    monkeypatch.setattr("django.core.mail.message.EmailMessage.send", refuse)
+
+
+def test_failed_reminder_is_retried_and_keeps_the_old_time(
+    email_on, admin_user, healthy_scheduler, monkeypatch
+):
+    _source(failures=5, polled_at=NOW)
+    process_alerts(NOW)
+    later = NOW + ONE_DAY
+
+    with monkeypatch.context() as patch:
+        _refuse_sending(patch)
+        assert process_alerts(later) == 0
+    assert AlertState.objects.get().last_sent_at == NOW
+
+    assert process_alerts(later + FIVE_MINUTES) == 1
+    assert "Reminder" in mail.outbox[-1].subject
+    assert AlertState.objects.get().last_sent_at == later + FIVE_MINUTES
+
+
+def test_failed_resolved_email_is_retried(email_on, admin_user, healthy_scheduler, monkeypatch):
+    source = _source(failures=5, polled_at=NOW)
+    process_alerts(NOW)
+    Source.objects.filter(pk=source.pk).update(consecutive_failures=0)
+
+    with monkeypatch.context() as patch:
+        _refuse_sending(patch)
+        assert process_alerts(NOW + FIVE_MINUTES) == 0
+    assert AlertState.objects.get().resolved_at is None
+
+    assert process_alerts(NOW + 2 * FIVE_MINUTES) == 1
+    assert "Resolved" in mail.outbox[-1].subject
+    assert "keeps failing" in mail.outbox[-1].subject
+    assert AlertState.objects.get().resolved_at is not None
 
 
 def test_only_active_superusers_with_email_are_recipients(email_on, admin_user, healthy_scheduler):

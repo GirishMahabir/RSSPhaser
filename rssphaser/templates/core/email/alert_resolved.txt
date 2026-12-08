@@ -1,4 +1,4 @@
-{% load i18n %}{% autoescape off %}{% blocktranslate %}This alert is resolved: {{ title }}{% endblocktranslate %}
+{% load i18n %}{% autoescape off %}{% blocktranslate %}This alert is resolved: {{ alert.subject }}{% endblocktranslate %}
 
 {% translate "Current status:" %}
 {{ health_url }}

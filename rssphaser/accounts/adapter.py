@@ -5,7 +5,8 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 
-from rssphaser.accounts.emails import absolute_url, reset_password_key_url
+from rssphaser.accounts.emails import reset_password_key_url
+from rssphaser.core.mail import absolute_url
 from rssphaser.core.net import client_ip
 
 

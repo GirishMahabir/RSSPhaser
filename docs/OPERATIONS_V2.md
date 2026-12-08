@@ -169,9 +169,12 @@ guide: [OPERATIONS_V1.md](OPERATIONS_V1.md).
   - the admin health page says "Email is not configured."
 - Check it: in the admin, open **Instance settings**, select the row, choose the action "Send a
   test email to myself" (your account needs an email address). The result says whether the
-  message was sent or why not. (Behaviour read in `rssphaser/core/admin.py` and
-  `rssphaser/core/email_check.py`; the action is covered by tests, not run against a real
-  server.)
+  message was sent; when it was not, the reason (the mail server's error) is in the `web` log.
+  (Behaviour read in `rssphaser/core/admin.py`, `rssphaser/core/email_check.py` and
+  `rssphaser/core/mail.py`; the action is covered by tests, not run against a real server.)
+- Every email the application itself sends (invitations, alerts, the test email) goes through
+  `rssphaser/core/mail.py`: the default mailer, a subject that starts with `[RSSPhaser] `, and
+  links built from `PUBLIC_BASE_URL`. A failed send is logged as a warning with the error.
 - Mail from a new sender is judged by DNS (Domain Name System) records on your domain. These are
   set at your DNS host, not in RSSPhaser, and the examples are **not verified** against a real
   provider (planned for before the first release):
