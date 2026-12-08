@@ -1,13 +1,12 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from rssphaser.filtering.engine import normalized_key
+from rssphaser.core.name_keys import clean_workspace_name
 from rssphaser.filtering.models import KeywordList
 from rssphaser.library.models import (
     AutoSaveRule,
     Collection,
     CollectionShare,
-    validate_collection_name,
 )
 from rssphaser.sources.models import Subscription
 
@@ -33,18 +32,13 @@ class CollectionForm(forms.Form):
             self.initial.setdefault("description", instance.description)
 
     def clean_name(self):
-        name = self.cleaned_data["name"]
-        validate_collection_name(name)
-        same_name = Collection.objects.filter(
-            workspace=self.workspace, name_key=normalized_key(name)
+        return clean_workspace_name(
+            Collection,
+            self.cleaned_data["name"],
+            workspace=self.workspace,
+            instance=self.instance,
+            taken_message=_("This workspace already has a collection with that name."),
         )
-        if self.instance is not None:
-            same_name = same_name.exclude(pk=self.instance.pk)
-        if same_name.exists():
-            raise forms.ValidationError(
-                _("This workspace already has a collection with that name.")
-            )
-        return name
 
 
 class NoteForm(forms.Form):

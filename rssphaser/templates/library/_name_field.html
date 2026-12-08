@@ -1,12 +1,3 @@
-{% load i18n %}
-<label class="field" for="{{ form.name.id_for_label }}">
-  <span class="eyebrow">{{ form.name.label }}</span>
-  {{ form.name }}
-  {% for error in form.name.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
-  {% for error in form.non_field_errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
-</label>
-<label class="field" for="{{ form.description.id_for_label }}">
-  <span class="eyebrow">{{ form.description.label }}</span>
-  {{ form.description }}
-  {% for error in form.description.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
-</label>
+{% for error in form.non_field_errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
+{% include "includes/_field.html" with field=form.name %}
+{% include "includes/_field.html" with field=form.description %}

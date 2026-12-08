@@ -1,8 +1,8 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from rssphaser.filtering.engine import normalized_key
-from rssphaser.filtering.models import Keyword, KeywordList, validate_list_name
+from rssphaser.core.name_keys import clean_workspace_name
+from rssphaser.filtering.models import Keyword, KeywordList
 from rssphaser.filtering.services import is_general_list
 
 MAX_BULK_LINES = 500
@@ -26,16 +26,13 @@ class WordlistForm(forms.Form):
         return super().clean()
 
     def clean_name(self):
-        name = self.cleaned_data["name"]
-        validate_list_name(name)
-        same_name = KeywordList.objects.filter(
-            workspace=self.workspace, name_key=normalized_key(name)
+        return clean_workspace_name(
+            KeywordList,
+            self.cleaned_data["name"],
+            workspace=self.workspace,
+            instance=self.instance,
+            taken_message=_("This workspace already has a wordlist with that name."),
         )
-        if self.instance is not None:
-            same_name = same_name.exclude(pk=self.instance.pk)
-        if same_name.exists():
-            raise forms.ValidationError(_("This workspace already has a wordlist with that name."))
-        return name
 
 
 class KeywordForm(forms.ModelForm):

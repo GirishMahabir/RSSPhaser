@@ -1,20 +1,18 @@
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator
 from django.db import models
-from django.utils.translation import gettext_lazy as _
 
 from rssphaser.core.fields import ExactCharField
-from rssphaser.filtering.engine import normalized_key
+from rssphaser.core.name_keys import NameKeyMixin, validate_name_key_fits
 from rssphaser.sources.content import safe_link
 
 # How long a removed article can be put back before retention deletes the row.
 UNDO_WINDOW = timedelta(days=1)
 
 
-class Collection(models.Model):
+class Collection(NameKeyMixin, models.Model):
     workspace = models.ForeignKey(
         "accounts.Workspace", on_delete=models.CASCADE, related_name="collections"
     )
@@ -35,22 +33,9 @@ class Collection(models.Model):
     def __str__(self):
         return self.name
 
-    def save(self, *args, **kwargs):
-        self.name_key = normalized_key(self.name)
-        update_fields = kwargs.get("update_fields")
-        if update_fields is not None and "name" in update_fields:
-            kwargs["update_fields"] = {*update_fields, "name_key"}
-        super().save(*args, **kwargs)
-
 
 def validate_collection_name(name: str) -> None:
-    """Refuse a name whose normalized key does not fit its column: NFKC can lengthen text."""
-    max_length = Collection._meta.get_field("name_key").max_length
-    if len(normalized_key(name)) > max_length:
-        raise ValidationError(
-            _("This name is too long once normalized. Choose a shorter name."),
-            code="name_key_too_long",
-        )
+    validate_name_key_fits(Collection, name)
 
 
 class CollectionShare(models.Model):

@@ -1,8 +1,6 @@
 """Putting articles into collections. Manual saves, auto-save rules and links all go through
 `save_article`, so position, revival and the `article.saved` event are decided in one place."""
 
-from urllib.parse import urlsplit
-
 from django.db import transaction
 from django.db.models import Exists, Max, OuterRef, Prefetch, Q
 from django.utils import timezone
@@ -10,6 +8,7 @@ from django.utils import timezone
 from rssphaser.articles.models import InboxItem
 from rssphaser.core.services import record_event
 from rssphaser.library.models import UNDO_WINDOW, Comment, SavedArticle
+from rssphaser.sources.content import link_host
 
 
 def live(prefix: str = "") -> Q:
@@ -39,7 +38,7 @@ def label_for(inbox_item: InboxItem) -> str:
     link's host once the subscription is gone."""
     if inbox_item.subscription is not None:
         return inbox_item.subscription.label
-    return urlsplit(inbox_item.article.link).hostname or ""
+    return link_host(inbox_item.article.link)
 
 
 def save_article(

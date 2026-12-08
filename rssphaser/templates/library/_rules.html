@@ -49,11 +49,7 @@
       {% csrf_token %}
       {% for error in rule_form.non_field_errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
       {% for field in rule_form %}
-      <label class="field" for="{{ field.id_for_label }}">
-        <span class="eyebrow">{{ field.label }}</span>
-        {{ field }}
-        {% for error in field.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
-      </label>
+      {% include "includes/_field.html" %}
       {% endfor %}
       <div><button type="submit">{% translate "Add rule" %}</button></div>
     </form>

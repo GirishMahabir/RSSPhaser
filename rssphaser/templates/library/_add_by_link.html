@@ -3,16 +3,8 @@
   <form method="post" action="{% url 'collection_add_link' slug=workspace.slug pk=collection.pk %}">
     {% csrf_token %}
     <div class="form-grid">
-      <label class="field" for="{{ add_link_form.url.id_for_label }}">
-        <span class="eyebrow">{{ add_link_form.url.label }}</span>
-        {{ add_link_form.url }}
-        {% for error in add_link_form.url.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
-      </label>
-      <label class="field" for="{{ add_link_form.client_note.id_for_label }}">
-        <span class="eyebrow">{{ add_link_form.client_note.label }}</span>
-        {{ add_link_form.client_note }}
-        {% for error in add_link_form.client_note.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
-      </label>
+      {% include "includes/_field.html" with field=add_link_form.url %}
+      {% include "includes/_field.html" with field=add_link_form.client_note %}
       <div><button type="submit">{% translate "Fetch and add" %}</button></div>
     </div>
   </form>

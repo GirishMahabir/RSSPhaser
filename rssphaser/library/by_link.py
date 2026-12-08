@@ -43,11 +43,6 @@ def link_source() -> Source:
     return source
 
 
-def link_host(url: str) -> str:
-    """The host of a link, lower-cased: what the saved row shows as where it came from."""
-    return urlsplit(url).hostname or ""
-
-
 def article_for_link(url: str, *, http: SafeHttpClient | None = None) -> Article:
     """The article for a web address: the stored one, else the page fetched and stored."""
     url = _checked_url(url)

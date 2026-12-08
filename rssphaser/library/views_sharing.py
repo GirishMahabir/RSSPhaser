@@ -5,18 +5,16 @@ user changes nothing."""
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from rssphaser.library import sharing
 from rssphaser.library.forms import ShareForm, ShareRoleForm, TransferForm
-from rssphaser.library.views import _load_collection, _render_detail
+from rssphaser.library.view_helpers import back_to, load_collection, render_detail
 
 
 def _back_to_share(slug, pk):
-    address = reverse("collection_detail", kwargs={"slug": slug, "pk": pk})
-    return redirect(f"{address}#share")
+    return back_to(slug, pk, "share")
 
 
 def _load_share(access, share_pk):
@@ -27,10 +25,10 @@ def _load_share(access, share_pk):
 @login_required
 @require_POST
 def share_new(request, slug, pk):
-    workspace, access = _load_collection(request, slug, pk, "owner")
+    workspace, access = load_collection(request, slug, pk, "owner")
     form = ShareForm(request.POST)
     if not form.is_valid():
-        return _render_detail(request, workspace, access, share_form=form)
+        return render_detail(request, workspace, access, share_form=form)
     data = form.cleaned_data
     try:
         sharing.share(access.collection, data["identifier"], data["role"], request=request)
@@ -44,7 +42,7 @@ def share_new(request, slug, pk):
 @login_required
 @require_POST
 def share_role(request, slug, pk, share_pk):
-    _workspace, access = _load_collection(request, slug, pk, "owner")
+    _workspace, access = load_collection(request, slug, pk, "owner")
     share = _load_share(access, share_pk)
     form = ShareRoleForm(request.POST)
     if form.is_valid():
@@ -56,7 +54,7 @@ def share_role(request, slug, pk, share_pk):
 @login_required
 @require_POST
 def share_delete(request, slug, pk, share_pk):
-    _workspace, access = _load_collection(request, slug, pk, "owner")
+    _workspace, access = load_collection(request, slug, pk, "owner")
     sharing.unshare(_load_share(access, share_pk), request=request)
     messages.success(request, _("Sharing stopped."))
     return _back_to_share(slug, pk)
@@ -65,10 +63,10 @@ def share_delete(request, slug, pk, share_pk):
 @login_required
 @require_POST
 def collection_transfer(request, slug, pk):
-    workspace, access = _load_collection(request, slug, pk, "owner")
+    workspace, access = load_collection(request, slug, pk, "owner")
     form = TransferForm(request.POST, collection=access.collection)
     if not form.is_valid():
-        return _render_detail(request, workspace, access, transfer_form=form)
+        return render_detail(request, workspace, access, transfer_form=form)
     new_owner = form.cleaned_data["share"].user
     try:
         sharing.transfer(access.collection, new_owner, request=request)

@@ -19,6 +19,19 @@ class CollectionAccess:
     collection: Collection
     role: str
 
+    @property
+    def can_edit(self) -> bool:
+        return ROLE_RANK[self.role] >= ROLE_RANK["editor"]
+
+    @property
+    def is_owner(self) -> bool:
+        return self.role == "owner"
+
+
+def can_create_collections(membership) -> bool:
+    """Whoever owns a workspace's collections may also create them."""
+    return membership.role in OWNER_WORKSPACE_ROLES
+
 
 def collections_enabled_or_404() -> None:
     if not InstanceSettings.get().collections_enabled:

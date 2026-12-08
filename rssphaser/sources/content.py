@@ -91,6 +91,11 @@ def safe_link(url: str) -> str:
     return url
 
 
+def link_host(url: str) -> str:
+    """The host of a link, lower-cased; empty when it has none."""
+    return urlsplit(url).hostname or ""
+
+
 def normalized_url_parts(url: str) -> SplitResult:
     """Split ``url`` with a lower-case scheme and host, no default port and no fragment."""
     parts = urlsplit(url.strip())

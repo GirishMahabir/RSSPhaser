@@ -42,11 +42,7 @@
     <form method="post" action="{% url 'share_new' slug=workspace.slug pk=collection.pk %}" class="form-grid">
       {% csrf_token %}
       {% for field in share_form %}
-      <label class="field" for="{{ field.id_for_label }}">
-        <span class="eyebrow">{{ field.label }}</span>
-        {{ field }}
-        {% for error in field.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
-      </label>
+      {% include "includes/_field.html" %}
       {% endfor %}
       <div><button type="submit">{% translate "Share" %}</button></div>
     </form>
@@ -58,11 +54,7 @@
     <form method="post" action="{% url 'collection_transfer' slug=workspace.slug pk=collection.pk %}" class="form-grid">
       {% csrf_token %}
       {% for field in transfer_form %}
-      <label class="field" for="{{ field.id_for_label }}">
-        <span class="eyebrow">{{ field.label }}</span>
-        {{ field }}
-        {% for error in field.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
-      </label>
+      {% include "includes/_field.html" %}
       {% endfor %}
       <div><button type="submit" class="link-danger">{% translate "Hand over" %}</button></div>
     </form>
