@@ -10,6 +10,7 @@ from rssphaser.core.hashing import sha256_hex
 from rssphaser.core.models import Event
 from rssphaser.library import by_link
 from rssphaser.library.models import Collection, SavedArticle
+from rssphaser.sources.adapters.rss import MAX_TEXT_LENGTH
 from rssphaser.sources.http import FetchTimeoutError, HttpResult, SafeHttpClient
 from rssphaser.sources.models import Source
 from rssphaser.sources.scheduler import Runner
@@ -89,6 +90,16 @@ def test_title_tag_and_description_meta_are_the_fallbacks():
 
     assert article.title == "Only a title"
     assert article.text == "Just this"
+
+
+def test_huge_description_is_cut_to_the_text_limit():
+    huge = "x" * (MAX_TEXT_LENGTH + 5000)
+    page = f"<title>T</title><meta name='description' content='{huge}'>"
+
+    article = by_link.article_for_link(URL, http=FakeClient(answer(page)))
+
+    assert len(article.text) == MAX_TEXT_LENGTH
+    assert len(article.html) < MAX_TEXT_LENGTH + 100  # the text in one paragraph
 
 
 def test_page_without_title_uses_the_url():

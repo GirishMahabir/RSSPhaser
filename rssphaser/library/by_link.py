@@ -15,6 +15,7 @@ from rssphaser.articles.building import article_fields, bounded_item
 from rssphaser.articles.models import Article
 from rssphaser.core.hashing import sha256_hex
 from rssphaser.sources.adapters.base import NormalizedItem
+from rssphaser.sources.adapters.rss import MAX_TEXT_LENGTH
 from rssphaser.sources.content import canonical_url, safe_link, sanitize_html
 from rssphaser.sources.errors import FetchError
 from rssphaser.sources.http import HttpResult, SafeHttpClient
@@ -133,7 +134,8 @@ def _item_from_page(url: str, dedup_id: str, result: HttpResult) -> NormalizedIt
         details = _PageDetails()
         details.feed(result.body.decode("utf-8", errors="replace"))
         title = details.first_meta("og:title") or details.title_tag or url
-        summary = details.first_meta("og:description", "description")
+        # Cut before escaping, so a huge description cannot fill the article's text and html.
+        summary = details.first_meta("og:description", "description")[:MAX_TEXT_LENGTH]
     html = ""
     if summary:
         html = sanitize_html(f"<p>{escape(summary)}</p>")

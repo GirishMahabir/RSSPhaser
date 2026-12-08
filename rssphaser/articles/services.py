@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from django.db.models import Exists, F, OuterRef, Q, QuerySet
+from django.db.models import BooleanField, Exists, F, OuterRef, Q, QuerySet, Value
 from django.utils import timezone
 
 from rssphaser.articles.models import InboxItem, InboxMark
@@ -10,7 +10,15 @@ from rssphaser.library.items import saved_in_workspace
 from rssphaser.sources.models import Subscription
 
 
-def items_for(workspace, user) -> QuerySet[InboxItem]:
+def _saved_flag(workspace, collections_enabled: bool):
+    """Whether a collection of the workspace holds the article; always False, and free of the
+    subquery, while the collections switch is off."""
+    if collections_enabled:
+        return saved_in_workspace(workspace)
+    return Value(False, output_field=BooleanField())
+
+
+def items_for(workspace, user, *, collections_enabled: bool) -> QuerySet[InboxItem]:
     """The workspace's items with this user's `is_read` and `is_dismissed` marks, no others', and
     `is_saved`: whether a collection of the workspace holds the article."""
     marks = InboxMark.objects.filter(user=user, item=OuterRef("pk"))
@@ -20,7 +28,7 @@ def items_for(workspace, user) -> QuerySet[InboxItem]:
         .annotate(
             is_read=Exists(marks.filter(read_at__isnull=False)),
             is_dismissed=Exists(marks.filter(dismissed_at__isnull=False)),
-            is_saved=saved_in_workspace(workspace),
+            is_saved=_saved_flag(workspace, collections_enabled),
         )
     )
 
@@ -31,13 +39,16 @@ def newest_first(items: QuerySet[InboxItem]) -> QuerySet[InboxItem]:
     return items.order_by(F("article__published_at").desc(nulls_last=True), "-matched_at", "-pk")
 
 
-def visible_items(workspace, user) -> QuerySet[InboxItem]:
+def visible_items(workspace, user, *, collections_enabled: bool) -> QuerySet[InboxItem]:
     """The items the user has not dismissed, newest first."""
-    return newest_first(items_for(workspace, user).filter(is_dismissed=False))
+    items = items_for(workspace, user, collections_enabled=collections_enabled)
+    return newest_first(items.filter(is_dismissed=False))
 
 
 def unread_count(workspace, user) -> int:
-    return visible_items(workspace, user).filter(is_read=False).count()
+    # The count never reads `is_saved`, so it skips that subquery.
+    items = visible_items(workspace, user, collections_enabled=False)
+    return items.filter(is_read=False).count()
 
 
 def filter_items(items: QuerySet[InboxItem], workspace, filters: dict) -> QuerySet[InboxItem]:

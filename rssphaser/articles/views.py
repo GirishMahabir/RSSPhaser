@@ -14,6 +14,7 @@ from django.views.decorators.vary import vary_on_headers
 from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.articles import services
 from rssphaser.articles.forms import InboxFilterForm
+from rssphaser.core.models import InstanceSettings
 from rssphaser.library import items as library_items
 from rssphaser.library.forms import NoteForm
 from rssphaser.library.permissions import collections_for
@@ -39,8 +40,14 @@ def _load_item(request, slug, pk):
     """The workspace and its item `pk` with the user's marks; 404 for outsiders and other
     workspaces' items."""
     workspace = member_workspace_or_404(request.user, slug)
-    item = get_object_or_404(services.items_for(workspace, request.user), pk=pk)
+    # The page that follows shows no Saved chip for this item, so the flag is not needed.
+    items = services.items_for(workspace, request.user, collections_enabled=False)
+    item = get_object_or_404(items, pk=pk)
     return workspace, item
+
+
+def _collections_enabled() -> bool:
+    return InstanceSettings.get().collections_enabled
 
 
 def _save_targets(user):
@@ -58,9 +65,10 @@ def _save_targets(user):
 def _list_context(request, workspace) -> dict:
     form = InboxFilterForm(request.GET, workspace=workspace)
     form.is_valid()  # invalid choices are left out of cleaned_data, so they filter nothing
-    items = services.filter_items(
-        services.visible_items(workspace, request.user), workspace, form.cleaned_data
+    visible = services.visible_items(
+        workspace, request.user, collections_enabled=_collections_enabled()
     )
+    items = services.filter_items(visible, workspace, form.cleaned_data)
     page = Paginator(items, PAGE_SIZE).get_page(request.GET.get("page"))
     query = request.GET.copy()
     query.pop("page", None)
@@ -131,7 +139,8 @@ def inbox_item_action(request, slug, pk, action):
     MARK_ACTIONS[action](request.user, workspace, [item.pk])
     if not request.htmx:
         return _back_to_inbox(request, workspace)
-    item = services.items_for(workspace, request.user).get(pk=pk)
+    items = services.items_for(workspace, request.user, collections_enabled=_collections_enabled())
+    item = items.get(pk=pk)
     context = {
         "workspace": workspace,
         "item": item,

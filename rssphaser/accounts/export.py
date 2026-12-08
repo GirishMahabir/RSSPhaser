@@ -154,6 +154,18 @@ def _collections_by_workspace(user: User, workspaces: list) -> dict[int, list[di
     return grouped
 
 
+# What the export writes of a saved article; the article's full text is never loaded.
+_SAVED_ARTICLE_FIELDS = (
+    "collection",
+    "position",
+    "client_note",
+    "added_at",
+    "via",
+    "article__title",
+    "article__link",
+)
+
+
 def _collection(collection: Collection, items: dict, comments: dict) -> dict:
     return {
         "name": collection.name,
@@ -168,6 +180,7 @@ def _items_by_collection(workspaces: list) -> dict[int, list[SavedArticle]]:
     rows = (
         SavedArticle.objects.filter(live(), collection__workspace__in=workspaces)
         .select_related("article")
+        .only(*_SAVED_ARTICLE_FIELDS)
         .order_by("position", "pk")
     )
     grouped = defaultdict(list)

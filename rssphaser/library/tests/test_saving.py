@@ -199,6 +199,23 @@ def test_saved_filter_and_chip(client, user, workspace, collection, subscription
     assert "Saved" in everything.content.decode()
 
 
+def test_saved_chip_and_flag_are_off_while_switch_off(
+    client, user, workspace, collection, subscription
+):
+    item = add_item(workspace, subscription, "kept")
+    items.save_article(collection, item.article, via="manual")
+    InstanceSettings.objects.update_or_create(pk=1, defaults={"collections_enabled": False})
+    client.force_login(user)
+
+    with CaptureQueriesContext(connection) as queries:
+        page = client.get(inbox_url(workspace) + "?saved=on")
+
+    flags = [row.is_saved for row in page.context["page"].object_list]
+    assert flags == []  # nothing counts as saved, so the filter finds nothing
+    assert 'class="chip saved"' not in page.content.decode()
+    assert not [query for query in queries if "library_savedarticle" in query["sql"]]
+
+
 def test_saved_filter_ignores_other_workspaces_collections(client, user, workspace, subscription):
     other = User.objects.create_user("bob")
     foreign = Collection.objects.create(workspace=other.personal_workspace, name="Theirs")

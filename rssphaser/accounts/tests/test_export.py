@@ -242,3 +242,16 @@ def test_export_leaves_out_removed_saved_articles(mia, filled):
     remove(saved)
     exported = export_user_data(mia)["workspaces"][0]["collections"][0]
     assert exported["items"] == []
+
+
+def test_export_does_not_load_the_text_of_saved_articles(mia, filled):
+    _saved_collection(filled, mia)
+
+    with CaptureQueriesContext(connection) as queries:
+        exported = export_user_data(mia)["workspaces"][0]["collections"][0]
+
+    unquoted = [query["sql"].replace('"', "").replace("`", "") for query in queries]
+    saved_queries = [sql for sql in unquoted if "library_savedarticle" in sql]
+    assert exported["items"][0]["title"] == "Exim flaw"
+    assert saved_queries
+    assert not [sql for sql in saved_queries if "articles_article.html" in sql]
