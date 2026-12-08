@@ -32,6 +32,8 @@ REMINDER_INTERVAL = timedelta(hours=24)
 POLLING_STALLED = "polling_stalled"
 SOURCE_FAILING_PREFIX = "source_failing:"
 BACKUP_FAILED = "backup_failed"
+EMAILS_NEED_REVIEW = "emails_need_review"
+EMAILS_FAILING = "emails_failing"
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,10 @@ def alert_title(key: str) -> str:
         return _("Polling has stalled")
     if key == BACKUP_FAILED:
         return _("Backups are failing")
+    if key == EMAILS_NEED_REVIEW:
+        return _("Digest emails need review")
+    if key == EMAILS_FAILING:
+        return _("Digest emails are failing")
     source_id = key.removeprefix(SOURCE_FAILING_PREFIX)
     return _("Source %(id)s keeps failing") % {"id": source_id}
 
@@ -57,6 +63,7 @@ def current_alerts(report: HealthReport) -> list[Alert]:
     alerts += _polling_alerts(report)
     alerts += _source_alerts(report)
     alerts += _backup_alerts(report)
+    alerts += _email_alerts(report)
     return alerts
 
 
@@ -92,6 +99,17 @@ def _backup_alerts(report: HealthReport) -> list[Alert]:
     else:
         return []
     return [_alert(BACKUP_FAILED, reason)]
+
+
+def _email_alerts(report: HealthReport) -> list[Alert]:
+    alerts = []
+    if report.emails_needs_review:
+        reason = _("%(count)s digest emails were held because they may or may not have been sent.")
+        alerts.append(_alert(EMAILS_NEED_REVIEW, reason % {"count": report.emails_needs_review}))
+    if report.emails_failed_recent:
+        reason = _("%(count)s digest emails failed in the last 24 hours.")
+        alerts.append(_alert(EMAILS_FAILING, reason % {"count": report.emails_failed_recent}))
+    return alerts
 
 
 def _alert(key: str, body: str) -> Alert:

@@ -12,6 +12,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand
 
 from rssphaser.core import alerts
+from rssphaser.digests import jobs as mail_jobs
 from rssphaser.sources import retention
 from rssphaser.sources.scheduler import Runner, fetch_workers, with_fresh_connections
 
@@ -34,8 +35,12 @@ class Command(BaseCommand):
 
 
 def build_scheduler(runner: Runner) -> BlockingScheduler:
-    """The APScheduler with the tick, heartbeat, alerts and retention jobs."""
-    scheduler = BlockingScheduler(timezone="UTC", executors={"default": ThreadPoolExecutor(4)})
+    """The APScheduler with the tick, heartbeat, alerts, retention and mail jobs."""
+    # Mail has its own pool, so a slow poll can never delay a digest.
+    scheduler = BlockingScheduler(
+        timezone="UTC",
+        executors={"default": ThreadPoolExecutor(4), "mail": ThreadPoolExecutor(2)},
+    )
     scheduler.add_job(
         with_fresh_connections(runner.tick), "interval", seconds=30, id="tick", **JOB_OPTIONS
     )
@@ -63,7 +68,26 @@ def build_scheduler(runner: Runner) -> BlockingScheduler:
         id="retention",
         **JOB_OPTIONS,
     )
+    _add_mail_jobs(scheduler, runner)
     return scheduler
+
+
+def _add_mail_jobs(scheduler: BlockingScheduler, runner: Runner) -> None:
+    mail = {"executor": "mail", "args": [runner], **JOB_OPTIONS}
+    scheduler.add_job(
+        with_fresh_connections(mail_jobs.run_digests),
+        "interval",
+        seconds=60,
+        id="digests",
+        **mail,
+    )
+    scheduler.add_job(
+        with_fresh_connections(mail_jobs.run_outbox),
+        "interval",
+        seconds=30,
+        id="outbox",
+        **mail,
+    )
 
 
 def run_alerts(runner: Runner) -> None:

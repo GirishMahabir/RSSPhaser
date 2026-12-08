@@ -6,6 +6,7 @@ from django.contrib.sessions.models import Session
 
 from rssphaser.accounts.models import User
 from rssphaser.core.models import InstanceSettings, SchedulerLease
+from rssphaser.digests import jobs as mail_jobs
 from rssphaser.sources import scheduler
 from rssphaser.sources.management.commands import run_scheduler
 from rssphaser.sources.models import Source, Subscription
@@ -306,13 +307,22 @@ def test_every_registered_job_refreshes_connections(monkeypatch):
     monkeypatch.setattr(scheduler, "close_old_connections", lambda: calls.append("close"))
     monkeypatch.setattr(run_scheduler, "run_retention", lambda runner: calls.append("retention"))
     monkeypatch.setattr(run_scheduler, "run_alerts", lambda runner: calls.append("alerts"))
+    monkeypatch.setattr(mail_jobs, "run_digests", lambda runner: calls.append("digests"))
+    monkeypatch.setattr(mail_jobs, "run_outbox", lambda runner: calls.append("outbox"))
     runner = SimpleNamespace(
         tick=lambda: calls.append("tick"), heartbeat=lambda: calls.append("heartbeat")
     )
 
     jobs = run_scheduler.build_scheduler(runner).get_jobs()
 
-    assert {job.id for job in jobs} == {"tick", "heartbeat", "alerts", "retention"}
+    assert {job.id for job in jobs} == {
+        "tick",
+        "heartbeat",
+        "alerts",
+        "retention",
+        "digests",
+        "outbox",
+    }
     for job in jobs:
         calls.clear()
         job.func(*job.args, **job.kwargs)

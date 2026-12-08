@@ -6,17 +6,19 @@ from enum import StrEnum
 from pathlib import Path
 
 from django.conf import settings
-from django.db.models import Max, Min
+from django.db.models import Count, Max, Min, Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from rssphaser.core.models import InstanceSettings, SchedulerLease
+from rssphaser.digests.models import OutboundEmail
 from rssphaser.sources.masking import masked_url
 from rssphaser.sources.models import Source, Subscription
 from rssphaser.sources.scheduler import LEASE_NAME
 
 STALE_HEARTBEAT = timedelta(seconds=180)
 FAILING_SOURCE_THRESHOLD = 5  # consecutive failed polls
+EMAIL_FAILURE_WINDOW = timedelta(hours=24)
 POLLING_OVERDUE_FACTOR = 2  # no poll for this many intervals means polling has stalled
 BACKUP_MAX_AGE = timedelta(hours=48)
 # The backup service takes a first dump when it starts; give it this long before "never ran".
@@ -64,6 +66,9 @@ class HealthReport:
     failing_sources: tuple[FailingSource, ...]
     backup: BackupStatus
     email_configured: bool
+    emails_pending: int
+    emails_failed_recent: int
+    emails_needs_review: int
 
 
 def instance_health(now: datetime | None = None) -> HealthReport:
@@ -72,6 +77,7 @@ def instance_health(now: datetime | None = None) -> HealthReport:
     heartbeat_at, poll_interval = _instance_row()
     age = None if heartbeat_at is None else now - heartbeat_at
     last_poll_at = Source.objects.aggregate(latest=Max("last_polled_at"))["latest"]
+    emails = _email_counts(now)
     return HealthReport(
         checked_at=now,
         heartbeat_at=heartbeat_at,
@@ -85,6 +91,22 @@ def instance_health(now: datetime | None = None) -> HealthReport:
         failing_sources=_failing_sources(),
         backup=_read_backup_status(now),
         email_configured=settings.EMAIL_CONFIGURED,
+        emails_pending=emails["pending"],
+        emails_failed_recent=emails["failed_recent"],
+        emails_needs_review=emails["needs_review"],
+    )
+
+
+def _email_counts(now: datetime) -> dict[str, int]:
+    """The outbox in three numbers. A row's last attempt is when it failed."""
+    status = OutboundEmail.Status
+    failed_since = now - EMAIL_FAILURE_WINDOW
+    return OutboundEmail.objects.aggregate(
+        pending=Count("pk", filter=Q(status=status.PENDING)),
+        failed_recent=Count(
+            "pk", filter=Q(status=status.FAILED, sending_started_at__gte=failed_since)
+        ),
+        needs_review=Count("pk", filter=Q(status=status.NEEDS_REVIEW)),
     )
 
 

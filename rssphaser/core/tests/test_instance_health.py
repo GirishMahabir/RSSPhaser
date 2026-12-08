@@ -69,7 +69,7 @@ def test_report_is_a_pure_read_with_fixed_queries(db, django_assert_max_num_quer
     InstanceSettings.get()
     for number in range(6):
         _source(number, failures=5)
-    with django_assert_max_num_queries(6):
+    with django_assert_max_num_queries(7):
         report = instance_health(now=NOW)
     assert len(report.failing_sources) == 6
 

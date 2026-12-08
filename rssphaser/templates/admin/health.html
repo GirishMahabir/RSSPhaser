@@ -51,6 +51,13 @@
   <p>{% translate "Backups are not configured for this instance." %}</p>
   {% endif %}
 
+  <h2>{% translate "Email queue" %}</h2>
+  <table>
+    <tr><th scope="row">{% translate "Waiting to be sent" %}</th><td>{{ report.emails_pending }}</td></tr>
+    <tr><th scope="row">{% translate "Failed in the last 24 hours" %}</th><td>{{ report.emails_failed_recent }}</td></tr>
+    <tr><th scope="row">{% translate "Held for review" %}</th><td>{{ report.emails_needs_review }}</td></tr>
+  </table>
+
   <h2>{% translate "Email" %}</h2>
   <p>{% if report.email_configured %}{% translate "Email is configured." %}{% else %}{% translate "Email is not configured." %}{% endif %}</p>
 </div>
