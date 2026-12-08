@@ -79,23 +79,25 @@ only checks that someone is a member of a workspace, not their role (no page ask
 In the admin, **Users**, tick the users and choose the action:
 
 - **Deactivate selected users and revoke their feed links**: the users can no longer sign in,
-  and all their feed links are revoked, so their feed readers stop working. You cannot
-  deactivate yourself with this action (it skips you). Each deactivation is written to the
-  audit log.
-  - Whether a session that is already open ends at once is standard Django behaviour (an
-    inactive user is refused on the next request); **not verified** here by a test of this
-    code.
+  their open sessions end at once, and all their feed links are revoked, so their feed readers
+  stop working. You cannot deactivate yourself with this action (it skips you). Each
+  deactivation is written to the audit log.
 - **Reactivate selected users**: the users can sign in again. **Revoked feed links stay
   revoked.** The user has to create new feed links in their account and update their feed
   readers.
 
-Deleting a user (the user's page, **Delete**) is different: it removes the user and their
+Unticking **Active** on a user's page does the same as the action (sessions end, feed links are
+revoked, the audit log gets `user_deactivated`), and ticking it again does what **Reactivate**
+does. Changing **Staff status** or **Superuser status** on that page is recorded as
+`user_role_changed` with the names of the fields that changed. Setting a password for a user
+with the page's "this form" link is recorded as `password_changed`, with you as the actor and the
+user as the target.
+
+Deleting a user (the user's page, **Delete**, or the delete action in the list) is different: it removes the user and their
 personal workspace with everything in it (subscriptions, wordlists, inbox, feed links). It cannot
 be undone except from a backup. The audit log keeps its entries about the user: they name the
-person by the username they had at the time. (The code has an action name for deletions,
-`user_deleted`, but nothing writes it yet, so deleting a user is **not** recorded in the audit
-log; this is listed under remaining risks in the
-[threat model](security/threat-model.md#remaining-risks).)
+person by the username they had at the time, and each deletion is itself written to the audit log
+(`user_deleted`, with you as the actor and the username as the target).
 
 Changing a user's email address on their page replaces the address that they sign in and reset
 their password with; the new address counts as verified because you entered it.
@@ -183,7 +185,7 @@ values.
   `TRUST_PROXY_HEADERS` in the [operator guide](OPERATIONS_V2.md#client-addresses-and-trust_proxy_headers)).
   It is personal data and is deleted with the entry.
 - Actions recorded: sign in, failed sign in, sign out, password change and reset, email change,
-  second factor added and removed, recovery code used, user invited, deactivated and reactivated,
+  second factor added and removed, recovery code used, user invited, deactivated, reactivated, deleted and role changed,
   instance settings changed, feed link created and revoked, data exported, test email sent.
 - A failed sign-in for a name that is not an account records no name, so typed passwords or
   mistyped names never end up in the log. Details never hold secrets or workspace content.

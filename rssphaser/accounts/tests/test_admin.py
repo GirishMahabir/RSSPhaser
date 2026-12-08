@@ -5,6 +5,7 @@ from django.urls import reverse
 
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
 from rssphaser.accounts.services import store_verified_email
+from rssphaser.accounts.tests.helpers import change_form as _change_form
 
 
 def test_admin_lists_users_and_workspaces(admin_client):
@@ -18,20 +19,6 @@ def test_workspace_add_page_is_not_available(admin_client):
 
 def _user_form(**overrides):
     return {"username": "newbie", "email": "newbie@example.org", **overrides}
-
-
-def _change_form(user, **overrides):
-    data = {
-        "username": user.username,
-        "email": user.email,
-        "password": user.password,
-        "is_active": "on",
-        "date_joined_0": "2026-01-01",
-        "date_joined_1": "00:00:00",
-        "display_name": "",
-        "time_zone": "UTC",
-    }
-    return {**data, **overrides}
 
 
 def _team_workspace(slug="team"):

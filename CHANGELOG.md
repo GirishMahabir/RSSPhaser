@@ -21,11 +21,12 @@ For people who run and manage an instance.
 - Account settings: change email (the old address stays until the new one is confirmed), see and
   end your sessions, and download all your own data as a JSON file.
 - Audit log of security-relevant actions (sign-ins, password and second-factor changes,
-  invitations, deactivations, settings changes, feed links, exports), with client IP address,
+  invitations, deactivations, deletions, role changes, settings changes, feed links, exports), with client IP address,
   kept 365 days by default.
 - Limits on expensive actions and failed sign-ins, and quotas per workspace and user (subscriptions,
   wordlists, terms, feed links), set in the admin.
-- Admin actions: deactivate users (also revokes their feed links), reactivate them (feed links
+- Admin actions: deactivate users (ends their sessions and revokes their feed links; unticking
+  "Active" on the user's page does the same), reactivate them (feed links
   stay revoked), and send a test email to yourself.
 - Instance health page at `/admin/health/`: scheduler heartbeat, failing sources, backup status.
 - Email alerts to administrators when polling stalls, a source fails 5 times in a row, or
@@ -75,6 +76,5 @@ For people who use the site.
 - No outbound HTTP proxy support, and no credentials inside feed addresses.
 - DNS lookups are outside the 60-second fetch deadline.
 - Host-specific NAT64 prefixes are not detected by the private-address check.
-- Deleting a user is not recorded in the audit log.
 
 Details and workarounds: [operator guide](docs/OPERATIONS_V2.md#limits-to-know-about).

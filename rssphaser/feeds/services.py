@@ -67,9 +67,11 @@ def revoke(link: FeedLink, *, request=None) -> None:
             record(
                 AuditAction.FEED_LINK_REVOKED,
                 request=request,
-                actor=link.user,
                 target=link.label,
                 workspace=link.workspace,
+                # The actor is whoever made the request; an administrator revoking a user's
+                # links is not the owner.
+                detail={"owner": link.user.get_username()},
             )
 
 

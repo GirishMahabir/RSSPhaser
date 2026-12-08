@@ -1,4 +1,5 @@
 from allauth.account.models import EmailAddress
+from allauth.usersessions.models import UserSession
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils.text import slugify
@@ -56,11 +57,15 @@ def store_verified_email(user: User) -> None:
 
 
 def deactivate_user(user: User, *, request=None) -> None:
-    """Stop the user signing in and revoke their feed links, which would otherwise keep working
-    until the next poll of the inbox."""
+    """Stop the user signing in, end their sessions and revoke their feed links.
+
+    Sessions must end now: a session left behind would work again after reactivation. Feed links
+    would otherwise keep working until the next poll of the inbox.
+    """
     with transaction.atomic():
         user.is_active = False
         user.save(update_fields=["is_active"])
+        _end_sessions(user)
         for link in FeedLink.objects.filter(user=user, revoked_at__isnull=True):
             revoke(link, request=request)
         record(AuditAction.USER_DEACTIVATED, request=request, target=user.get_username())
@@ -71,3 +76,18 @@ def reactivate_user(user: User, *, request=None) -> None:
     user.is_active = True
     user.save(update_fields=["is_active"])
     record(AuditAction.USER_REACTIVATED, request=request, target=user.get_username())
+
+
+def _end_sessions(user: User) -> None:
+    for session in UserSession.objects.filter(user=user):
+        session.end()
+
+
+def record_role_change(user: User, fields: list[str], *, request=None) -> None:
+    """Note that the user's staff or superuser flag changed; only the field names are kept."""
+    record(
+        AuditAction.USER_ROLE_CHANGED,
+        request=request,
+        target=user.get_username(),
+        detail={"fields": fields},
+    )

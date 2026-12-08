@@ -22,6 +22,7 @@ class AuditAction(models.TextChoices):
     USER_DEACTIVATED = "user_deactivated"
     USER_REACTIVATED = "user_reactivated"
     USER_DELETED = "user_deleted"
+    USER_ROLE_CHANGED = "user_role_changed"
     INSTANCE_SETTINGS_CHANGED = "instance_settings_changed"
     FEED_LINK_CREATED = "feed_link_created"
     FEED_LINK_REVOKED = "feed_link_revoked"

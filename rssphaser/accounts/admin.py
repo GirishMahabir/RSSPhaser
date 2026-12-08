@@ -11,7 +11,12 @@ from django.utils.translation import gettext as _
 from rssphaser.accounts.forms import AdminUserChangeForm, InviteUserForm
 from rssphaser.accounts.invitations import invite_user
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
-from rssphaser.accounts.services import deactivate_user, reactivate_user, store_verified_email
+from rssphaser.accounts.services import (
+    deactivate_user,
+    reactivate_user,
+    record_role_change,
+    store_verified_email,
+)
 from rssphaser.core.audit import AuditAction, record, second_factor_detail
 
 
@@ -24,6 +29,7 @@ class UserAdmin(BaseUserAdmin):
     )
     list_display = ("username", "email", "display_name", "is_staff", "is_active")
     actions = ["deactivate_users", "reactivate_users"]
+    role_fields = ("is_staff", "is_superuser")
 
     @admin.action(description=_("Deactivate selected users and revoke their feed links"))
     def deactivate_users(self, request, queryset):
@@ -46,10 +52,41 @@ class UserAdmin(BaseUserAdmin):
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
-        if change and "email" in form.changed_data:
+        if not change:
+            return
+        if "email" in form.changed_data:
             # allauth signs in and resets passwords by the addresses on record: the new one
             # replaces the old, which must stop leading to this user.
             store_verified_email(obj)
+        if "is_active" in form.changed_data:
+            self._apply_active_change(request, obj)
+        changed_roles = [name for name in self.role_fields if name in form.changed_data]
+        if changed_roles:
+            record_role_change(obj, changed_roles, request=request)
+
+    def _apply_active_change(self, request, user):
+        """The "Active" box does what the actions do: audit entry, sessions, feed links."""
+        if user.is_active:
+            reactivate_user(user, request=request)
+        else:
+            deactivate_user(user, request=request)
+
+    def log_change(self, request, obj, message):
+        # The admin's own "change password" form sends no allauth signal, so record it here.
+        super().log_change(request, obj, message)
+        if request.resolver_match.url_name == "auth_user_password_change":
+            record(AuditAction.PASSWORD_CHANGED, request=request, target=obj.get_username())
+
+    def delete_model(self, request, obj):
+        username = obj.get_username()  # the name is gone once the row is
+        super().delete_model(request, obj)
+        record(AuditAction.USER_DELETED, request=request, target=username)
+
+    def delete_queryset(self, request, queryset):
+        usernames = list(queryset.values_list("username", flat=True))
+        super().delete_queryset(request, queryset)
+        for username in usernames:
+            record(AuditAction.USER_DELETED, request=request, target=username)
 
     def add_view(self, request, form_url="", extra_context=None):
         """Replace the "add user" page with an invitation: people choose their own password."""

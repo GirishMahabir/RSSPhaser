@@ -80,8 +80,6 @@ mean the control was tried on a production instance.
   sign-in (operator and administrator guides). The invitation email does not say so.
 - **Alerts run inside the scheduler.** A dead scheduler cannot send the "polling stalled" email.
   An outside check is needed (operator guide).
-- **Deleting a user is not audit-logged.** The action name `user_deleted` exists, but nothing
-  records it.
 - **Trusting the proxy header.** One rule picks the client address for the audit log, the throttles
   and the sign-in library (allauth's rate limits and session list, through
   `AccountAdapter.get_client_ip`). With `TRUST_PROXY_HEADERS` on and no proxy in front, a client
