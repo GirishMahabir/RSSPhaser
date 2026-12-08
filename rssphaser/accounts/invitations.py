@@ -54,3 +54,15 @@ def _create_invited_user(username: str, email: str) -> User:
     user.save()
     store_verified_email(user)
     return user
+
+
+def renew_invitation(user: User, *, invited_by, request=None) -> Invitation:
+    """A fresh link for someone who has not chosen a password yet (the first one was lost or
+    expired). It is not emailed: the administrator passes it on, and it is never stored."""
+    record(
+        AuditAction.INVITATION_LINK_CREATED,
+        request=request,
+        actor=invited_by,
+        target=user.get_username(),
+    )
+    return Invitation(user=user, link=set_password_link(user), emailed=False)

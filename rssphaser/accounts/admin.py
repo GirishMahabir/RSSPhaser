@@ -9,15 +9,16 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 
 from rssphaser.accounts.forms import AdminUserChangeForm, InviteUserForm
-from rssphaser.accounts.invitations import invite_user
+from rssphaser.accounts.invitations import invite_user, renew_invitation
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
 from rssphaser.accounts.services import (
     deactivate_user,
     reactivate_user,
+    record_removals,
     record_role_change,
     store_verified_email,
 )
-from rssphaser.core.audit import AuditAction, record, second_factor_detail
+from rssphaser.core.audit import AuditAction, record
 
 
 @admin.register(User)
@@ -28,7 +29,7 @@ class UserAdmin(BaseUserAdmin):
         ("Preferences", {"fields": ("display_name", "time_zone")}),
     )
     list_display = ("username", "email", "display_name", "is_staff", "is_active")
-    actions = ["deactivate_users", "reactivate_users"]
+    actions = ["deactivate_users", "reactivate_users", "new_invitation_link"]
     role_fields = ("is_staff", "is_superuser")
 
     @admin.action(description=_("Deactivate selected users and revoke their feed links"))
@@ -49,6 +50,20 @@ class UserAdmin(BaseUserAdmin):
         self.message_user(
             request, _("%(count)d user(s) reactivated.") % {"count": len(users)}, messages.SUCCESS
         )
+
+    @admin.action(description=_("New invitation link (for a user who has not set a password)"))
+    def new_invitation_link(self, request, queryset):
+        user = queryset.first() if queryset.count() == 1 else None
+        if user is None or user.has_usable_password():
+            self.message_user(
+                request,
+                _("Choose one user who has not set a password yet."),
+                messages.ERROR,
+            )
+            return None
+        invitation = renew_invitation(user, invited_by=request.user, request=request)
+        change_url = reverse("admin:accounts_user_change", args=[user.pk])
+        return self._invite_page(request, invitation=invitation, change_url=change_url)
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
@@ -181,39 +196,9 @@ class AuthenticatorAdmin(admin.ModelAdmin):
 
     def delete_model(self, request, obj):
         super().delete_model(request, obj)
-        _after_removal(request, [obj])
+        record_removals([obj], request=request)
 
     def delete_queryset(self, request, queryset):
         removed = list(queryset.select_related("user"))
         super().delete_queryset(request, queryset)
-        _after_removal(request, removed)
-
-
-def _after_removal(request, removed):
-    """What allauth's own deactivation does and admin deletions bypass: no signal is sent, so
-    each removal is recorded here, and recovery codes left without an app are dropped."""
-    for authenticator in removed:
-        _record_removal(request, authenticator)
-    for user in {authenticator.user for authenticator in removed}:
-        _remove_dangling_recovery_codes(request, user)
-
-
-def _remove_dangling_recovery_codes(request, user):
-    # Recovery codes stand in for the app; kept after a reset of a lost app, an old code
-    # would still pass the second factor once a new app is set up.
-    remaining = Authenticator.objects.filter(user=user)
-    if remaining.exclude(type=Authenticator.Type.RECOVERY_CODES).exists():
-        return
-    for codes in remaining:
-        codes.delete()
-        _record_removal(request, codes)
-
-
-def _record_removal(request, authenticator):
-    """The administrator is the actor; the user who lost the second factor is the target."""
-    record(
-        AuditAction.SECOND_FACTOR_REMOVED,
-        request=request,
-        target=authenticator.user.get_username(),
-        detail=second_factor_detail(authenticator),
-    )
+        record_removals(removed, request=request)

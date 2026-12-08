@@ -240,3 +240,60 @@ def test_a_failure_while_creating_the_account_leaves_no_user_and_sends_nothing(
 
     assert not User.objects.filter(username="newbie").exists()
     assert mail.outbox == []
+
+
+# --- a lost or expired invitation link can be replaced from the user list ---
+
+
+def _new_link_action(client, *users, **extra):
+    return client.post(
+        reverse("admin:accounts_user_changelist"),
+        {"action": "new_invitation_link", "_selected_action": [user.pk for user in users]},
+        **extra,
+    )
+
+
+def _link_in(response):
+    """The link in the page's text field (its value ends at the closing quote)."""
+    return LINK_PATTERN.search(response.content.decode()).group().rstrip('"')
+
+
+def _invited_user(inviter):
+    return invite_user(username="newbie", email="newbie@example.org", invited_by=inviter).user
+
+
+def test_new_invitation_link_is_shown_once_and_works(admin_client, inviter, client, settings):
+    settings.EMAIL_CONFIGURED = False
+    user = _invited_user(inviter)
+
+    response = _new_link_action(admin_client, user)
+
+    assert response.status_code == 200
+    link = _link_in(response)
+    assert _set_password(client, link).status_code == 302
+    user.refresh_from_db()
+    assert user.check_password(GOOD_PASSWORD)
+
+
+def test_new_invitation_link_is_recorded_without_the_link(admin_client, admin_user, inviter):
+    user = _invited_user(inviter)
+
+    response = _new_link_action(admin_client, user)
+
+    link = _link_in(response)
+    entry = AuditEntry.objects.get(action="invitation_link_created")
+    assert (entry.actor, entry.target) == (admin_user, "newbie")
+    assert link not in repr(vars(entry))
+
+
+def test_new_invitation_link_needs_exactly_one_user_without_a_password(
+    admin_client, inviter, django_user_model
+):
+    invited = _invited_user(inviter)
+    active = django_user_model.objects.create_user("settled", password="long-test-password-1")
+
+    for users in ([invited, active], [active], []):
+        response = _new_link_action(admin_client, *users, follow=True)
+        assert not LINK_PATTERN.search(response.content.decode())
+
+    assert not AuditEntry.objects.filter(action="invitation_link_created").exists()

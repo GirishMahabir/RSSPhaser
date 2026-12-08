@@ -39,12 +39,17 @@ Sign-up is closed; users are invited.
    - If email is configured and the message goes out, the page says "An invitation was emailed
      to ...". The email names you as the inviter and holds a link.
    - If email is not configured or sending fails, the page shows the link **once**: copy it and
-     send it to the person yourself. If you lose it, ask the person to use "forgot password" on the
-     sign-in page: their address is already on the account.
+     send it to the person yourself. If you lose it, or it expires, make a new one (below).
 4. The link works once and is valid for **3 days**. It leads to a page where the person chooses
    their own password (at least 12 characters, not too common, not all digits, not too like
    their username or email).
 5. The invitation is written to the audit log (`user_invited`, noting whether it was emailed).
+
+A person who has not chosen a password yet can get a **new invitation link**: in **Users**, tick
+exactly that user and choose the action "New invitation link". The page shows the link once, like
+the first one (it is not emailed, even when email is configured, and it is never stored), and
+the audit log gets `invitation_link_created`. The action refuses users who already have a
+password; for them set a password on their page, or they use "forgot password" when email works.
 
 Links in these emails are always built from `PUBLIC_BASE_URL`, never from the address the
 administrator happened to use.
@@ -117,6 +122,10 @@ A user who lost their authenticator app cannot sign in with a code. You can rese
 
 Check that the person asking really is the account's owner before you reset anything.
 
+If the **only** administrator lost their second factor, there is nobody to do this in the admin.
+The operator resets it from the server with `manage.py reset_second_factor <username>` (see the
+[operator guide](OPERATIONS_V2.md#second-factor-for-administrators)); it is audit-logged too.
+
 ## Quotas
 
 Limits that stop one account using up the instance. Set in **Instance settings**, group
@@ -187,7 +196,7 @@ values.
   `TRUST_PROXY_HEADERS` in the [operator guide](OPERATIONS_V2.md#client-addresses-and-trust_proxy_headers)).
   It is personal data and is deleted with the entry.
 - Actions recorded: sign in, failed sign in, sign out, password change and reset, email change,
-  second factor added, removed and failed (a wrong code, without the code), recovery code used, user invited, deactivated, reactivated, deleted and role changed,
+  second factor added, removed and failed (a wrong code, without the code), recovery code used, user invited, invitation link created, deactivated, reactivated, deleted and role changed,
   instance settings changed, feed link created and revoked, data exported, test email sent.
 - A failed sign-in for a name that is not an account records no name, so typed passwords or
   mistyped names never end up in the log. Details never hold secrets or workspace content.

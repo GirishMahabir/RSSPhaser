@@ -1,11 +1,12 @@
 from allauth.account.models import EmailAddress
+from allauth.mfa.models import Authenticator
 from allauth.usersessions.models import UserSession
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils.text import slugify
 
 from rssphaser.accounts.models import User, Workspace, WorkspaceMember
-from rssphaser.core.audit import AuditAction, record
+from rssphaser.core.audit import AuditAction, record, second_factor_detail
 from rssphaser.feeds.models import FeedLink
 from rssphaser.feeds.services import revoke
 from rssphaser.filtering.services import ensure_general_list
@@ -90,4 +91,47 @@ def record_role_change(user: User, fields: list[str], *, request=None) -> None:
         request=request,
         target=user.get_username(),
         detail={"fields": fields},
+    )
+
+
+def reset_second_factor(user: User, *, request=None, via: str = "") -> int:
+    """Remove all of the user's second factors, as for a lost app; returns how many there were."""
+    removed = list(Authenticator.objects.filter(user=user))
+    Authenticator.objects.filter(user=user).delete()
+    record_removals(removed, request=request, via=via)
+    return len(removed)
+
+
+def record_removals(removed: list[Authenticator], *, request=None, via: str = "") -> None:
+    """What allauth's own deactivation does and deletions from the admin or the shell bypass:
+    no signal is sent, so each removal is recorded here, and recovery codes left without an
+    app are dropped."""
+    for authenticator in removed:
+        _record_removal(authenticator, request=request, via=via)
+    for user in {authenticator.user for authenticator in removed}:
+        _remove_dangling_recovery_codes(user, request=request, via=via)
+
+
+def _remove_dangling_recovery_codes(user: User, *, request, via: str) -> None:
+    # Recovery codes stand in for the app; kept after a reset of a lost app, an old code
+    # would still pass the second factor once a new app is set up.
+    remaining = Authenticator.objects.filter(user=user)
+    if remaining.exclude(type=Authenticator.Type.RECOVERY_CODES).exists():
+        return
+    for codes in remaining:
+        codes.delete()
+        _record_removal(codes, request=request, via=via)
+
+
+def _record_removal(authenticator: Authenticator, *, request, via: str) -> None:
+    """The person acting is the actor, when there is one; the user who lost the second factor
+    is the target. ``via`` names the way in when it is not a page of the site."""
+    detail = second_factor_detail(authenticator)
+    if via:
+        detail["via"] = via
+    record(
+        AuditAction.SECOND_FACTOR_REMOVED,
+        request=request,
+        target=authenticator.user.get_username(),
+        detail=detail,
     )

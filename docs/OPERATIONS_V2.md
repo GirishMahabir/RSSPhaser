@@ -509,9 +509,20 @@ rebuild therefore uses the same base image until someone updates the digest.
     their password.
 - A user who loses the app is reset by an administrator who deletes their authenticators in the
   admin (see the [administrator guide](ADMIN_GUIDE.md#second-factor-resets)).
-- If the only administrator loses their second factor, there is no web way back in. **Not
-  verified:** a recovery route through `manage.py shell` (delete the user's `Authenticator`
-  rows); test it on a staging copy before you need it.
+- If the only administrator loses their second factor, no one can use the admin to reset it.
+  Reset it from the server instead, with the `reset_second_factor` command (the user's name
+  may be written in any case):
+
+  ```bash
+  docker compose --env-file .env.v2 -f compose.v2.yml exec web python manage.py reset_second_factor <username>
+  ```
+
+  Not run here (Docker). The command itself runs in the project's tests (`call_command`). It
+  removes the user's app and recovery codes, writes one `second_factor_removed` audit entry for
+  each (with no actor, because nobody was signed in, and `via` set to "reset_second_factor
+  command"), and says so if the user had none. The user is then sent to set up a new second
+  factor at the next sign-in, so do it from the address you trust: whoever signs in next with
+  the password can enrol the new one.
 
 ## Limits to know about
 

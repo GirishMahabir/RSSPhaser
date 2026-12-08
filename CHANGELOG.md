@@ -15,9 +15,10 @@ Guides: [operator guide](docs/OPERATIONS_V2.md), [administrator guide](docs/ADMI
 For people who run and manage an instance.
 
 - Invite users by email, or by a one-time link when email is not set up. Links work once and
-  last 3 days. Sign-up stays closed.
+  last 3 days; a lost one is replaced with the user list's "New invitation link" action. Sign-up stays closed.
 - Second factor (authenticator app plus 10 recovery codes), required for every administrator and
-  optionally for everyone. A lost app is reset by an administrator.
+  optionally for everyone. A lost app is reset by an administrator, or from the server with
+  `manage.py reset_second_factor` when the only administrator lost it. Failed codes are audit-logged.
 - Account settings: change email (the old address stays until the new one is confirmed), see and
   end your sessions, and download all your own data as a JSON file.
 - Audit log of security-relevant actions (sign-ins, password and second-factor changes,

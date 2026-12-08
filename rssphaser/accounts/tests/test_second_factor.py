@@ -1,5 +1,6 @@
 """The second factor: who must have one, how the rule is enforced, and how it is used."""
 
+import io
 import re
 
 import pytest
@@ -9,7 +10,7 @@ from allauth.mfa.recovery_codes.internal.auth import RecoveryCodes
 from allauth.mfa.totp.internal.auth import SECRET_SESSION_KEY
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.backends.db import SessionStore
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import RequestFactory
 from django.urls import reverse
 
@@ -466,6 +467,51 @@ def test_admin_bulk_deleting_authenticators_is_recorded(admin_client, admin_user
     removed = entries(AuditAction.SECOND_FACTOR_REMOVED)
     assert sorted(entry.target for entry in removed) == ["mia", "sam"]
     assert {entry.actor for entry in removed} == {admin_user}
+
+
+# --- a lone administrator who lost the app is reset from the server's shell ---
+
+
+def test_reset_second_factor_command_removes_every_factor_and_records_it(staff, totp_for):
+    totp_for(staff)
+    RecoveryCodes.activate(staff)
+    out = io.StringIO()
+
+    call_command("reset_second_factor", "sam", stdout=out)
+
+    assert not Authenticator.objects.filter(user=staff).exists()
+    removed = entries(AuditAction.SECOND_FACTOR_REMOVED)
+    assert {(entry.target, entry.detail["type"]) for entry in removed} == {
+        ("sam", "totp"),
+        ("sam", "recovery_codes"),
+    }
+    assert {entry.detail["via"] for entry in removed} == {"reset_second_factor command"}
+    assert "sam" in out.getvalue()
+
+
+def test_reset_second_factor_command_leaves_other_users_alone(staff, member, totp_for):
+    totp_for(staff)
+    totp_for(member)
+    call_command("reset_second_factor", "sam", stdout=io.StringIO())
+    assert Authenticator.objects.filter(user=member).exists()
+
+
+def test_reset_second_factor_command_finds_the_user_in_any_case(staff, totp_for):
+    totp_for(staff)
+    call_command("reset_second_factor", "SAM", stdout=io.StringIO())
+    assert not Authenticator.objects.filter(user=staff).exists()
+
+
+def test_reset_second_factor_command_refuses_an_unknown_user(db):
+    with pytest.raises(CommandError, match="No user"):
+        call_command("reset_second_factor", "nobody")
+
+
+def test_reset_second_factor_command_says_when_there_is_nothing_to_reset(staff):
+    out = io.StringIO()
+    call_command("reset_second_factor", "sam", stdout=out)
+    assert "no second factor" in out.getvalue()
+    assert not entries(AuditAction.SECOND_FACTOR_REMOVED)
 
 
 # --- an administrator's reset of a lost app also ends its recovery codes ---

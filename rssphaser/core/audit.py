@@ -20,6 +20,7 @@ class AuditAction(models.TextChoices):
     SECOND_FACTOR_FAILED = "second_factor_failed"
     RECOVERY_CODES_USED = "recovery_codes_used"
     USER_INVITED = "user_invited"
+    INVITATION_LINK_CREATED = "invitation_link_created"
     USER_DEACTIVATED = "user_deactivated"
     USER_REACTIVATED = "user_reactivated"
     USER_DELETED = "user_deleted"
