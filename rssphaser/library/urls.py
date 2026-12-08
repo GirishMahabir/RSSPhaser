@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_items
+from . import views, views_items, views_rules
 
 urlpatterns = [
     path("", views.collection_list, name="collection_list"),
@@ -8,6 +8,10 @@ urlpatterns = [
     path("<int:pk>/", views.collection_detail, name="collection_detail"),
     path("<int:pk>/edit/", views.collection_edit, name="collection_edit"),
     path("<int:pk>/delete/", views.collection_delete, name="collection_delete"),
+    path("<int:pk>/rules/new/", views_rules.rule_new, name="rule_new"),
+    path("<int:pk>/rules/<int:rule_pk>/toggle/", views_rules.rule_toggle, name="rule_toggle"),
+    path("<int:pk>/rules/<int:rule_pk>/delete/", views_rules.rule_delete, name="rule_delete"),
+    path("<int:pk>/rules/<int:rule_pk>/apply/", views_rules.rule_apply, name="rule_apply"),
     path("<int:pk>/items/add-link/", views_items.collection_add_link, name="collection_add_link"),
     path("<int:pk>/items/<int:item_pk>/note/", views_items.item_note, name="item_note"),
     path("<int:pk>/items/<int:item_pk>/up/", views_items.item_up, name="item_up"),

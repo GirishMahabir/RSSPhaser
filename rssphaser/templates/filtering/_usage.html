@@ -1,8 +1,11 @@
 {% load i18n %}
-{% if subscriptions %}
+{% if subscriptions or rules %}
 <ul class="checklist">
   {% for subscription in subscriptions %}
   <li>{% translate "Source" %} {{ subscription.label }}</li>
+  {% endfor %}
+  {% for rule in rules %}
+  <li>{% translate "Auto-save rules" %}: {{ rule.name }}{% if rule.target %} → {{ rule.target.name }}{% endif %}</li>
   {% endfor %}
 </ul>
 {% else %}

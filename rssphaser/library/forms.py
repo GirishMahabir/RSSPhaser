@@ -2,7 +2,9 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from rssphaser.filtering.engine import normalized_key
-from rssphaser.library.models import Collection, validate_collection_name
+from rssphaser.filtering.models import KeywordList
+from rssphaser.library.models import AutoSaveRule, Collection, validate_collection_name
+from rssphaser.sources.models import Subscription
 
 
 class CollectionForm(forms.Form):
@@ -71,3 +73,30 @@ class MoveForm(forms.Form):
     def __init__(self, *args, targets, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["target"].queryset = targets
+
+
+class RuleForm(forms.Form):
+    """A new auto-save rule. The choices are the workspace's own wordlists and subscriptions, so
+    an id of another workspace is an invalid choice."""
+
+    name = forms.CharField(label=_("Name"), max_length=120)
+    keyword_lists = forms.ModelMultipleChoiceField(
+        label=_("Wordlists"), queryset=KeywordList.objects.none()
+    )
+    subscriptions = forms.ModelMultipleChoiceField(
+        label=_("Source scope (optional)"), queryset=Subscription.objects.none(), required=False
+    )
+    match_in = forms.ChoiceField(
+        label=_("Match in"),
+        choices=AutoSaveRule.MatchIn.choices,
+        initial=AutoSaveRule.MatchIn.TITLE_BODY,
+    )
+
+    def __init__(self, *args, workspace, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["keyword_lists"].queryset = KeywordList.objects.filter(
+            workspace=workspace
+        ).order_by("name_key")
+        self.fields["subscriptions"].queryset = Subscription.objects.filter(
+            workspace=workspace
+        ).order_by("label", "pk")

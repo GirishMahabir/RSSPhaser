@@ -39,6 +39,7 @@ def _detail_context(keyword_list, **extra) -> dict:
         "modes": Keyword.Mode.choices,
         "kinds": Keyword.Kind.choices,
         "subscriptions": services.subscriptions_using(keyword_list),
+        "rules": services.rules_using(keyword_list),
         "nav_section": NAV_SECTION,
         **extra,
     }

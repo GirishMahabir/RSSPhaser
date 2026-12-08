@@ -8,8 +8,14 @@ from django.views.decorators.http import require_http_methods, require_POST
 from rssphaser.accounts.models import ROLE_RANK as WORKSPACE_ROLE_RANK
 from rssphaser.accounts.models import Workspace
 from rssphaser.accounts.permissions import member_workspace_or_404, workspace_role_or_404
-from rssphaser.library import items, services
-from rssphaser.library.forms import AddLinkForm, CollectionForm, CommentForm, NoteForm
+from rssphaser.library import autosave, items, services
+from rssphaser.library.forms import (
+    AddLinkForm,
+    CollectionForm,
+    CommentForm,
+    NoteForm,
+    RuleForm,
+)
 from rssphaser.library.models import SavedArticle
 from rssphaser.library.permissions import (
     ROLE_RANK,
@@ -84,6 +90,16 @@ def _items_context(request, access) -> dict:
     return context
 
 
+def _rules_context(workspace, access) -> dict:
+    """The rules section is the owner's: everyone else gets no rules and no form."""
+    if access.role != "owner":
+        return {}
+    return {
+        "rules": autosave.rules_of(access.collection),
+        "rule_form": RuleForm(workspace=access.collection.workspace),
+    }
+
+
 def _render_detail(request, workspace, access, **extra):
     collection = access.collection
     context = {
@@ -94,6 +110,7 @@ def _render_detail(request, workspace, access, **extra):
         "share_count": collection.shares.count(),
         "nav_section": NAV_SECTION,
         **_items_context(request, access),
+        **_rules_context(workspace, access),
         **extra,
     }
     context.setdefault(

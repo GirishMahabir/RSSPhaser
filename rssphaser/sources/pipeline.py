@@ -10,6 +10,7 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import chain
 
 from django.db import connection, transaction
 from django.db.models import Max
@@ -20,6 +21,7 @@ from rssphaser.articles.models import Article, InboxItem, RecentItem, truncate_e
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.services import record_event
 from rssphaser.filtering.engine import MatchResult, RuleSet, match
+from rssphaser.library.autosave import save_by_rules
 from rssphaser.sources.adapters import UnknownAdapterError, get_adapter
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
 from rssphaser.sources.http import FetchError, SafeHttpClient
@@ -231,6 +233,7 @@ def _store_items(
     new_articles = _create_articles(source, kept, existing, now)
     inbox_ids = _create_inbox_items(source, kept, now)
     _record_matched_events(source, inbox_ids)
+    save_by_rules(list(chain.from_iterable(inbox_ids.values())))
     _mark_backfilled(subscriptions, now)
     return PollOutcome(
         "ok",

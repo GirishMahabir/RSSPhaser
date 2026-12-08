@@ -2,6 +2,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Count, OuterRef, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 
@@ -98,11 +99,35 @@ def subscriptions_using(keyword_list: KeywordList):
     return keyword_list.subscriptions.select_related("source").order_by("label")
 
 
+def rules_using(keyword_list: KeywordList):
+    """Auto-save rules that apply this list, with their target loaded. Read through the reverse
+    relation so filtering does not import the library app."""
+    return keyword_list.auto_save_rules.select_related("target").order_by("name")
+
+
+def _disable_rules_left_without_list(keyword_list: KeywordList) -> None:
+    """A rule with no list would match nothing, so a rule whose only list this is is switched
+    off before the list goes (the link to the list is removed with it)."""
+    rules = keyword_list.auto_save_rules.model.objects
+    # Count over a fresh query: counting on keyword_list.auto_save_rules itself would only see
+    # the one joined row of this list and report 1 for every rule.
+    using_this_list = rules.filter(pk__in=keyword_list.auto_save_rules.values("pk"))
+    only_list_ids = (
+        using_this_list.annotate(list_count=Count("keyword_lists"))
+        .filter(list_count=1)
+        .values_list("pk", flat=True)
+    )
+    rules.filter(pk__in=list(only_list_ids)).update(enabled=False)
+
+
 def delete_list(keyword_list: KeywordList) -> None:
-    """Delete the list and its terms; deleting also detaches it from every subscription."""
+    """Delete the list and its terms; deleting also detaches it from every subscription and
+    switches off the auto-save rules it was the only list of."""
     if is_general_list(keyword_list):
         raise ProtectedListError
-    keyword_list.delete()
+    with transaction.atomic():
+        _disable_rules_left_without_list(keyword_list)
+        keyword_list.delete()
 
 
 def add_keyword(keyword_list: KeywordList, keyword: Keyword) -> None:
