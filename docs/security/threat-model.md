@@ -82,14 +82,10 @@ mean the control was tried on a production instance.
   An outside check is needed (operator guide).
 - **Deleting a user is not audit-logged.** The action name `user_deleted` exists, but nothing
   records it.
-- **Sign-in library behind a proxy can lock everyone out.** allauth reads the connection address
-  (the proxy's) because `ALLAUTH_TRUSTED_PROXY_COUNT` is not set (default 0). Its limits
-  `login_failed` (10 a minute per address) and `reset_password` (20 a minute per address) are
-  then shared by all visitors: 10 failed sign-ins a minute from anyone make sign-in fail for
-  everyone for that minute, repeatable by an attacker. The per-account limits still work, and its
-  session list shows the proxy's address. Not tested with a proxy.
-- **Trusting the proxy header.** With `TRUST_PROXY_HEADERS` on and no proxy in front, a client can
-  choose the address that the audit log records; with it off behind a proxy, every entry shows the
+- **Trusting the proxy header.** One rule picks the client address for the audit log, the throttles
+  and the sign-in library (allauth's rate limits and session list, through
+  `AccountAdapter.get_client_ip`). With `TRUST_PROXY_HEADERS` on and no proxy in front, a client
+  can choose the address that the audit log records; with it off behind a proxy, every entry shows the
   proxy's address. The operator must set it to match the deployment.
 - **Operator and backups are fully trusted.** Dumps are compressed, not encrypted, and hold
   every user's data. A deletion in the site does not remove a person from older backups.

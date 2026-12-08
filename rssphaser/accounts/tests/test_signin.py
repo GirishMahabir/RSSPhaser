@@ -56,3 +56,42 @@ def test_admin_login_form_cannot_be_posted_to_around_allauth(client, db):
         "/admin/login/", {"username": "boss", "password": "long-test-password-2"}
     )
     assert response.status_code == 302 and "_auth_user_id" not in client.session
+
+
+def _sign_in_through_a_proxy(client, settings):
+    settings.TRUST_PROXY_HEADERS = True
+    return client.post(
+        reverse("account_login"),
+        {"login": "erin", "password": "long-test-password-1"},
+        REMOTE_ADDR="172.18.0.1",
+        HTTP_X_FORWARDED_FOR="6.6.6.6, 203.0.113.9",
+    )
+
+
+def test_session_list_records_the_address_the_proxy_appended(client, db, settings):
+    from allauth.usersessions.models import UserSession
+
+    _user(db)
+    _sign_in_through_a_proxy(client, settings)
+    assert UserSession.objects.get().ip == "203.0.113.9"
+
+
+def test_allauth_rate_limit_counts_the_client_not_the_proxy(client, db, settings):
+    _user(db)
+    settings.TRUST_PROXY_HEADERS = True
+    settings.ACCOUNT_RATE_LIMITS = {"login_failed": "2/m/ip"}
+    for visitor in ("203.0.113.1", "203.0.113.2", "203.0.113.3"):
+        client.post(
+            reverse("account_login"),
+            {"login": "nobody", "password": "wrong-password-1"},
+            REMOTE_ADDR="172.18.0.1",
+            HTTP_X_FORWARDED_FOR=visitor,
+        )
+    # Three different visitors behind one proxy: a fourth is not locked out with them.
+    response = client.post(
+        reverse("account_login"),
+        {"login": "erin", "password": "long-test-password-1"},
+        REMOTE_ADDR="172.18.0.1",
+        HTTP_X_FORWARDED_FOR="203.0.113.4",
+    )
+    assert response.status_code == 302

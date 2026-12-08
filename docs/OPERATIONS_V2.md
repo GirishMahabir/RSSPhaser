@@ -123,7 +123,9 @@ guide: [OPERATIONS_V1.md](OPERATIONS_V1.md).
 
 ### Client addresses and `TRUST_PROXY_HEADERS`
 
-- The audit log and the rate limits need the client's address.
+- The audit log, RSSPhaser's throttles and the sign-in library's rate limits and session list
+  all need the client's address. They use the same rule, described next
+  (`AccountAdapter.get_client_ip` hands it to the sign-in library).
 - With `TRUST_PROXY_HEADERS` on (the default), the client address is the **right-most** entry of
   `X-Forwarded-For`, which your proxy appended. Everything to its left is written by the client
   and is ignored. If that entry is not a valid IP address, the connection's own address is
@@ -509,19 +511,6 @@ rebuild therefore uses the same base image until someone updates the digest.
   addresses into IPv6) is not recognised, so the address check cannot see the IPv4 address
   inside it. Do not run the scheduler on such a network without other controls.
 - **One scheduler.** Run one `scheduler` container.
-- **The sign-in library ignores the forwarded address, which can lock everyone out.**
-  RSSPhaser's own audit log and throttles use the client address as described above, but the
-  sign-in library (allauth) reads the connection address. `rssphaser/settings.py` does not set
-  `ALLAUTH_TRUSTED_PROXY_COUNT` (allauth's default is 0). Behind a reverse proxy, allauth
-  therefore sees every visitor as the proxy's address:
-  - `login_failed` allows 10 failed sign-ins a minute per address (`10/m/ip,5/5m/key` in
-    `settings.py`). Ten failed attempts a minute from **anyone** make sign-in fail for
-    **everyone** for the rest of that minute, and an attacker can repeat that every minute.
-  - `reset_password` allows 20 requests a minute per address (`20/m/ip,5/m/key`); it is shared
-    the same way.
-  - The per-account parts (5 per 5 minutes per login name; 5 a minute per email address) are
-    not affected, and the session list records the proxy's address.
-  - Read from the code, **not tested** with a proxy.
 - Quotas, retention and polling intervals are set in the admin's instance settings (see the
   [administrator guide](ADMIN_GUIDE.md#instance-settings)).
 
