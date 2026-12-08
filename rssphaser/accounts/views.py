@@ -35,7 +35,7 @@ def profile(request):
 
 @login_required
 @require_GET
-@throttled(*DATA_EXPORT)
+@throttled(DATA_EXPORT)
 @never_cache
 def export_data(request):
     response = HttpResponse(export_json(request.user), content_type="application/json")

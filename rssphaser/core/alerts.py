@@ -95,7 +95,8 @@ def _alert(key: str, body: str) -> Alert:
 def process_alerts(now: datetime | None = None) -> int:
     """Send what is due and record it; returns how many emails were sent."""
     now = now or timezone.now()
-    current = {alert.key: alert for alert in current_alerts(instance_health(now))}
+    report = instance_health(now)
+    current = {alert.key: alert for alert in current_alerts(report)}
     delivery = _Delivery()
     sent = 0
     for alert in current.values():

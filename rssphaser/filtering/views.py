@@ -122,7 +122,7 @@ def wordlist_delete(request, slug, pk):
 
 @login_required
 @require_GET
-@throttled(*PREVIEW)
+@throttled(PREVIEW)
 def wordlist_test(request, slug, pk):
     keyword_list = _load_list(request, slug, pk)
     result = preview_list(keyword_list)

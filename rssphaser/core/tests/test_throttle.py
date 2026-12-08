@@ -3,6 +3,7 @@ from datetime import datetime
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
+from django.http import HttpResponse
 from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
@@ -121,7 +122,22 @@ def test_429_page_has_no_inline_script_or_style(client, wordlist):
     assert "onclick" not in html
 
 
-def test_a_long_window_keeps_counting_after_the_cache_default_timeout(db):
+def test_throttled_takes_a_limit_and_answers_429_when_it_is_used_up(db):
+    rule = throttle.Limit("decorated", 1, 3600)
+
+    @throttle.throttled(rule)
+    def view(request):
+        return HttpResponse("ok")
+
+    request = RequestFactory().get("/")
+    request.user = AnonymousUser()
+    request.htmx = False
+
+    assert view(request).status_code == 200
+    assert view(request).status_code == 429
+
+
+def test_a_long_window_keeps_counting_beyond_five_minutes(db):
     window = 3600
     start = 1_000_000 * window
     kwargs = {"limit": 2, "window_seconds": window}

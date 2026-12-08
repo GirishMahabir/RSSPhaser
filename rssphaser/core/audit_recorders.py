@@ -121,9 +121,13 @@ def _existing_account_name(credentials: dict) -> str:
 
     A login that matches nothing may be a password typed into the wrong box, so it is dropped.
     """
-    login = next((credentials[key] for key in LOGIN_CREDENTIAL_KEYS if key in credentials), "")
+    login = ""
+    for field in LOGIN_CREDENTIAL_KEYS:
+        if field in credentials:
+            login = credentials[field]
+            break
     key = fold(str(login))
-    account = (
-        User.objects.filter(username_key=key).first() or User.objects.filter(email_key=key).first()
-    )
+    account = User.objects.filter(username_key=key).first()
+    if account is None:
+        account = User.objects.filter(email_key=key).first()
     return account.username if account else ""

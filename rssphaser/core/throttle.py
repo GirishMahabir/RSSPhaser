@@ -34,6 +34,9 @@ LONGEST_WINDOW_SECONDS = max(
 )
 
 
+# Times here are epoch seconds (floats), not datetimes: a window is a number of seconds, and its
+# start is plain integer arithmetic (``now // window * window``). Callers with datetimes, such
+# as retention, convert with ``.timestamp()``.
 def _now(now: float | None) -> float:
     return time.time() if now is None else now
 
@@ -101,9 +104,8 @@ def too_many_requests(request, rule: Limit):
     return response
 
 
-def throttled(scope: str, limit: int, window_seconds: int):
-    """View decorator: answers 429 once the caller used up ``limit`` calls per window."""
-    rule = Limit(scope, limit, window_seconds)
+def throttled(rule: Limit):
+    """View decorator: answers 429 once the caller used up the rule's calls per window."""
 
     def decorator(view):
         @wraps(view)
