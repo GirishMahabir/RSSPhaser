@@ -1,0 +1,4 @@
+{% for error in form.non_field_errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
+{% include "includes/_field.html" with field=form.name %}
+{% include "includes/_field.html" with field=form.email %}
+{% include "includes/_field.html" with field=form.organization %}

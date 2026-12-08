@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Contacts" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% translate "Contacts" %}</h1>
+  <p>{% translate "The people your digests are sent to." %}</p>
+</div>
+<section class="panel" aria-labelledby="contacts-heading">
+  <div class="panel-head"><h2 id="contacts-heading">{% translate "Address book" %}</h2></div>
+  <table>
+    <caption class="sr">{% translate "Address book" %}</caption>
+    <thead><tr>
+      <th scope="col">{% translate "Name" %}</th>
+      <th scope="col">{% translate "Email address" %}</th>
+      <th scope="col">{% translate "Organization" %}</th>
+      <th scope="col">{% translate "Digests" %}</th>
+      <th scope="col">{% translate "Unsubscribed" %}</th>
+      <th scope="col"><span class="sr">{% translate "Actions" %}</span></th>
+    </tr></thead>
+    <tbody>
+      {% for contact in contacts %}
+      <tr>
+        <td>{{ contact.name }}</td>
+        <td>{{ contact.email }}</td>
+        <td>{{ contact.organization }}</td>
+        <td class="num-cell">{{ contact.digest_count }}</td>
+        <td class="num-cell">{{ contact.unsubscribed_count }}</td>
+        <td>
+          <a href="{% url 'contact_edit' slug=workspace.slug pk=contact.pk %}">{% translate "Edit" %}</a>
+          <a href="{% url 'contact_delete' slug=workspace.slug pk=contact.pk %}">{% translate "Delete" %}</a>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="empty">{% translate "No contacts yet." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="panel" aria-labelledby="add-heading">
+  <div class="panel-head"><h2 id="add-heading">{% translate "Add a contact" %}</h2></div>
+  <form method="post" action="{% url 'contact_new' slug=workspace.slug %}" class="form-grid">
+    {% csrf_token %}
+    {% include "digests/_contact_fields.html" %}
+    <div><button type="submit">{% translate "Add contact" %}</button></div>
+  </form>
+</section>
+{% endblock %}

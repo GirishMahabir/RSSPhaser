@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Delete contact" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% blocktranslate with name=contact.name %}Delete "{{ name }}"?{% endblocktranslate %}</h1>
+</div>
+<section class="panel">
+  <p class="hint">{% translate "Deleting removes the contact from every digest and from the outbox of past runs. Emails already sent stay sent." %}</p>
+  <form method="post" action="{% url 'contact_delete' slug=workspace.slug pk=contact.pk %}" class="actions">
+    {% csrf_token %}
+    <button type="submit" class="link-danger">{% translate "Delete contact" %}</button>
+    <a href="{% url 'contact_list' slug=workspace.slug %}">{% translate "Cancel" %}</a>
+  </form>
+</section>
+{% endblock %}

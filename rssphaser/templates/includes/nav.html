@@ -13,6 +13,10 @@
     {% if workspace and collections_enabled %}
     <a href="{% url 'collection_list' slug=workspace.slug %}" {% if nav_section == "collections" %}class="active" aria-current="page"{% endif %}>{% translate "Collections" %}</a>
     {% endif %}
+    {# `and` stops at the first false operand, so the role query runs only when digests are on. #}
+    {% if workspace and digests_enabled and workspace.pk in digest_workspace_ids %}
+    <a href="{% url 'contact_list' slug=workspace.slug %}" {% if nav_section == "digests" %}class="active" aria-current="page"{% endif %}>{% translate "Digests" %}</a>
+    {% endif %}
     <a href="{% url 'feed_settings' %}" {% if nav_section == "feed_links" %}class="active" aria-current="page"{% endif %}>{% translate "Feed links" %}</a>
     <a href="{% url 'account_settings' %}" {% if nav_section == "account" %}class="active" aria-current="page"{% endif %}>{% translate "Account" %}</a>
   </nav>

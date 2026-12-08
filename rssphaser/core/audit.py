@@ -35,6 +35,13 @@ class AuditAction(models.TextChoices):
     COLLECTION_SHARE_CHANGED = "collection_share_changed"
     COLLECTION_UNSHARED = "collection_unshared"
     COLLECTION_TRANSFERRED = "collection_transferred"
+    DIGEST_APPROVED = "digest_approved"
+    DIGEST_SKIPPED = "digest_skipped"
+    DIGEST_SENT_NOW = "digest_sent_now"
+    DIGEST_TEST_SENT = "digest_test_sent"
+    DIGEST_DELETED = "digest_deleted"
+    CONTACT_DELETED = "contact_deleted"
+    WORKSPACE_SENDING_PAUSED = "workspace_sending_paused"
 
 
 def record(

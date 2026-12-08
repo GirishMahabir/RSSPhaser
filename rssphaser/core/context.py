@@ -1,5 +1,8 @@
 from dataclasses import dataclass
 
+from django.utils.functional import SimpleLazyObject
+
+from rssphaser.accounts.models import WorkspaceMember
 from rssphaser.accounts.services import user_workspaces
 from rssphaser.core.models import InstanceSettings
 
@@ -16,7 +19,15 @@ def site(request):
         "collections_enabled": switches.collections,
         # Digests are built from collections: with collections off, digests are off too.
         "digests_enabled": switches.collections and switches.digests,
+        # Evaluated only if a template reads it (the Digests entry, once digests are on).
+        "digest_workspace_ids": SimpleLazyObject(lambda: _digest_workspace_ids(user)),
     }
+
+
+def _digest_workspace_ids(user) -> set[int]:
+    """The workspaces whose digests and contacts `user` may manage: owner or admin."""
+    memberships = WorkspaceMember.objects.filter(user=user, role__in=["owner", "admin"])
+    return set(memberships.values_list("workspace_id", flat=True))
 
 
 @dataclass(frozen=True)
