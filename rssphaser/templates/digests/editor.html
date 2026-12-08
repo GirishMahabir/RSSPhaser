@@ -31,7 +31,7 @@
     {% include "includes/_field.html" with field=form.mode %}
     {% include "includes/_field.html" with field=form.subject %}
     {% include "includes/_field.html" with field=form.intro %}
-    <p class="hint">{% translate "In the subject and introduction you may use {digest}, {period} and {count}: the digest's name, the dates it covers and the number of articles." %}</p>
+    <p class="hint">{% translate "In the subject and introduction you may use {contact_name}, {period} and {count}: the recipient's name, the dates it covers and the number of articles." %}</p>
     {% include "includes/_field.html" with field=form.include_summaries %}
     {% include "includes/_field.html" with field=form.reply_to %}
     <div class="actions">
@@ -40,4 +40,16 @@
     </div>
   </form>
 </section>
+{% if digest %}
+<section class="panel" aria-labelledby="try-heading">
+  <div class="panel-head"><h2 id="try-heading">{% translate "Try it" %}</h2></div>
+  <div class="actions">
+    <a href="{% url 'digest_preview' slug=workspace.slug pk=digest.pk %}">{% translate "Preview" %}</a>
+    <form method="post" action="{% url 'digest_test_send' slug=workspace.slug pk=digest.pk %}">
+      {% csrf_token %}
+      <button type="submit">{% translate "Send a test to me" %}</button>
+    </form>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

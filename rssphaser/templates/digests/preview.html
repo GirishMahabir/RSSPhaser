@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Preview" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% blocktranslate with name=digest.name %}Preview of {{ name }}{% endblocktranslate %}</h1>
+</div>
+<section class="panel" aria-labelledby="preview-heading">
+  <div class="panel-head"><h2 id="preview-heading">{% translate "The email as recipients would see it" %}</h2></div>
+  <p class="hint">{% translate "It shows the articles saved since the last send. The recipient's name is an example." %}</p>
+  <iframe sandbox src="{{ body_url }}" title="{% translate 'Email preview' %}" class="email-preview"></iframe>
+  <div class="actions">
+    <a href="{% url 'digest_edit' slug=workspace.slug pk=digest.pk %}">{% translate "Back to the digest" %}</a>
+  </div>
+</section>
+{% endblock %}

@@ -173,27 +173,55 @@ def _v1_password(env):
     return env.secret("DB_PASSWORD")
 
 
-def mailers_config(env, debug):
+SMTP_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+
+
+def _default_smtp_options(env):
     host = env.str("EMAIL_HOST")
-    if host:
-        backend = "django.core.mail.backends.smtp.EmailBackend"
-        options = {
-            "host": host,
-            "port": env.int("EMAIL_PORT", 587),
-            "username": env.str("EMAIL_HOST_USER"),
-            "password": env.secret("EMAIL_HOST_PASSWORD"),
-            "use_tls": env.bool("EMAIL_USE_TLS", True),
-            "use_ssl": env.bool("EMAIL_USE_SSL", False),
-            "timeout": 10,
-        }
-        entry = {"BACKEND": backend, "OPTIONS": options}
-        return {"default": entry, "digests": {"BACKEND": backend, "OPTIONS": dict(options)}}
-    backend = (
-        "django.core.mail.backends.console.EmailBackend"
-        if debug
-        else "django.core.mail.backends.dummy.EmailBackend"
-    )
-    return {"default": {"BACKEND": backend}, "digests": {"BACKEND": backend}}
+    if not host:
+        return None
+    return {
+        "host": host,
+        "timeout": 10,
+        "port": env.int("EMAIL_PORT", 587),
+        "username": env.str("EMAIL_HOST_USER"),
+        "password": env.secret("EMAIL_HOST_PASSWORD"),
+        "use_tls": env.bool("EMAIL_USE_TLS", True),
+        "use_ssl": env.bool("EMAIL_USE_SSL", False),
+    }
+
+
+def _digest_smtp_options(env):
+    """Each DIGEST_EMAIL_* setting that is not given falls back to its EMAIL_* twin, so digests
+    may go through another SMTP account by naming only what differs."""
+    host = env.str("DIGEST_EMAIL_HOST", env.str("EMAIL_HOST"))
+    if not host:
+        return None
+    return {
+        "host": host,
+        "timeout": 10,
+        "port": env.int("DIGEST_EMAIL_PORT", env.int("EMAIL_PORT", 587)),
+        "username": env.str("DIGEST_EMAIL_HOST_USER", env.str("EMAIL_HOST_USER")),
+        "password": env.secret("DIGEST_EMAIL_HOST_PASSWORD", env.secret("EMAIL_HOST_PASSWORD")),
+        "use_tls": env.bool("DIGEST_EMAIL_USE_TLS", env.bool("EMAIL_USE_TLS", True)),
+        "use_ssl": env.bool("DIGEST_EMAIL_USE_SSL", env.bool("EMAIL_USE_SSL", False)),
+    }
+
+
+def _mailer(options, debug):
+    """The mailer entry for SMTP options; without them, console (debug) or nothing is sent."""
+    if options:
+        return {"BACKEND": SMTP_BACKEND, "OPTIONS": options}
+    if debug:
+        return {"BACKEND": "django.core.mail.backends.console.EmailBackend"}
+    return {"BACKEND": "django.core.mail.backends.dummy.EmailBackend"}
+
+
+def mailers_config(env, debug):
+    return {
+        "default": _mailer(_default_smtp_options(env), debug),
+        "digests": _mailer(_digest_smtp_options(env), debug),
+    }
 
 
 def public_url_parts(url):

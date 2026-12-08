@@ -2,14 +2,23 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods, require_POST
 
+from rssphaser.core.audit import AuditAction, record
+from rssphaser.core.throttle import DIGEST_TEST, throttled
 from rssphaser.core.view_helpers import report_refused
-from rssphaser.digests import services
+from rssphaser.digests import message, services
 from rssphaser.digests.forms import DigestForm
 from rssphaser.digests.permissions import digest_or_404
-from rssphaser.digests.view_helpers import NAV_SECTION, load_workspace
+from rssphaser.digests.view_helpers import (
+    NAV_SECTION,
+    framed_by_this_site,
+    load_workspace,
+    preview_body,
+)
 
 
 @login_required
@@ -98,3 +107,70 @@ def digest_delete(request, slug, pk):
         return redirect("digest_list", slug=slug)
     context = {"workspace": workspace, "digest": digest, "nav_section": NAV_SECTION}
     return render(request, "digests/confirm_delete.html", context)
+
+
+@login_required
+def digest_preview(request, slug, pk):
+    """The page around the preview frame."""
+    workspace = load_workspace(request, slug)
+    digest = digest_or_404(workspace, pk)
+    context = {
+        "workspace": workspace,
+        "digest": digest,
+        "body_url": reverse("digest_preview_body", args=[slug, pk]),
+        "nav_section": NAV_SECTION,
+    }
+    return render(request, "digests/preview.html", context)
+
+
+@login_required
+@framed_by_this_site
+def digest_preview_body(request, slug, pk):
+    """The email as it would be built from the articles saved so far."""
+    workspace = load_workspace(request, slug)
+    digest = digest_or_404(workspace, pk)
+    now = timezone.now()
+    return preview_body(
+        digest,
+        message.preview_items(digest, now),
+        intro=digest.intro,
+        subject=digest.subject,
+        period=message.preview_period(digest, now),
+    )
+
+
+@login_required
+@require_POST
+@throttled(DIGEST_TEST)
+def digest_test_send(request, slug, pk):
+    """Email the preview to the signed-in user only: never to recipients, never via the outbox."""
+    workspace = load_workspace(request, slug)
+    digest = digest_or_404(workspace, pk)
+    if not request.user.email:
+        messages.error(request, _("Your account has no email address, so no test was sent."))
+    elif _send_test(request, digest):
+        record(
+            AuditAction.DIGEST_TEST_SENT,
+            request=request,
+            target=f"digest:{digest.pk}",
+            workspace=workspace,
+        )
+        messages.success(request, _("A test was sent to your email address."))
+    else:
+        messages.error(request, _("The test could not be sent. Check the email settings."))
+    return redirect("digest_edit", slug=slug, pk=pk)
+
+
+def _send_test(request, digest) -> bool:
+    now = timezone.now()
+    user = request.user
+    msg = message.build(
+        digest,
+        message.preview_items(digest, now),
+        intro=digest.intro,
+        subject=digest.subject,
+        recipient_name=user.display_name or user.get_username(),
+        unsubscribe_url=None,
+        period=message.preview_period(digest, now),
+    )
+    return message.send_message(msg, to=user.email)

@@ -30,11 +30,21 @@ DATA_EXPORT = Limit("data-export", 5, 60 * 60)
 ADD_BY_LINK = Limit("add-by-link", 20, 10 * 60)  # each use fetches a page for the member
 APPLY_RULE = Limit("apply-rule", 10, 10 * 60)  # each use scans a week of the inbox
 SHARE = Limit("share", 30, 10 * 60)  # each use tells whether an account exists
+DIGEST_TEST = Limit("digest-test", 10, 60 * 60)  # each use sends a real email
 
 # Counters of windows older than this are of no use any more (see retention.prune).
 LONGEST_WINDOW_SECONDS = max(
     rule.window_seconds
-    for rule in (PREVIEW, DISCOVERY, OPML_IMPORT, DATA_EXPORT, ADD_BY_LINK, APPLY_RULE, SHARE)
+    for rule in (
+        PREVIEW,
+        DISCOVERY,
+        OPML_IMPORT,
+        DATA_EXPORT,
+        ADD_BY_LINK,
+        APPLY_RULE,
+        SHARE,
+        DIGEST_TEST,
+    )
 )
 
 

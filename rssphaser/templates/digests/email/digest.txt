@@ -1,0 +1,16 @@
+{% load i18n %}
+{% autoescape off %}{{ intro }}
+{% for group in groups %}
+{{ group.name }}
+{% for item in group.items %}
+* {{ item.title }}{% if item.link %}
+  {{ item.link }}{% endif %}{% if item.details %}
+  {{ item.details }}{% endif %}{% if item.client_note %}
+  {{ item.client_note }}{% endif %}{% if item.summary %}
+  {{ item.summary }}{% endif %}
+{% endfor %}{% endfor %}
+-- 
+{{ brand }}{% if footer %}
+{{ footer }}{% endif %}{% if unsubscribe_url %}
+{% translate "Unsubscribe" %}: {{ unsubscribe_url }}{% endif %}
+{% endautoescape %}

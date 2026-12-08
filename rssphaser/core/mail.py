@@ -23,9 +23,14 @@ def absolute_url(path: str) -> str:
     return settings.PUBLIC_BASE_URL.rstrip("/") + path
 
 
+def one_line(text: str) -> str:
+    """A header value must not span lines."""
+    return " ".join(text.split())
+
+
 def subject(text: str) -> str:
     """The subject line: one line, with the same prefix as allauth's own emails."""
-    return settings.ACCOUNT_EMAIL_SUBJECT_PREFIX + " ".join(text.split())
+    return settings.ACCOUNT_EMAIL_SUBJECT_PREFIX + one_line(text)
 
 
 def send(
@@ -35,18 +40,34 @@ def send(
     to: list[str] = (),
     bcc: list[str] = (),
     html: str | None = None,
+    mailer: str = MAILER,
+    from_email: str | None = None,
+    reply_to: list[str] = (),
+    headers: dict[str, str] | None = None,
+    prefix: bool = True,
 ) -> bool:
-    """Send one message through the default mailer; True when it went out.
+    """Send one message through a mailer (the default one unless told otherwise); True when it
+    went out.
 
-    A failed send is logged and reported, not raised: callers decide what a failure means (an
-    invitation shows its link instead, an alert is retried). SMTPException is an OSError.
+    Mail from the application itself carries the subject prefix; mail sent on a workspace's
+    behalf (``prefix=False``) does not. A failed send is logged and reported, not raised:
+    callers decide what a failure means (an invitation shows its link instead, an alert is
+    retried). SMTPException is an OSError.
     """
-    line = subject(title)
-    message = EmailMultiAlternatives(line, text, to=list(to), bcc=list(bcc))
+    line = subject(title) if prefix else one_line(title)
+    message = EmailMultiAlternatives(
+        line,
+        text,
+        from_email=from_email,
+        to=list(to),
+        bcc=list(bcc),
+        reply_to=list(reply_to),
+        headers=headers,
+    )
     if html is not None:
         message.attach_alternative(html, "text/html")
     try:
-        message.send(using=MAILER)
+        message.send(using=mailer)
     except OSError:
         logger.warning("Could not send the email %r", line, exc_info=True)
         return False
