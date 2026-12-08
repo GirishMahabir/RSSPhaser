@@ -4,7 +4,13 @@ pytest loads this file before the root conftest sets Django up, so models are im
 the fixtures.
 """
 
+import time
+
 import pytest
+
+# A code made with less than this left in its 30-second period can expire before the request
+# that carries it is checked.
+SAFE_SECONDS_LEFT = 2
 
 
 @pytest.fixture
@@ -20,6 +26,18 @@ def totp_for(db):
     return activate
 
 
+def wait_for_fresh_totp_period(period: int = 30) -> None:
+    """Sleep into the next period when the current one is nearly over.
+
+    allauth accepts only the code of the period it checks in (MFA_TOTP_TOLERANCE is 0, as in
+    production). A code made just before a boundary and posted just after it is refused, which
+    made the first, slowest test of a run fail now and then.
+    """
+    seconds_left = period - time.time() % period
+    if seconds_left < SAFE_SECONDS_LEFT:
+        time.sleep(seconds_left + 0.1)  # past the boundary, not on it
+
+
 @pytest.fixture
 def totp_code():
     """Returns a function giving the code an authenticator app shows right now for a secret."""
@@ -30,6 +48,7 @@ def totp_code():
     )
 
     def code(secret: str) -> str:
+        wait_for_fresh_totp_period()
         counter = next(yield_hotp_counters_from_time())
         return format_hotp_value(hotp_value(secret, counter))
 
