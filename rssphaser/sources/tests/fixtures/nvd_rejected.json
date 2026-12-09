@@ -1,0 +1,29 @@
+{
+  "_comment": "Hand-built in the shape of the NVD CVE API 2.0, not recorded from the live service.",
+  "resultsPerPage": 1,
+  "startIndex": 0,
+  "totalResults": 1,
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-2020",
+        "sourceIdentifier": "x@example.test",
+        "published": "2026-12-01T10:00:00.000",
+        "lastModified": "2026-12-02T11:30:00.000",
+        "vulnStatus": "Rejected",
+        "descriptions": [
+          {
+            "lang": "es",
+            "value": "Descripcion"
+          },
+          {
+            "lang": "en",
+            "value": "** REJECT ** This candidate was withdrawn."
+          }
+        ],
+        "metrics": {},
+        "configurations": []
+      }
+    }
+  ]
+}

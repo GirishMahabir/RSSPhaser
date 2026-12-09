@@ -8,6 +8,7 @@ from rssphaser.sources.content import sanitize_html
 from rssphaser.sources.http import HttpResult
 
 ERROR_STATUS_START = 400
+MAX_TEXT_LENGTH = 100_000
 FIRST_POLL_LOOKBACK = timedelta(days=7)
 RATE_LIMIT_STATUSES = (403, 429)
 NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/"

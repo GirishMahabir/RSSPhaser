@@ -10,7 +10,7 @@ from rssphaser.core.hashing import sha256_hex
 from rssphaser.core.models import Event
 from rssphaser.library import by_link
 from rssphaser.library.models import Collection, SavedArticle
-from rssphaser.sources.adapters.rss import MAX_TEXT_LENGTH
+from rssphaser.sources.adapters.common import MAX_TEXT_LENGTH
 from rssphaser.sources.http import FetchTimeoutError, HttpResult, SafeHttpClient
 from rssphaser.sources.models import Source
 from rssphaser.sources.scheduler import Runner

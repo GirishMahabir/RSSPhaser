@@ -12,7 +12,11 @@ from django.utils.translation import gettext_lazy as _
 
 from rssphaser.core.hashing import sha256_hex
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
-from rssphaser.sources.adapters.common import ERROR_STATUS_START, retry_after_seconds
+from rssphaser.sources.adapters.common import (
+    ERROR_STATUS_START,
+    MAX_TEXT_LENGTH,
+    retry_after_seconds,
+)
 from rssphaser.sources.content import (
     extract_identifiers,
     html_to_text,
@@ -24,7 +28,6 @@ from rssphaser.sources.errors import FetchError
 from rssphaser.sources.http import HttpResult, SafeHttpClient
 
 RSS_KIND = "rss"
-MAX_TEXT_LENGTH = 100_000
 NOT_MODIFIED = 304
 
 

@@ -1,0 +1,1551 @@
+{
+  "_comment": "Hand-built in the shape of the NVD CVE API 2.0, not recorded from the live service.",
+  "resultsPerPage": 1,
+  "startIndex": 0,
+  "totalResults": 1,
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-2010",
+        "sourceIdentifier": "x@example.test",
+        "published": "2026-12-01T10:00:00.000",
+        "lastModified": "2026-12-02T11:30:00.000",
+        "vulnStatus": "Analyzed",
+        "descriptions": [
+          {
+            "lang": "es",
+            "value": "Descripcion"
+          },
+          {
+            "lang": "en",
+            "value": "A flaw."
+          }
+        ],
+        "metrics": {
+          "cvssMetricV31": [
+            {
+              "source": "x@example.test",
+              "type": "Primary",
+              "cvssData": {
+                "version": "3.1",
+                "baseScore": 9.8,
+                "baseSeverity": "CRITICAL"
+              }
+            }
+          ]
+        },
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "operator": "OR",
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product0:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product1:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product2:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product3:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product4:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product5:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product6:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product7:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product8:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product9:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product10:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product11:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product12:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product13:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product14:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product15:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product16:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product17:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product18:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product19:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product20:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product21:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product22:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product23:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product24:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product25:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product26:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product27:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product28:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product29:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product30:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product31:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product32:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product33:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product34:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product35:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product36:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product37:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product38:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product39:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product0:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product1:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product2:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product3:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product4:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product5:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product6:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product7:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product8:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product9:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product10:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product11:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product12:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product13:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product14:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product15:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product16:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product17:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product18:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product19:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product20:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product21:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product22:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product23:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product24:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product25:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product26:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product27:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product28:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product29:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product30:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product31:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product32:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product33:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product34:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product35:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product36:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product37:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product38:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product39:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product0:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product1:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product2:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product3:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product4:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product5:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product6:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product7:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product8:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product9:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product10:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product11:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product12:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product13:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product14:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product15:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product16:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product17:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product18:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product19:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product20:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product21:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product22:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product23:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product24:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product25:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product26:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product27:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product28:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product29:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product30:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product31:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product32:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product33:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product34:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product35:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product36:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product37:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product38:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product39:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product0:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product1:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product2:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product3:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product4:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product5:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product6:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product7:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product8:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product9:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product10:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product11:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product12:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product13:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product14:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product15:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product16:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product17:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product18:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product19:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product20:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product21:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product22:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product23:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product24:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product25:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product26:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product27:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product28:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product29:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product30:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product31:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product32:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product33:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product34:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product35:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product36:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product37:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product38:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product39:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product0:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product1:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product2:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product3:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product4:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product5:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product6:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product7:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product8:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product9:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product10:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product11:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product12:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product13:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product14:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product15:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product16:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product17:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product18:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product19:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product20:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product21:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product22:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product23:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product24:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product25:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product26:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product27:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product28:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product29:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product30:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product31:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product32:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product33:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product34:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product35:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product36:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product37:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product38:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product39:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product0:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product1:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product2:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product3:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product4:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product5:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product6:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product7:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product8:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product9:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product10:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product11:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product12:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product13:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product14:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product15:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product16:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product17:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product18:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product19:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product20:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product21:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product22:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product23:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product24:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product25:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product26:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product27:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product28:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product29:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product30:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product31:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product32:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product33:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product34:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product35:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product36:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product37:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product38:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product39:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product0:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product1:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product2:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product3:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product4:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product5:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product6:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product7:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product8:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product9:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product10:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product11:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product12:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product13:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product14:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product15:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product16:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product17:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product18:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product19:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product20:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product21:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product22:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor5:product23:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product24:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product25:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product26:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor6:product27:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product28:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product29:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product30:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor7:product31:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product32:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product33:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product34:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor8:product35:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product36:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product37:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product38:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor9:product39:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product0:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product1:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product2:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor0:product3:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product4:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product5:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product6:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor1:product7:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product8:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product9:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product10:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor2:product11:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product12:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product13:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product14:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor3:product15:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product16:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product17:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product18:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:vendor4:product19:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

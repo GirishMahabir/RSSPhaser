@@ -15,7 +15,7 @@ from rssphaser.articles.building import article_fields, bounded_item
 from rssphaser.articles.models import Article
 from rssphaser.core.hashing import sha256_hex
 from rssphaser.sources.adapters.base import NormalizedItem
-from rssphaser.sources.adapters.rss import MAX_TEXT_LENGTH
+from rssphaser.sources.adapters.common import MAX_TEXT_LENGTH
 from rssphaser.sources.content import canonical_url, safe_link, sanitize_html
 from rssphaser.sources.errors import FetchError
 from rssphaser.sources.http import HttpResult, SafeHttpClient
