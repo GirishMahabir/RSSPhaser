@@ -1,10 +1,8 @@
 """The GitHub Security Advisories source type (the global advisory database REST endpoint)."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
-from html import escape
-from json import JSONDecodeError, loads
 from urllib.parse import urlencode
 
 from django import forms
@@ -19,8 +17,15 @@ from rssphaser.sources.adapters.base import (
     SeverityFact,
     SourceAdapter,
 )
-from rssphaser.sources.adapters.common import ERROR_STATUS_START, retry_after_seconds
-from rssphaser.sources.content import extract_identifiers, safe_link, sanitize_html
+from rssphaser.sources.adapters.common import (
+    ERROR_STATUS_START,
+    FIRST_POLL_LOOKBACK,
+    RATE_LIMIT_STATUSES,
+    paragraphs_html,
+    parse_json_body,
+    retry_after_seconds,
+)
+from rssphaser.sources.content import extract_identifiers, safe_link
 from rssphaser.sources.errors import FetchError
 from rssphaser.sources.http import HttpResult, SafeHttpClient
 
@@ -28,9 +33,7 @@ API_ROOT = "https://api.github.com/"
 ADVISORIES_URL = API_ROOT + "advisories"
 MAX_PAGES = 5
 PAGE_SIZE = 100
-FIRST_POLL_LOOKBACK = timedelta(days=7)
 MIN_RATE_LIMIT_WAIT_SECONDS = 60
-RATE_LIMIT_STATUSES = (403, 429)
 AUTHOR = "GitHub Advisory Database"
 
 TYPE_CHOICES = [("reviewed", "reviewed"), ("malware", "malware"), ("unreviewed", "unreviewed")]
@@ -134,10 +137,7 @@ class GitHubAdvisoriesAdapter(SourceAdapter):
         result = http.get(url, headers=headers)
         if result.status >= ERROR_STATUS_START:
             raise _error_for(result, now)
-        try:
-            advisories = loads(result.body)
-        except (JSONDecodeError, UnicodeDecodeError):
-            advisories = None
+        advisories = parse_json_body(result)
         if not isinstance(advisories, list):
             raise GitHubError("GitHub sent a response that is not a list of advisories")
         return advisories, _next_page_url(result.headers.get("link", ""))
@@ -266,12 +266,11 @@ def normalize_advisory(advisory: dict) -> NormalizedItem:
     """Turn one advisory from the API into the item every adapter produces."""
     ghsa_id = advisory["ghsa_id"]
     paragraphs = _paragraphs(advisory)
-    html = "".join(f"<p>{escape(paragraph)}</p>" for paragraph in paragraphs)
     return NormalizedItem(
         dedup_id=ghsa_id,
         title=advisory["summary"],
         link=safe_link(advisory["html_url"]),
-        html=sanitize_html(html),
+        html=paragraphs_html(paragraphs),
         text="\n".join(paragraphs),
         author=AUTHOR,
         published=datetime.fromisoformat(advisory["published_at"]),

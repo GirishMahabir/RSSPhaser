@@ -13,26 +13,12 @@ from rssphaser.sources.adapters.base import SeverityFact
 from rssphaser.sources.adapters.github_advisories import GitHubAdvisoriesAdapter
 from rssphaser.sources.errors import FetchTimeoutError
 from rssphaser.sources.http import HttpResult
+from rssphaser.sources.tests.helpers import FakeHttp
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 PAGE_2_URL = "https://api.github.com/advisories?per_page=100&after=cursor2"
 NEXT_LINK = f'<{PAGE_2_URL}>; rel="next", <https://api.github.com/advisories?page=9>; rel="last"'
-
-
-class FakeHttp:
-    """Stands in for SafeHttpClient: answers with prepared results in order, records requests."""
-
-    def __init__(self, *results, error=None):
-        self.results = list(results)
-        self.error = error
-        self.calls = []
-
-    def get(self, url, *, etag=None, last_modified=None, headers=None):
-        self.calls.append({"url": url, "headers": headers})
-        if self.error:
-            raise self.error
-        return self.results.pop(0)
 
 
 class FakeSource:
