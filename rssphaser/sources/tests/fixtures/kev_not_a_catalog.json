@@ -1,0 +1,5 @@
+{
+  "_comment": "Hand-built: valid JSON that is not a KEV catalog (no vulnerabilities list).",
+  "title": "Something else",
+  "vulnerabilities": "none"
+}

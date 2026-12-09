@@ -1,0 +1,92 @@
+{
+  "_comment": "Hand-built in the shape of the CISA KEV feed, not recorded from the live service. Dates are relative to the test clock, 2026-12-06.",
+  "title": "CISA Catalog of Known Exploited Vulnerabilities",
+  "catalogVersion": "2026.12.05",
+  "dateReleased": "2026-12-05T15:00:00.000Z",
+  "count": 7,
+  "vulnerabilities": [
+    {
+      "cveID": "CVE-2026-1001",
+      "vendorProject": "Example Corp",
+      "product": "Gateway <b>OS</b>",
+      "vulnerabilityName": "Example Gateway OS Command Injection Vulnerability",
+      "dateAdded": "2026-12-05",
+      "shortDescription": "Example Gateway OS contains a command injection flaw & allows remote code execution.",
+      "requiredAction": "Apply mitigations per vendor instructions or discontinue use.",
+      "dueDate": "2026-12-26",
+      "knownRansomwareCampaignUse": "Known",
+      "notes": "See https://example.test/advisory for details."
+    },
+    {
+      "cveID": "CVE-2026-1002",
+      "vendorProject": "Sample Soft",
+      "product": "Mail Server",
+      "vulnerabilityName": "Sample Mail Server Path Traversal Vulnerability",
+      "dateAdded": "2026-12-02",
+      "shortDescription": "Sample Mail Server allows path traversal.",
+      "requiredAction": "Apply updates per vendor instructions.",
+      "dueDate": "2026-12-23",
+      "knownRansomwareCampaignUse": "Unknown",
+      "notes": ""
+    },
+    {
+      "vendorProject": "No Id Inc",
+      "product": "Widget",
+      "vulnerabilityName": "Widget Vulnerability Without An Identifier",
+      "dateAdded": "2026-12-04",
+      "shortDescription": "This entry has no cveID.",
+      "requiredAction": "Apply updates.",
+      "dueDate": "2026-12-25",
+      "knownRansomwareCampaignUse": "Unknown",
+      "notes": ""
+    },
+    {
+      "cveID": "CVE-2026-0900",
+      "vendorProject": "Mid Age Ltd",
+      "product": "Router",
+      "vulnerabilityName": "Mid Age Router Authentication Bypass Vulnerability",
+      "dateAdded": "2026-11-20",
+      "shortDescription": "Added 16 days before the test clock: older than the first-poll week, inside the 30-day cap.",
+      "requiredAction": "Apply updates.",
+      "dueDate": "2026-12-11",
+      "knownRansomwareCampaignUse": "Unknown",
+      "notes": ""
+    },
+    {
+      "cveID": "CVE-2026-0905",
+      "vendorProject": "Mid Age Ltd",
+      "product": "Switch",
+      "vulnerabilityName": "Mid Age Switch Information Disclosure Vulnerability",
+      "dateAdded": "2026-11-10",
+      "shortDescription": "Added 26 days before the test clock.",
+      "requiredAction": "Apply updates.",
+      "dueDate": "2026-12-01",
+      "knownRansomwareCampaignUse": "Unknown",
+      "notes": ""
+    },
+    {
+      "cveID": "CVE-2026-0500",
+      "vendorProject": "Old Corp",
+      "product": "Legacy App",
+      "vulnerabilityName": "Old Legacy App Deserialization Vulnerability",
+      "dateAdded": "2026-03-10",
+      "shortDescription": "Added more than 30 days before the test clock.",
+      "requiredAction": "Apply updates.",
+      "dueDate": "2026-03-31",
+      "knownRansomwareCampaignUse": "Unknown",
+      "notes": ""
+    },
+    {
+      "cveID": "CVE-2025-0100",
+      "vendorProject": "Older Corp",
+      "product": "Ancient App",
+      "vulnerabilityName": "Older Ancient App Buffer Overflow Vulnerability",
+      "dateAdded": "2025-05-01",
+      "shortDescription": "Added a year before the test clock.",
+      "requiredAction": "Apply updates.",
+      "dueDate": "2025-05-22",
+      "knownRansomwareCampaignUse": "Known",
+      "notes": ""
+    }
+  ]
+}

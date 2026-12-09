@@ -76,6 +76,8 @@ class SourceAdapter(ABC):
     sample_config: dict | None = None
     # Whether the new-source page can look for feeds on a web page typed in its config form.
     supports_discovery: bool = False
+    # Whether the source is fetched even with no subscriber (it feeds instance-wide facts).
+    polled_without_subscription: bool = False
 
     @abstractmethod
     def config_form_class(self) -> type[forms.Form]:
