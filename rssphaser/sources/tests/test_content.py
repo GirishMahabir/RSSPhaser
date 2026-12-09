@@ -3,6 +3,7 @@ from rssphaser.sources.content import (
     content_hash,
     extract_identifiers,
     html_to_text,
+    normalize_identifier,
     safe_link,
     sanitize_html,
 )
@@ -91,3 +92,14 @@ def test_extract_identifiers_ignores_near_misses():
 def test_extract_identifiers_stops_at_fifty():
     text = " ".join(f"CVE-2026-{number:05d}" for number in range(60))
     assert len(extract_identifiers(text)) == 50
+
+
+def test_normalize_identifier_applies_the_stored_form():
+    assert normalize_identifier(" cve-2026-0001 ") == "CVE-2026-0001"
+    assert normalize_identifier("GHSA-4FGH-6PQR-7VWX") == "GHSA-4fgh-6pqr-7vwx"
+
+
+def test_normalize_identifier_rejects_anything_but_a_whole_id():
+    assert normalize_identifier("see CVE-2026-0001") is None
+    assert normalize_identifier("CVE-2026-0001 and more") is None
+    assert normalize_identifier("") is None

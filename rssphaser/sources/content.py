@@ -131,13 +131,19 @@ def content_hash(title: str, link: str, text: str) -> str:
     return sha256_hex("\n".join([title, link, text]))
 
 
+def normalize_identifier(raw: str) -> str | None:
+    """A whole CVE or GHSA id in its stored form (CVE upper case, GHSA tail lower case), or None."""
+    match = IDENTIFIER_PATTERN.fullmatch(raw.strip())
+    if match is None:
+        return None
+    if match.group("cve"):
+        return match.group("cve").upper()
+    return "GHSA" + match.group("ghsa")[4:].lower()
+
+
 def extract_identifiers(text: str) -> tuple[str, ...]:
     """Return the CVE and GHSA ids in ``text``, normalized, in order of first appearance."""
     found = {}
     for match in IDENTIFIER_PATTERN.finditer(text):
-        if match.group("cve"):
-            identifier = match.group("cve").upper()
-        else:
-            identifier = "GHSA" + match.group("ghsa")[4:].lower()
-        found[identifier] = None
+        found[normalize_identifier(match.group(0))] = None
     return tuple(found)[:MAX_IDENTIFIERS]

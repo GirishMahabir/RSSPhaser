@@ -3,32 +3,28 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from django.db import transaction
 from django.utils import timezone
 
 from rssphaser.articles.models import SEVERITIES, VulnerabilityInfo
 from rssphaser.sources.adapters.base import KevFact, SeverityFact
+from rssphaser.sources.content import normalize_identifier
 
 BATCH_SIZE = 500
 # A catalog that suddenly loses more entries than this is more likely a bad download than news.
 MAX_KEV_REMOVALS_PER_POLL = 25
 
-ORIGIN_COLUMNS = {
-    "nvd": ("nvd_severity", "nvd_score"),
-    "github": ("github_severity",),
-}
-KEV_COLUMNS = ("kev_added_on", "kev_ransomware")
-
 
 @dataclass(frozen=True)
 class KevUpdate:
-    added: int
+    added: int  # rows created or changed by the catalog
     removed: int
     held_removals: int
 
 
 def facts_for(identifiers: Iterable[str]) -> dict[str, VulnerabilityInfo]:
-    """The stored facts for ``identifiers``, keyed by identifier; unknown ids are absent."""
-    wanted = list(identifiers)
+    """The stored facts for ``identifiers``, keyed by normalized id; unknown ids are absent."""
+    wanted = _normalized(identifiers)
     found = {}
     for batch in _batches(wanted):
         for info in VulnerabilityInfo.objects.filter(identifier__in=batch):
@@ -38,50 +34,92 @@ def facts_for(identifiers: Iterable[str]) -> dict[str, VulnerabilityInfo]:
 
 def record_severities(facts: list[SeverityFact]) -> int:
     """Store severities, each in its own origin's columns. Returns the number of rows changed."""
-    usable = [fact for fact in facts if fact.severity in SEVERITIES]
-    infos = facts_for(fact.identifier for fact in usable)
-    new_ids, changed_ids = set(), set()
-    for fact in usable:
-        info = infos.get(fact.identifier)
-        if info is None:
-            info = infos[fact.identifier] = VulnerabilityInfo(identifier=fact.identifier)
-            new_ids.add(fact.identifier)
-        if _apply_severity(info, fact):
-            changed_ids.add(fact.identifier)
-    created = [infos[identifier] for identifier in new_ids]
-    updated = [infos[identifier] for identifier in changed_ids - new_ids]
-    _save(created, updated, _severity_columns())
-    return len(created) + len(updated)
+    by_origin = _usable_facts_by_origin(facts)
+    identifiers = {identifier for origin_facts in by_origin.values() for identifier in origin_facts}
+    changed_ids = set()
+    with transaction.atomic():
+        infos = _existing_or_created(identifiers)
+        for origin, origin_facts in by_origin.items():
+            changed_ids |= _write_origin(infos, origin, origin_facts)
+    return len(changed_ids)
 
 
 def replace_kev_catalog(entries: list[KevFact]) -> KevUpdate:
     """Make the KEV columns match ``entries``, unless that would drop too many at once."""
-    listed = {entry.cve_id: entry for entry in entries}
-    existing = facts_for(listed)
-    created, updated = [], []
-    for entry in listed.values():
-        info = existing.get(entry.cve_id)
-        if info is None:
-            created.append(_new_kev_info(entry))
-        elif _apply_kev(info, entry):
-            updated.append(info)
-    _save(created, updated, [*KEV_COLUMNS, "updated_at"])
-    removed, held = _clear_unlisted(set(listed))
-    return KevUpdate(added=len(created) + len(updated), removed=removed, held_removals=held)
+    listed = _usable_kev_entries(entries)
+    with transaction.atomic():
+        infos = _existing_or_created(set(listed))
+        changed = _changed_kev_infos(infos, listed)
+        _bulk_update(changed, ["kev_added_on", "kev_ransomware"])
+        removed, held = _clear_unlisted(set(listed))
+    return KevUpdate(added=len(changed), removed=removed, held_removals=held)
 
 
-def _apply_severity(info: VulnerabilityInfo, fact: SeverityFact) -> bool:
-    """Set the origin's columns; True when something differs."""
+def _severity_values(fact: SeverityFact) -> dict:
+    """The columns an origin owns, with this fact's values: the one place that maps them."""
     if fact.origin == "nvd":
-        new_values = {"nvd_severity": fact.severity, "nvd_score": fact.score}
-    else:
-        new_values = {"github_severity": fact.severity}
-    return _set_changed(info, new_values)
+        return {"nvd_severity": fact.severity, "nvd_score": fact.score}
+    if fact.origin == "github":
+        return {"github_severity": fact.severity}
+    raise ValueError(f"Unknown severity origin: {fact.origin!r}")
 
 
-def _apply_kev(info: VulnerabilityInfo, entry: KevFact) -> bool:
-    new_values = {"kev_added_on": entry.added_on, "kev_ransomware": entry.ransomware}
-    return _set_changed(info, new_values)
+def _usable_facts_by_origin(facts: list[SeverityFact]) -> dict[str, dict[str, SeverityFact]]:
+    """Valid facts as {origin: {identifier: fact}}; a repeated id keeps its last fact."""
+    by_origin = {}
+    for fact in facts:
+        _severity_values(fact)  # rejects an unknown origin
+        identifier = normalize_identifier(fact.identifier)
+        severity = fact.severity.lower()
+        if identifier is None or severity not in SEVERITIES:
+            continue
+        clean = SeverityFact(identifier, fact.origin, severity, fact.score)
+        by_origin.setdefault(fact.origin, {})[identifier] = clean
+    return by_origin
+
+
+def _usable_kev_entries(entries: list[KevFact]) -> dict[str, KevFact]:
+    listed = {}
+    for entry in entries:
+        identifier = normalize_identifier(entry.cve_id)
+        if identifier is not None:
+            listed[identifier] = entry
+    return listed
+
+
+def _existing_or_created(identifiers: set[str]) -> dict[str, VulnerabilityInfo]:
+    """Rows for ``identifiers``. Missing ones are created empty; a row another poll created
+    first is simply kept (``ignore_conflicts``), and the re-read picks up whichever won."""
+    missing = identifiers - set(facts_for(identifiers))
+    new_rows = [VulnerabilityInfo(identifier=identifier) for identifier in sorted(missing)]
+    VulnerabilityInfo.objects.bulk_create(new_rows, batch_size=BATCH_SIZE, ignore_conflicts=True)
+    return facts_for(identifiers)
+
+
+def _write_origin(
+    infos: dict[str, VulnerabilityInfo], origin: str, origin_facts: dict[str, SeverityFact]
+) -> set[str]:
+    """Update one origin's columns on its rows. Returns the identifiers that changed."""
+    changed = []
+    columns = set()
+    for identifier, fact in origin_facts.items():
+        values = _severity_values(fact)
+        columns.update(values)
+        if _set_changed(infos[identifier], values):
+            changed.append(infos[identifier])
+    _bulk_update(changed, sorted(columns))
+    return {info.identifier for info in changed}
+
+
+def _changed_kev_infos(
+    infos: dict[str, VulnerabilityInfo], listed: dict[str, KevFact]
+) -> list[VulnerabilityInfo]:
+    changed = []
+    for identifier, entry in listed.items():
+        values = {"kev_added_on": entry.added_on, "kev_ransomware": entry.ransomware}
+        if _set_changed(infos[identifier], values):
+            changed.append(infos[identifier])
+    return changed
 
 
 def _set_changed(info: VulnerabilityInfo, new_values: dict) -> bool:
@@ -95,18 +133,16 @@ def _set_changed(info: VulnerabilityInfo, new_values: dict) -> bool:
     return changed
 
 
-def _new_kev_info(entry: KevFact) -> VulnerabilityInfo:
-    info = VulnerabilityInfo(identifier=entry.cve_id)
-    _apply_kev(info, entry)
-    return info
+def _bulk_update(infos: list[VulnerabilityInfo], columns: list[str]) -> None:
+    """Write only ``columns`` (plus updated_at), so another origin's columns are never touched."""
+    VulnerabilityInfo.objects.bulk_update(infos, [*columns, "updated_at"], batch_size=BATCH_SIZE)
 
 
 def _clear_unlisted(listed_ids: set[str]) -> tuple[int, int]:
     """Clear KEV flags for ids no longer listed. Returns (removed, held back)."""
-    stale = VulnerabilityInfo.objects.filter(kev_added_on__isnull=False).exclude(
-        identifier__in=listed_ids
-    )
-    stale_ids = list(stale.values_list("identifier", flat=True))
+    in_kev = VulnerabilityInfo.objects.filter(kev_added_on__isnull=False)
+    stored_ids = set(in_kev.values_list("identifier", flat=True))
+    stale_ids = sorted(stored_ids - listed_ids)
     if len(stale_ids) > MAX_KEV_REMOVALS_PER_POLL:
         return 0, len(stale_ids)
     for batch in _batches(stale_ids):
@@ -116,16 +152,10 @@ def _clear_unlisted(listed_ids: set[str]) -> tuple[int, int]:
     return len(stale_ids), 0
 
 
-def _severity_columns() -> list[str]:
-    columns = ["updated_at"]
-    for origin_columns in ORIGIN_COLUMNS.values():
-        columns.extend(origin_columns)
-    return columns
-
-
-def _save(created: list, updated: list, columns: list[str]) -> None:
-    VulnerabilityInfo.objects.bulk_create(created, batch_size=BATCH_SIZE)
-    VulnerabilityInfo.objects.bulk_update(updated, columns, batch_size=BATCH_SIZE)
+def _normalized(identifiers: Iterable[str]) -> list[str]:
+    normalized = {normalize_identifier(identifier) for identifier in identifiers}
+    normalized.discard(None)
+    return sorted(normalized)
 
 
 def _batches(items: list) -> Iterable[list]:

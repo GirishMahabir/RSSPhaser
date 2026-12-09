@@ -3,7 +3,8 @@ from decimal import Decimal
 
 import pytest
 
-from rssphaser.articles.models import VulnerabilityInfo
+from rssphaser.articles import vulnerabilities
+from rssphaser.articles.models import SEVERITIES, VulnerabilityInfo
 from rssphaser.articles.vulnerabilities import (
     MAX_KEV_REMOVALS_PER_POLL,
     facts_for,
@@ -14,7 +15,6 @@ from rssphaser.core.models import InstanceSettings
 from rssphaser.sources import adapters
 from rssphaser.sources.adapters import enabled_adapters, register_adapter
 from rssphaser.sources.adapters.base import (
-    SEVERITIES,
     KevFact,
     SeverityFact,
     SourceAdapter,
@@ -23,7 +23,7 @@ from rssphaser.sources.adapters.base import (
 pytestmark = pytest.mark.django_db
 
 CVE = "CVE-2026-0001"
-GHSA = "GHSA-abcd-efgh-jkmn"
+GHSA = "GHSA-4fgh-6pqr-7vwx"
 ADDED = date(2026, 12, 1)
 
 
@@ -137,3 +137,137 @@ def test_facts_for_reads_in_batches(django_assert_max_num_queries):
         found = facts_for(identifiers)
 
     assert list(found) == [identifiers[1000]]
+
+
+def test_identifiers_are_normalized_everywhere():
+    record_severities([SeverityFact("cve-2026-0001", "nvd", "high", Decimal("8.0"))])
+    record_severities([SeverityFact("GHSA-4FGH-6PQR-7VWX", "github", "low")])
+    replace_kev_catalog([KevFact("cve-2026-0001", ADDED, False)])
+
+    assert set(VulnerabilityInfo.objects.values_list("identifier", flat=True)) == {CVE, GHSA}
+    assert set(facts_for(["Cve-2026-0001", "ghsa-4fgh-6pqr-7vwx"])) == {CVE, GHSA}
+    assert VulnerabilityInfo.objects.get(identifier=CVE).in_kev
+
+
+def test_invalid_identifier_is_skipped():
+    assert record_severities([SeverityFact("not-an-id", "nvd", "high")]) == 0
+    update = replace_kev_catalog([KevFact("CVE-1", ADDED, False)])
+    assert update.added == 0
+    assert not VulnerabilityInfo.objects.exists()
+    assert facts_for(["not-an-id"]) == {}
+
+
+def test_severity_is_lower_cased_before_the_check():
+    record_severities([SeverityFact(CVE, "nvd", "HIGH", Decimal("8.0"))])
+    assert VulnerabilityInfo.objects.get(identifier=CVE).nvd_severity == "high"
+
+
+def test_unknown_origin_raises():
+    with pytest.raises(ValueError):
+        record_severities([SeverityFact(CVE, "vendor", "high")])
+
+
+def test_each_origin_leaves_the_other_columns_alone():
+    VulnerabilityInfo.objects.create(identifier=CVE, nvd_severity="high", github_severity="low")
+    # Simulate another poll changing the GitHub column after our read.
+    stale = facts_for([CVE])[CVE]
+    VulnerabilityInfo.objects.filter(identifier=CVE).update(github_severity="critical")
+    stale.nvd_severity = "medium"
+    vulnerabilities._bulk_update([stale], ["nvd_severity"])
+
+    info = VulnerabilityInfo.objects.get(identifier=CVE)
+    assert (info.nvd_severity, info.github_severity) == ("medium", "critical")
+
+
+def test_a_row_created_between_read_and_create_does_not_raise(monkeypatch):
+    VulnerabilityInfo.objects.create(identifier=CVE, github_severity="low")
+    real_facts_for = vulnerabilities.facts_for
+    reads = []
+
+    def stale_first_read(identifiers):
+        reads.append(1)
+        return {} if len(reads) == 1 else real_facts_for(identifiers)
+
+    monkeypatch.setattr(vulnerabilities, "facts_for", stale_first_read)
+
+    record_severities([SeverityFact(CVE, "nvd", "high", Decimal("7.5"))])
+
+    info = VulnerabilityInfo.objects.get(identifier=CVE)
+    assert (info.nvd_severity, info.github_severity) == ("high", "low")
+
+
+def test_kev_row_created_between_read_and_create_does_not_raise(monkeypatch):
+    VulnerabilityInfo.objects.create(identifier=CVE, nvd_severity="low")
+    real_facts_for = vulnerabilities.facts_for
+    reads = []
+
+    def stale_first_read(identifiers):
+        reads.append(1)
+        return {} if len(reads) == 1 else real_facts_for(identifiers)
+
+    monkeypatch.setattr(vulnerabilities, "facts_for", stale_first_read)
+
+    replace_kev_catalog([KevFact(CVE, ADDED, True)])
+
+    info = VulnerabilityInfo.objects.get(identifier=CVE)
+    assert info.in_kev
+    assert info.nvd_severity == "low"
+
+
+def test_mixed_origin_batch_counts_each_row_once():
+    changed = record_severities(
+        [
+            SeverityFact(CVE, "nvd", "high", Decimal("8.0")),
+            SeverityFact(CVE, "github", "low"),
+            SeverityFact(GHSA, "github", "medium"),
+        ]
+    )
+
+    assert changed == 2
+    info = VulnerabilityInfo.objects.get(identifier=CVE)
+    assert (info.nvd_severity, info.github_severity) == ("high", "low")
+
+
+def test_duplicate_ids_in_one_batch_keep_the_last():
+    record_severities(
+        [
+            SeverityFact(CVE, "nvd", "low", Decimal("2.0")),
+            SeverityFact("cve-2026-0001", "nvd", "high", Decimal("8.0")),
+        ]
+    )
+    assert VulnerabilityInfo.objects.get(identifier=CVE).nvd_severity == "high"
+
+
+def test_nvd_score_change_updates_an_existing_row():
+    record_severities([SeverityFact(CVE, "nvd", "high", Decimal("7.5"))])
+    assert record_severities([SeverityFact(CVE, "nvd", "high", Decimal("8.8"))]) == 1
+    assert VulnerabilityInfo.objects.get(identifier=CVE).nvd_score == Decimal("8.8")
+
+
+def _store_kev(count):
+    entries = [KevFact(f"CVE-2026-{number:04d}", ADDED, False) for number in range(count)]
+    replace_kev_catalog(entries)
+
+
+def test_guard_boundary_clears_25_and_holds_26():
+    _store_kev(MAX_KEV_REMOVALS_PER_POLL)
+    update = replace_kev_catalog([])
+    assert (update.removed, update.held_removals) == (MAX_KEV_REMOVALS_PER_POLL, 0)
+
+    _store_kev(MAX_KEV_REMOVALS_PER_POLL + 1)
+    update = replace_kev_catalog([])
+    assert (update.removed, update.held_removals) == (0, MAX_KEV_REMOVALS_PER_POLL + 1)
+
+
+def test_held_shrink_still_applies_additions():
+    _store_kev(30)
+    update = replace_kev_catalog([KevFact("CVE-2027-0001", ADDED, True)])
+
+    assert (update.added, update.removed, update.held_removals) == (1, 0, 30)
+    assert VulnerabilityInfo.objects.get(identifier="CVE-2027-0001").in_kev
+
+
+def test_first_load_counts_every_entry_as_added():
+    entries = [KevFact(f"CVE-2026-{number:04d}", ADDED, False) for number in range(3)]
+    assert replace_kev_catalog(entries).added == 3
+    assert replace_kev_catalog(entries).added == 0
