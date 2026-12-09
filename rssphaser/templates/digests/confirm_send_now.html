@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Send now" %} · {{ site_name|default:"RSSPhaser" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="eyebrow">{{ workspace.name }}</p>
+  <h1>{% blocktranslate with name=digest.name %}Send "{{ name }}" now?{% endblocktranslate %}</h1>
+</div>
+<section class="panel">
+  <p class="hint">{% blocktranslate count count=recipient_count %}This emails {{ count }} recipient right away, with everything saved since the last send. It skips the review.{% plural %}This emails {{ count }} recipients right away, with everything saved since the last send. It skips the review.{% endblocktranslate %}</p>
+  <form method="post" action="{% url 'digest_send_now' slug=workspace.slug pk=digest.pk %}" class="actions">
+    {% csrf_token %}
+    <input type="hidden" name="request_token" value="{{ send_token }}">
+    <button type="submit">{% translate "Send now" %}</button>
+    <a href="{% url 'digest_edit' slug=workspace.slug pk=digest.pk %}">{% translate "Cancel" %}</a>
+  </form>
+</section>
+{% endblock %}

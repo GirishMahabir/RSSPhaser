@@ -34,6 +34,7 @@
     <form method="post" action="{% url 'run_approve' slug=workspace.slug run_pk=run.pk %}">
       {% csrf_token %}
       <input type="hidden" name="request_token" value="{{ approve_token }}">
+      {% include "digests/_review_state.html" %}
       <button type="submit">{% translate "Approve, send" %}</button>
     </form>
   </div>

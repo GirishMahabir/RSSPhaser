@@ -669,3 +669,28 @@ def test_a_failing_reminder_does_not_stop_the_next_one(
     assert "render broke" in caplog.text
     drafts[1].refresh_from_db()
     assert drafts[1].reminded_at is not None
+
+
+def test_approve_refuses_a_draft_that_changed_after_it_was_reviewed(digest, collection, source):
+    add(collection, source, "first", T0)
+    run = runs.freeze(digest, now=T0 + DAY)
+    reviewed_state = runs.items_state(runs.ordered_items(run))
+    add(collection, source, "second", T0 + DAY + timedelta(hours=1))
+    runs.freeze(digest, now=T0 + 2 * DAY)
+
+    with pytest.raises(runs.DraftChanged):
+        runs.approve(
+            run,
+            by=None,
+            request_token=uuid.uuid4(),
+            reviewed_state=reviewed_state,
+            now=T0 + 3 * DAY,
+        )
+
+    run.refresh_from_db()
+    assert run.status == "draft"
+    assert OutboundEmail.objects.count() == 0
+    current = runs.items_state(runs.ordered_items(run))
+    assert runs.approve(
+        run, by=None, request_token=uuid.uuid4(), reviewed_state=current, now=T0 + 3 * DAY
+    )

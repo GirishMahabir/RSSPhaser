@@ -139,5 +139,11 @@ class TokenForm(forms.Form):
     request_token = forms.UUIDField()
 
 
+class ApproveForm(TokenForm):
+    """An approve also carries the draft's state as the reviewer saw it."""
+
+    reviewed_state = forms.CharField(max_length=64)
+
+
 class IntroForm(forms.Form):
     intro = forms.CharField(max_length=2000, required=False)

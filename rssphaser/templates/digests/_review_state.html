@@ -1,0 +1,2 @@
+{# What the reviewer saw, posted with the approve; swapped out of band after every item change. #}
+<input type="hidden" id="reviewed-state" name="reviewed_state" value="{{ reviewed_state }}"{% if oob %} hx-swap-oob="true"{% endif %}>

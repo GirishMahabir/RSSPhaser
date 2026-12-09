@@ -1,5 +1,3 @@
-import uuid
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -43,7 +41,6 @@ def _render_editor(request, workspace, form, digest=None):
         "form": form,
         "digest": digest,
         "schedule_words": services.schedule_words(digest) if digest else "",
-        "send_token": uuid.uuid4(),
         "nav_section": NAV_SECTION,
     }
     return render(request, "digests/editor.html", context)

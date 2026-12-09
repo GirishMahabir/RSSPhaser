@@ -4,12 +4,15 @@ Freezing copies the saved articles into run items, so later edits to a collectio
 nothing in a run under review. Telling owners about drafts lives in `notify`.
 """
 
+import hashlib
 from datetime import UTC, datetime
 from typing import NamedTuple
 
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
 from rssphaser.core import audit, quotas
 from rssphaser.core.audit import AuditAction
@@ -27,6 +30,22 @@ SUMMARY_LENGTH = 300
 MAX_ITEMS_PER_RUN = 200
 
 Status = DigestRun.Status
+
+
+class DraftChanged(ValidationError):
+    """The draft is not the one the reviewer looked at: items joined or were changed since."""
+
+    def __init__(self):
+        super().__init__(
+            _("This draft changed since you opened it. Check the new articles and try again."),
+            code="draft_changed",
+        )
+
+
+def items_state(items) -> str:
+    """A short value that changes whenever an item is added, ticked or moved."""
+    state = ",".join(f"{item.pk}:{int(item.included)}" for item in items)
+    return hashlib.sha256(state.encode()).hexdigest()[:10]
 
 
 class Snapshot(NamedTuple):
@@ -160,20 +179,38 @@ def _store_items(run: DigestRun, items: list[DigestRunItem], *, first_position: 
     DigestRunItem.objects.bulk_create(items)
 
 
-def approve(run: DigestRun, *, by, request_token, request=None, now: datetime | None = None):
+def approve(
+    run: DigestRun,
+    *,
+    by,
+    request_token,
+    request=None,
+    reviewed_state: str | None = None,
+    now: datetime | None = None,
+):
     """Queue the run's emails; False when the run was already approved or skipped.
 
-    Raises QuotaExceeded, with nothing changed, when the daily limit of digest emails is
-    reached.
+    `reviewed_state` is the `items_state` of the draft the reviewer saw: when the draft no
+    longer matches, DraftChanged is raised. Raises QuotaExceeded when the daily limit of digest
+    emails is reached. Either way nothing is changed.
     """
-    return _approve(run, AuditAction.DIGEST_APPROVED, by, request_token, request, now)
+    return _approve(
+        run,
+        AuditAction.DIGEST_APPROVED,
+        by=by,
+        request_token=request_token,
+        request=request,
+        reviewed_state=reviewed_state,
+        now=now,
+    )
 
 
-def _approve(run, action, by, request_token, request, now) -> bool:
+def _approve(run, action, *, by, request_token, request, reviewed_state, now) -> bool:
     now = now or timezone.now()
     with transaction.atomic():
         if not _lock_draft(run):
             return False
+        _refuse_if_changed(run, reviewed_state)
         drop_stale_items(run)
         _check_quota(run, now)
         changes = {
@@ -187,6 +224,11 @@ def _approve(run, action, by, request_token, request, now) -> bool:
         _audit(action, run, by, request)
     run.refresh_from_db()
     return True
+
+
+def _refuse_if_changed(run: DigestRun, reviewed_state: str | None) -> None:
+    if reviewed_state is not None and items_state(ordered_items(run)) != reviewed_state:
+        raise DraftChanged
 
 
 def _lock_draft(run: DigestRun) -> bool:
@@ -227,7 +269,15 @@ def send_now(
     if run is None:
         return None
     try:
-        _approve(run, AuditAction.DIGEST_SENT_NOW, by, request_token, request, now)
+        _approve(
+            run,
+            AuditAction.DIGEST_SENT_NOW,
+            by=by,
+            request_token=request_token,
+            request=request,
+            reviewed_state=None,
+            now=now,
+        )
     except IntegrityError:
         # A true double submit: the other request stored the token first.
         winner = DigestRun.objects.filter(request_token=request_token).first()
@@ -241,14 +291,12 @@ def ordered_items(run: DigestRun) -> list[DigestRunItem]:
     return list(run.items.order_by("position", "pk"))
 
 
-def toggle_item(run: DigestRun, item: DigestRunItem) -> bool:
+def set_included(run: DigestRun, item: DigestRunItem, included: bool) -> bool:
     """Tick or untick an item; False (nothing changed) once the run is no longer a draft."""
     with transaction.atomic():
         if not _lock_draft(run):
             return False
-        item.refresh_from_db()
-        item.included = not item.included
-        item.save(update_fields=["included"])
+        DigestRunItem.objects.filter(pk=item.pk).update(included=included)
     return True
 
 
@@ -291,7 +339,7 @@ def queue(run: DigestRun) -> int:
         return 0
     emails = [
         OutboundEmail(run=run, recipient=recipient, email=recipient.contact.email)
-        for recipient in _subscribed(run)
+        for recipient in subscribed_recipients(run.digest)
     ]
     OutboundEmail.objects.bulk_create(emails)
     if not emails:
@@ -312,8 +360,9 @@ def _finish(run: DigestRun, status: str) -> None:
     _advance_cursor(run)
 
 
-def _subscribed(run: DigestRun):
-    recipients = run.digest.recipients.filter(unsubscribed_at__isnull=True)
+def subscribed_recipients(digest: Digest):
+    """The recipients that would get an email: those who have not unsubscribed."""
+    recipients = digest.recipients.filter(unsubscribed_at__isnull=True)
     return recipients.select_related("contact")
 
 
@@ -323,7 +372,7 @@ def _check_quota(run: DigestRun, now: datetime) -> None:
     today = OutboundEmail.objects.filter(
         run__digest__workspace=run.digest.workspace_id, created_at__gte=midnight
     )
-    adding = _subscribed(run).count()
+    adding = subscribed_recipients(run.digest).count()
     quotas.check_room("digest_emails", used=today.count(), adding=adding)
 
 

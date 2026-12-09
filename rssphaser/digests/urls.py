@@ -20,9 +20,9 @@ urlpatterns = [
     path("runs/<int:run_pk>/approve/", views_runs.run_approve, name="run_approve"),
     path("runs/<int:run_pk>/skip/", views_runs.run_skip, name="run_skip"),
     path(
-        "runs/<int:run_pk>/items/<int:item_pk>/toggle/",
-        views_runs.run_item_toggle,
-        name="run_item_toggle",
+        "runs/<int:run_pk>/items/<int:item_pk>/included/",
+        views_runs.run_item_included,
+        name="run_item_included",
     ),
     path("runs/<int:run_pk>/items/<int:item_pk>/up/", views_runs.run_item_up, name="run_item_up"),
     path(

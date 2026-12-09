@@ -1,6 +1,6 @@
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.core import mail
@@ -68,6 +68,12 @@ def url(name, workspace, *args):
     return reverse(name, args=[workspace.slug, *args])
 
 
+def reviewed(run, token=None):
+    """The form data an approve carries: its one-time token and the draft as the page showed it."""
+    state = runs.items_state(runs.ordered_items(run))
+    return {"request_token": token or uuid.uuid4(), "reviewed_state": state}
+
+
 def titles_in_order(run):
     return [item.title for item in run.items.order_by("position", "pk")]
 
@@ -83,7 +89,7 @@ def test_review_toggles_reorders_and_edits_intro_in_place(client, owner, workspa
     assert "One" in page and "Approve, send" in page
     first = titles_in_order(run)[0]
 
-    response = client.post(item_url("run_item_toggle", workspace, run, first), **HTMX)
+    response = client.post(item_url("run_item_included", workspace, run, first), **HTMX)
     assert response.status_code == 200
     assert 'id="items"' in response.content.decode()
     assert "<html" not in response.content.decode()
@@ -99,7 +105,7 @@ def test_review_toggles_reorders_and_edits_intro_in_place(client, owner, workspa
     assert order == [last, first, before[1]]
     assert sorted(run.items.values_list("position", flat=True)) == [1, 2, 3]
 
-    plain = client.post(item_url("run_item_toggle", workspace, run, first))
+    plain = client.post(item_url("run_item_included", workspace, run, first), {"included": "1"})
     assert plain.status_code == 302
     assert run.items.get(title=first).included is True
 
@@ -116,7 +122,7 @@ def test_item_actions_on_a_handled_run_are_refused_without_change(client, owner,
     runs.skip(run, by=owner)
     title = titles_in_order(run)[0]
 
-    response = client.post(item_url("run_item_toggle", workspace, run, title), follow=True)
+    response = client.post(item_url("run_item_included", workspace, run, title), follow=True)
 
     assert response.status_code == 200
     assert run.items.get(title=title).included is True
@@ -130,16 +136,14 @@ def test_approve_and_skip_from_the_review_page(client, owner, workspace, digest,
     client.force_login(owner)
     token = uuid.uuid4()
 
-    response = client.post(url("run_approve", workspace, run.pk), {"request_token": token})
+    response = client.post(url("run_approve", workspace, run.pk), reviewed(run, token))
     assert response.status_code == 302
     run.refresh_from_db()
     assert run.status == "queued"
     assert OutboundEmail.objects.filter(run=run).count() == 1
     assert AuditEntry.objects.filter(action=AuditAction.DIGEST_APPROVED).count() == 1
 
-    again = client.post(
-        url("run_approve", workspace, run.pk), {"request_token": token}, follow=True
-    )
+    again = client.post(url("run_approve", workspace, run.pk), reviewed(run, token), follow=True)
     assert OutboundEmail.objects.filter(run=run).count() == 1
     assert "already" in again.content.decode()
 
@@ -158,9 +162,7 @@ def test_approve_over_the_daily_limit_shows_the_message(client, owner, workspace
     )
     client.force_login(owner)
 
-    response = client.post(
-        url("run_approve", workspace, run.pk), {"request_token": uuid.uuid4()}, follow=True
-    )
+    response = client.post(url("run_approve", workspace, run.pk), reviewed(run), follow=True)
 
     assert "limited to 1 digest emails a day" in response.content.decode()
     run.refresh_from_db()
@@ -179,10 +181,12 @@ def test_run_of_another_digest_or_workspace_is_404(client, owner, workspace, run
     assert client.post(url("run_approve", theirs, run.pk), token).status_code == 404
     assert client.post(url("run_skip", theirs, run.pk), token).status_code == 404
     assert client.post(url("run_intro", theirs, run.pk), {"intro": "x"}).status_code == 404
-    assert client.post(url("run_item_toggle", theirs, run.pk, item.pk)).status_code == 404
+    assert client.post(url("run_item_included", theirs, run.pk, item.pk)).status_code == 404
     assert client.get(url("digest_runs", theirs, run.digest_id)).status_code == 404
     assert client.get(url("run_review", workspace, run.pk + 999)).status_code == 404
-    assert client.post(url("run_item_toggle", workspace, run.pk, item.pk + 999)).status_code == 404
+    assert (
+        client.post(url("run_item_included", workspace, run.pk, item.pk + 999)).status_code == 404
+    )
     run.refresh_from_db()
     assert run.status == "draft"
 
@@ -290,7 +294,7 @@ def test_the_preview_frame_address_changes_with_each_item_change(client, owner, 
     frame = re.compile(r'id="preview-frame" sandbox src="([^"]+)"')
     before = frame.search(client.get(url("run_review", workspace, run.pk)).content.decode())
 
-    response = client.post(item_url("run_item_toggle", workspace, run, title), **HTMX)
+    response = client.post(item_url("run_item_included", workspace, run, title), **HTMX)
 
     after = frame.search(response.content.decode())
     assert before.group(1) != after.group(1)
@@ -301,7 +305,7 @@ def test_an_item_of_another_run_of_the_same_workspace_is_404(client, owner, work
     client.force_login(owner)
     item = run.items.first()
 
-    assert client.post(url("run_item_toggle", workspace, other.pk, item.pk)).status_code == 404
+    assert client.post(url("run_item_included", workspace, other.pk, item.pk)).status_code == 404
     assert client.post(url("run_item_up", workspace, other.pk, item.pk)).status_code == 404
     assert run.items.get(pk=item.pk).included is True
 
@@ -313,3 +317,113 @@ def test_skipping_a_skipped_run_says_it_was_already_handled(client, owner, works
     response = client.post(url("run_skip", workspace, run.pk), follow=True)
 
     assert "already handled" in response.content.decode()
+
+
+def test_approve_is_refused_when_the_draft_changed_since_the_page_was_opened(
+    client, owner, workspace, digest, run
+):
+    client.force_login(owner)
+    opened = reviewed(run)
+    collection = digest.collections.get()
+    article = Article.objects.create(
+        source=Source.objects.get(), dedup_id="late", title="Late", content_hash="b" * 64
+    )
+    saved = SavedArticle.objects.create(collection=collection, article=article)
+    SavedArticle.objects.filter(pk=saved.pk).update(added_at=NOW + timedelta(hours=1))
+    runs.freeze(digest, now=NOW + timedelta(hours=2))  # a scheduled run merges it into the draft
+
+    response = client.post(url("run_approve", workspace, run.pk), opened, follow=True)
+
+    assert "changed since you opened it" in response.content.decode()
+    run.refresh_from_db()
+    assert run.status == "draft"
+    assert not OutboundEmail.objects.exists()
+    again = client.post(url("run_approve", workspace, run.pk), reviewed(run))
+    assert again.status_code == 302
+    run.refresh_from_db()
+    assert run.status == "queued"
+
+
+def test_the_review_page_and_every_item_change_carry_the_current_state(
+    client, owner, workspace, run
+):
+    client.force_login(owner)
+    field = re.compile(r'name="reviewed_state" value="([0-9a-f]+)"')
+    page = client.get(url("run_review", workspace, run.pk)).content.decode()
+    assert field.search(page).group(1) == reviewed(run)["reviewed_state"]
+
+    changed = client.post(item_url("run_item_included", workspace, run, "One"), **HTMX)
+
+    body = changed.content.decode()
+    assert field.search(body).group(1) == reviewed(run)["reviewed_state"]
+    assert field.search(body).group(1) != field.search(page).group(1)
+    assert re.search(r'<input[^>]*name="reviewed_state"[^>]*hx-swap-oob="true"', body)
+
+
+def test_approving_a_run_with_nothing_included_says_it_was_skipped(client, owner, workspace, run):
+    run.items.update(included=False)
+    client.force_login(owner)
+
+    response = client.post(url("run_approve", workspace, run.pk), reviewed(run), follow=True)
+
+    page = response.content.decode()
+    assert "Nothing was included, so this period was skipped." in page
+    assert "emails are queued" not in page
+
+
+def test_approving_a_run_nobody_is_subscribed_to_says_nothing_was_sent(
+    client, owner, workspace, run
+):
+    run.digest.recipients.update(unsubscribed_at=NOW)
+    client.force_login(owner)
+
+    response = client.post(url("run_approve", workspace, run.pk), reviewed(run), follow=True)
+
+    page = response.content.decode()
+    assert "Nobody is subscribed, so nothing was sent." in page
+    assert "emails are queued" not in page
+
+
+def test_send_now_to_nobody_says_nothing_was_sent(client, owner, workspace, digest):
+    digest.recipients.update(unsubscribed_at=NOW)
+    client.force_login(owner)
+
+    response = client.post(
+        url("digest_send_now", workspace, digest.pk), {"request_token": uuid.uuid4()}, follow=True
+    )
+
+    assert "Nobody is subscribed, so nothing was sent." in response.content.decode()
+
+
+def test_send_now_asks_for_confirmation_with_the_recipient_count(client, owner, workspace, digest):
+    other = Contact.objects.create(workspace=workspace, name="B", email="b@example.test")
+    digest.recipients.create(contact=other, unsubscribed_at=NOW)  # never mailed: not counted
+    client.force_login(owner)
+    editor = client.get(url("digest_edit", workspace, digest.pk)).content.decode()
+    assert (
+        f'<form method="post" action="{url("digest_send_now", workspace, digest.pk)}"' not in editor
+    )
+
+    page = client.get(url("digest_send_now", workspace, digest.pk))
+
+    html = page.content.decode()
+    assert page.status_code == 200
+    assert "1 recipient" in html
+    assert 'name="request_token"' in html
+    assert not DigestRun.objects.exists()  # looking sends nothing
+
+
+def test_the_tick_sets_the_state_so_a_form_without_javascript_works(client, owner, workspace, run):
+    client.force_login(owner)
+    page = client.get(url("run_review", workspace, run.pk)).content.decode()
+    assert 'type="checkbox" name="included"' in page
+    assert "<noscript>" in page  # the button that submits the tick when scripts are off
+    address = item_url("run_item_included", workspace, run, "One")
+
+    client.post(address)
+    client.post(address)  # unticked twice: still unticked, not flipped back
+    assert run.items.get(title="One").included is False
+
+    client.post(address, {"included": "1"})
+    client.post(address, {"included": "1"})
+    assert run.items.get(title="One").included is True

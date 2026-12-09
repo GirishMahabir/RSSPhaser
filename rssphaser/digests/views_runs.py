@@ -1,6 +1,5 @@
 """A digest's runs: the draft review page, the delivery history and what happens from them."""
 
-import hashlib
 import uuid
 
 from django.contrib import messages
@@ -10,14 +9,14 @@ from django.db.models import Count, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 from django_htmx.http import HttpResponseClientRedirect
 
 from rssphaser.core.throttle import DIGEST_TEST, throttled
 from rssphaser.core.view_helpers import report_invalid, report_refused
 from rssphaser.digests import runs, schedule
-from rssphaser.digests.forms import IntroForm, TokenForm
+from rssphaser.digests.forms import ApproveForm, IntroForm, TokenForm
 from rssphaser.digests.models import DigestRun
 from rssphaser.digests.permissions import digest_or_404, run_item_or_404, run_or_404
 from rssphaser.digests.view_helpers import (
@@ -39,22 +38,22 @@ def _load_run(request, slug, run_pk):
     return workspace, run_or_404(workspace, run_pk)
 
 
-def _preview_src(workspace, run, items) -> str:
-    """The preview body's address, with a value that changes whenever an item's tick or place
-    does, so the frame reloads after each change instead of showing a cached email."""
-    state = ",".join(f"{item.pk}:{int(item.included)}" for item in items)
-    version = hashlib.sha256(state.encode()).hexdigest()[:10]
+def _preview_src(workspace, run, state) -> str:
+    """The preview body's address, with the draft's state, so the frame reloads after each
+    change instead of showing a cached email."""
     address = reverse("run_preview_body", args=[workspace.slug, run.pk])
-    return f"{address}?v={version}"
+    return f"{address}?v={state}"
 
 
 def _items_context(workspace, run) -> dict:
     items = runs.ordered_items(run)
+    state = runs.items_state(items)
     return {
         "workspace": workspace,
         "run": run,
         "items": items,
-        "preview_src": _preview_src(workspace, run, items),
+        "reviewed_state": state,
+        "preview_src": _preview_src(workspace, run, state),
         "included_count": sum(1 for item in items if item.included),
     }
 
@@ -161,8 +160,13 @@ def _change_item(request, slug, run_pk, item_pk, change):
 @login_required
 @require_POST
 @vary_on_headers(HTMX_HEADER)
-def run_item_toggle(request, slug, run_pk, item_pk):
-    return _change_item(request, slug, run_pk, item_pk, runs.toggle_item)
+def run_item_included(request, slug, run_pk, item_pk):
+    """Set an item's tick from the form's checkbox: a ticked box is posted, an unticked one is
+    not, so a repeated request changes nothing more."""
+    included = "included" in request.POST
+    return _change_item(
+        request, slug, run_pk, item_pk, lambda run, item: runs.set_included(run, item, included)
+    )
 
 
 @login_required
@@ -197,13 +201,24 @@ def run_intro(request, slug, run_pk):
     return _to_review(slug, run_pk)
 
 
-def _posted_token(request):
-    """The form's one-time token, or None with the problem shown."""
-    form = TokenForm(request.POST)
+def _posted(request, form_class):
+    """The cleaned data of an approve or send-now form (it carries a one-time token), or None
+    with the problem shown."""
+    form = form_class(request.POST)
     if not form.is_valid():
         messages.error(request, _("This form has expired. Reload the page and try again."))
         return None
-    return form.cleaned_data["request_token"]
+    return form.cleaned_data
+
+
+def _report_queued(request, run, queued_message) -> None:
+    """Say what the approval did: queued the emails, or found nothing to send."""
+    if run.status == DigestRun.Status.SKIPPED:
+        messages.info(request, _("Nothing was included, so this period was skipped."))
+    elif run.status == DigestRun.Status.DONE:
+        messages.info(request, _("Nobody is subscribed, so nothing was sent."))
+    else:
+        messages.success(request, queued_message)
 
 
 def _already_handled(request, slug, run_pk):
@@ -221,16 +236,22 @@ def _refused(request, error, destination):
 @require_POST
 def run_approve(request, slug, run_pk):
     _workspace, run = _load_run(request, slug, run_pk)
-    token = _posted_token(request)
-    if token is None:
+    posted = _posted(request, ApproveForm)
+    if posted is None:
         return _to_review(slug, run_pk)
     try:
-        approved = runs.approve(run, by=request.user, request_token=token, request=request)
-    except ValidationError as error:  # the daily email limit is reached
+        approved = runs.approve(
+            run,
+            by=request.user,
+            request_token=posted["request_token"],
+            reviewed_state=posted["reviewed_state"],
+            request=request,
+        )
+    except ValidationError as error:  # the draft changed, or the daily email limit is reached
         return _refused(request, error, _to_review(slug, run_pk))
     if not approved:
         return _already_handled(request, slug, run_pk)
-    messages.success(request, _("Approved: the emails are queued."))
+    _report_queued(request, run, _("Approved: the emails are queued."))
     return _to_review(slug, run_pk)
 
 
@@ -244,21 +265,37 @@ def run_skip(request, slug, run_pk):
     return redirect("digest_list", slug=slug)
 
 
+def _confirm_send_now(request, workspace, digest):
+    context = {
+        "workspace": workspace,
+        "digest": digest,
+        "recipient_count": runs.subscribed_recipients(digest).count(),
+        "send_token": uuid.uuid4(),
+        "nav_section": NAV_SECTION,
+    }
+    return render(request, "digests/confirm_send_now.html", context)
+
+
 @login_required
-@require_POST
+@require_http_methods(["GET", "POST"])
 def digest_send_now(request, slug, pk):
-    """Send what is new right now: freeze it and approve it in one step."""
+    """Confirmation page on GET; on POST sends what is new right now: freezes it and approves
+    it in one step."""
     workspace = load_workspace(request, slug)
     digest = digest_or_404(workspace, pk)
-    token = _posted_token(request)
-    if token is None:
+    if request.method == "GET":
+        return _confirm_send_now(request, workspace, digest)
+    posted = _posted(request, TokenForm)
+    if posted is None:
         return redirect("digest_edit", slug=slug, pk=pk)
     try:
-        run = runs.send_now(digest, by=request.user, request_token=token, request=request)
+        run = runs.send_now(
+            digest, by=request.user, request_token=posted["request_token"], request=request
+        )
     except ValidationError as error:  # the daily email limit is reached
         return _refused(request, error, redirect("digest_edit", slug=slug, pk=pk))
     if run is None:
         messages.info(request, _("Nothing new to send."))
         return redirect("digest_edit", slug=slug, pk=pk)
-    messages.success(request, _("Sent: the emails are queued."))
+    _report_queued(request, run, _("Sent: the emails are queued."))
     return _to_review(slug, run.pk)
