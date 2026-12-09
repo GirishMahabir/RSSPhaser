@@ -8,17 +8,19 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from django.utils.formats import date_format
 from django.utils.translation import gettext as _
 
-MANUAL = "manual"
-DAILY = "daily"
-WEEKLY = "weekly"
-MONTHLY = "monthly"
+from rssphaser.digests.models import Digest
+
+Kind = Digest.Schedule
+
+# How a day is written in an email and on the pages: translated, and the same everywhere.
+DAY_FORMAT = "j M"
+DAY_YEAR_FORMAT = "j M Y"
 
 # The longest gap between two occurrences is a month, so this always finds one.
 SEARCH_DAYS = 62
-
-MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 @dataclass(frozen=True)
@@ -42,7 +44,7 @@ class Schedule:
 
 def next_run_after(schedule: Schedule, after: datetime) -> datetime | None:
     """The first occurrence strictly after `after`, in UTC; None for a manual digest."""
-    if schedule.kind == MANUAL:
+    if schedule.kind == Kind.MANUAL:
         return None
     zone = ZoneInfo(schedule.time_zone)
     first_day = after.astimezone(zone).date()
@@ -57,11 +59,11 @@ def next_run_after(schedule: Schedule, after: datetime) -> datetime | None:
 
 
 def _is_due_on(schedule: Schedule, day: date) -> bool:
-    if schedule.kind == DAILY:
+    if schedule.kind == Kind.DAILY:
         return True
-    if schedule.kind == WEEKLY:
+    if schedule.kind == Kind.WEEKLY:
         return day.weekday() == schedule.weekday
-    if schedule.kind == MONTHLY:
+    if schedule.kind == Kind.MONTHLY:
         return day.day == _clamped_day(schedule.day_of_month, day)
     raise ValueError(f"Unknown schedule kind {schedule.kind!r}")
 
@@ -87,7 +89,7 @@ def _exists(local: datetime, zone: ZoneInfo) -> bool:
 
 
 def describe(schedule: Schedule) -> str:
-    if schedule.kind == MANUAL:
+    if schedule.kind == Kind.MANUAL:
         return _("Only when sent by hand")
     values = {
         "time": schedule.send_time.strftime("%H:%M"),
@@ -95,9 +97,9 @@ def describe(schedule: Schedule) -> str:
         "weekday": weekday_name(schedule.weekday),
         "day": schedule.day_of_month,
     }
-    if schedule.kind == DAILY:
+    if schedule.kind == Kind.DAILY:
         return _("Every day at %(time)s (%(time_zone)s)") % values
-    if schedule.kind == WEEKLY:
+    if schedule.kind == Kind.WEEKLY:
         return _("Every %(weekday)s at %(time)s (%(time_zone)s)") % values
     return _("On day %(day)s of each month (or its last day) at %(time)s (%(time_zone)s)") % values
 
@@ -128,5 +130,4 @@ def period_label(start: datetime | None, end: datetime, time_zone: str) -> str:
 
 
 def _day_label(day: date, with_year: bool) -> str:
-    label = f"{day.day} {MONTHS[day.month - 1]}"
-    return f"{label} {day.year}" if with_year else label
+    return date_format(day, DAY_YEAR_FORMAT if with_year else DAY_FORMAT)

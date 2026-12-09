@@ -122,7 +122,7 @@ def test_stuck_sending_becomes_needs_review_and_is_not_resent(run):
 def test_outcome_never_overwrites_a_row_held_for_review(run):
     email = add_email(run, status=Status.NEEDS_REVIEW)
 
-    outbox.deliver(email, now=NOW)
+    outbox.deliver(email, clock=lambda: NOW)
 
     assert reload(email).status == Status.NEEDS_REVIEW
 
@@ -191,3 +191,27 @@ def test_unsubscribed_at_send_time_is_not_sent(run):
     email = reload(email)
     assert (email.status, email.error) == (Status.FAILED, "unsubscribed")
     assert mail.outbox == []
+
+
+def test_times_are_read_when_they_happen_not_at_the_start_of_the_pass(run, monkeypatch):
+    clock = iter(NOW + timedelta(minutes=minute) for minute in range(100))
+    monkeypatch.setattr(outbox.timezone, "now", lambda: next(clock))
+    email = add_email(run)
+
+    outbox.process()
+
+    email = reload(email)
+    assert email.status == Status.SENT
+    assert email.sent_at > email.sending_started_at
+
+
+def test_a_retry_is_planned_from_the_time_of_the_failure(run, monkeypatch):
+    clock = iter(NOW + timedelta(minutes=minute) for minute in range(100))
+    monkeypatch.setattr(outbox.timezone, "now", lambda: next(clock))
+    monkeypatch.setattr(message, "send_message", lambda msg, *, to: False)
+    email = add_email(run)
+
+    outbox.process()
+
+    email = reload(email)
+    assert email.next_attempt_at - email.sending_started_at > outbox.RETRY_DELAYS[0]

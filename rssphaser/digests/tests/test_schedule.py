@@ -101,3 +101,13 @@ def test_describe_and_period_label():
 def test_period_label_uses_the_time_zone():
     # 23:00 UTC on the 6th is already the 7th in Tokyo.
     assert period_label(None, utc(2026, 12, 6, 23, 0), "Asia/Tokyo") == "until 7 Dec 2026"
+
+
+def test_period_label_names_the_months_in_the_active_language():
+    from django.utils import translation
+
+    with translation.override("fr"):
+        label = period_label(utc(2026, 12, 1, 8), utc(2026, 12, 8, 8), "UTC")
+
+    assert "Déc" in label
+    assert "Dec" not in label

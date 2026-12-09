@@ -5,6 +5,7 @@ schedulers never send the same one, and a row stuck mid-send is held for a perso
 """
 
 import logging
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from django.db.models import F, Q
@@ -27,16 +28,21 @@ SEND_FAILED = "SendFailed"  # send_message returned False: the mailer reported t
 
 
 def process(*, now: datetime | None = None) -> int:
-    """Send the rows that are due, within the per-minute limit; returns how many were claimed."""
-    now = now or timezone.now()
+    """Send the rows that are due, within the per-minute limit; returns how many were claimed.
+
+    Rows are stamped with the time they were claimed and sent, read when it happens, unless
+    `now` is given (tests): then every stamp is `now`.
+    """
+    clock = (lambda: now) if now else timezone.now
+    tick = clock()
     instance = InstanceSettings.get()
     if instance.digest_sending_paused:
         return 0
-    recover_stuck(now=now)
+    recover_stuck(now=tick)
     claimed = 0
-    for email in _due(now)[: _budget(instance, now)]:
-        if claim(email, now=now):
-            deliver(email, now=now)
+    for email in _due(tick)[: _budget(instance, tick)]:
+        if claim(email, now=clock()):
+            deliver(email, clock=clock)
             claimed += 1
     _close_finished_runs()
     return claimed
@@ -87,8 +93,8 @@ def claim(email: OutboundEmail, *, now: datetime) -> bool:
     return bool(claimed)
 
 
-def deliver(email: OutboundEmail, *, now: datetime) -> None:
-    """Send a claimed row and record the outcome."""
+def deliver(email: OutboundEmail, *, clock: Callable[[], datetime]) -> None:
+    """Send a claimed row and record the outcome, stamped with `clock()` after the send."""
     refusal = _refusal(email)
     if refusal:
         _record(email, status=Status.FAILED, error=refusal)
@@ -97,12 +103,12 @@ def deliver(email: OutboundEmail, *, now: datetime) -> None:
         sent = message.send_message(_build(email), to=email.email)
     except Exception as error:  # the message can hold addresses: only the class name is stored
         logger.warning("Digest email %s could not be sent", email.pk, exc_info=True)
-        _retry_or_fail(email, now, type(error).__name__)
+        _retry_or_fail(email, clock(), type(error).__name__)
         return
     if sent:
-        _record(email, status=Status.SENT, sent_at=now, error="")
+        _record(email, status=Status.SENT, sent_at=clock(), error="")
     else:
-        _retry_or_fail(email, now, SEND_FAILED)
+        _retry_or_fail(email, clock(), SEND_FAILED)
 
 
 def _refusal(email: OutboundEmail) -> str:

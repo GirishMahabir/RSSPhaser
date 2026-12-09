@@ -20,7 +20,7 @@ from rssphaser.accounts.branding import logo_url
 from rssphaser.core import mail
 from rssphaser.digests import runs
 from rssphaser.digests.models import Digest
-from rssphaser.digests.schedule import period_label
+from rssphaser.digests.schedule import DAY_YEAR_FORMAT, period_label
 from rssphaser.sources.content import safe_link
 
 PLACEHOLDER = re.compile(r"\{(contact_name|period|count)\}")
@@ -141,7 +141,7 @@ def _details(digest: Digest, item) -> str:
         parts.append(item.source_label)
     if item.published_at:
         local = timezone.localtime(item.published_at, ZoneInfo(digest.time_zone))
-        parts.append(date_format(local, "j M Y"))
+        parts.append(date_format(local, DAY_YEAR_FORMAT))
     return " · ".join(parts)
 
 
