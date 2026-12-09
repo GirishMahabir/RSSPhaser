@@ -246,8 +246,13 @@ admins of a workspace manage digests and contacts; everyone else gets "not found
 - Open **Digests**, then **Contacts**. A contact has a name, an email address and an optional
   organization.
 - An address is unique in a workspace, ignoring case.
-- Deleting a contact removes it from every digest and removes its rows from the sending log.
-  Deletions are recorded in the audit log by number, never by name or address.
+- Deleting a contact removes it from every digest. Its rows in the sending log stay, as a count
+  of past emails, but lose the address, so no personal data is kept. An email of that contact
+  that has not gone out yet is not sent. Deletions are recorded in the audit log by number,
+  never by name or address.
+- Deleting a contact also forgets that it unsubscribed: if you add the same address again, it is
+  a new contact and receives the digests you choose for it. Only add someone back when they
+  have asked to hear from you again.
 
 ### Create a digest
 
@@ -263,6 +268,11 @@ admins of a workspace manage digests and contacts; everyone else gets "not found
 - **Replies go to**: an active owner or admin of the workspace. Replies to the email reach them.
 - A digest with no collection cannot be turned on. **Turn off** stops future runs; emails that
   were already queued still go out. Deleting a digest also deletes its runs and queued emails.
+  Its emails then stop counting toward the daily email limit, which is why the number of
+  digests per workspace is limited too.
+- Unticking a recipient takes it off the digest from then on. Emails of earlier runs stay in the
+  delivery history and keep counting toward the daily limit. A queued email to a recipient you
+  unticked is not sent.
 - When a collection leaves the workspace (it is deleted or handed over), it is taken off the
   digests that use it. A digest left with no collection is turned off; after a handover, every
   digest that used the collection is turned off, so nobody is mailed unexpectedly.
@@ -288,22 +298,32 @@ name; in a test send it shows your own name.
   workspace has reached its daily email limit, the draft stays a draft and the owners are told.
 - A digest never sends the same saved article twice.
 - A digest with no new articles makes no draft.
+- The first run of a new digest has no start date: it takes the articles already saved in the
+  chosen collections, the oldest first, up to 200. Check the first draft with care, or save the
+  collections' articles after creating the digest.
+- An email holds at most 200 articles. When more are waiting, the run takes the oldest 200 and
+  the rest go in the next run, so none is lost. A draft nobody approved also stops at 200:
+  approve or skip it before more articles join it.
 
 ### Review a draft
 
 - The badge in the menu counts drafts that wait. Open one from **Digests**.
 - Under **Articles**, untick an article to leave it out, tick it again to put it back, and use
   **Up** and **Down** to change the order. These changes and the preview update in place,
-  without reloading the page.
+  without reloading the page. Without scripts, tick or untick and press **Save**.
 - Edit the **introduction** of this draft and save it.
 - The frame shows the email as recipients would see it. **Send test to me** emails the draft to
   your own address only (limited to 10 test emails an hour).
 - **Skip this period** sends nothing for these articles and the next run starts after them.
-- **Approve, send** queues one email per recipient. Pressing it twice never queues twice. After
-  approval the page lists each recipient with its status: pending, sending, sent, failed or
-  needs review.
+- **Approve, send** queues one email per recipient. Pressing it twice never queues twice. If
+  articles joined the draft after you opened the page (a scheduled run merged them in), the
+  approval is refused with "This draft changed since you opened it": check the new articles and
+  approve again. After approval the page lists each recipient with its status: pending,
+  sending, sent, failed or needs review. The message after approving says what happened: the
+  emails are queued, nothing was included so the period was skipped, or nobody is subscribed.
 - On the digest's page, **Preview** shows what the next email would hold, **Send a test to me**
-  sends it to you only, and **Send now** freezes what is new and approves it in one step.
+  sends it to you only, and **Send now** freezes what is new and approves it in one step. **Send
+  now** first asks you to confirm, and shows how many recipients it will email.
 - Articles you removed from a collection, or that a collection no longer holds, are checked
   again and dropped before the emails are queued.
 

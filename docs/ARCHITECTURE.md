@@ -83,20 +83,23 @@ Models: `Contact` (a person in a workspace's address book, never a user), `Diges
 recipients, schedule, mode, subject and intro), `DigestRecipient` (a contact on a digest, with
 `unsubscribed_at`), `DigestRun` (one edition: a draft, queued, done or skipped), `DigestRunItem`
 (a snapshot of an article, never a foreign key to the article, so retention can delete it) and
-`OutboundEmail` (one email to one recipient of one run: the outbox row).
+`OutboundEmail` (one email to one recipient of one run: the outbox row; its recipient link is
+`SET_NULL`, so unticking a recipient or deleting a contact keeps the row as history and as part of
+the day's quota).
 
 | Module | Job |
 |---|---|
 | `schedule.py` | Pure date arithmetic: when a digest is next due (in its own time zone) and how to say it in words. |
 | `services.py`, `contacts.py` | Create, update, turn on and off and delete digests and contacts; the quota and ownership checks; `schedule_words`; `collection_leaving`, the receiver that takes a leaving collection off its digests. |
-| `runs.py` | The life of a run: `freeze` (snapshot the new articles, or add them to a pending draft), `approve`, `skip`, `send_now`, the edits of a draft, and `queue` (one outbox row per subscribed recipient). One lock order: digest row, then run. |
-| `notify.py` | Emails to the owners (a draft waits, a reminder after 48 hours, a draft held by the daily limit). `OWNER_ROLES` is the owner-or-admin rule. |
-| `due.py` | The scheduler's side: freeze the due digests and ask for review or approve. |
+| `runs.py` | The life of a run: `freeze` (snapshot the new articles, or add them to a pending draft: at most `MAX_ITEMS_PER_RUN`, oldest first, the window ending at the last one taken), `approve` (refuses a draft whose `items_state` differs from the one reviewed), `skip`, `send_now`, the edits of a draft, and `queue` (one outbox row per subscribed recipient). One lock order: digest row, then run. |
+| `notify.py` | Emails to the owners (a draft waits, a reminder after 48 hours, a draft held by the daily limit). The owner-or-admin rule is `WorkspaceMember.MANAGER_ROLES`. |
+| `due.py` | The scheduler's side: freeze the due digests and ask for review or approve. One digest that fails is logged and still gets its next run time, so it cannot stop the others. |
 | `message.py` | The one place a digest becomes an email. The preview, the test send and the outbox all call `build`. |
 | `unsubscribe.py` | The signed token and address of the unsubscribe link. |
-| `outbox.py` | Claim a row with a conditional update, send it, retry (up to 4 attempts, after 2, 10 and 30 minutes) or fail. A row stuck in `sending` for 15 minutes becomes `needs_review` and is never re-sent. A rolling one-minute budget (`digest_emails_per_minute`) limits the rate. |
+| `outbox.py` | Claim a row with a conditional update, send it, retry (up to 4 attempts, after 2, 10 and 30 minutes) or fail. A row stuck in `sending` for 15 minutes becomes `needs_review` and is never re-sent. A rolling one-minute budget (`digest_emails_per_minute`) limits the rate. Times are read when they happen. `resolve_held` closes rows held for review. |
 | `jobs.py` | The two scheduler jobs on the separate `mail` executor: `run_digests` every 60 seconds and `run_outbox` every 30 seconds. Both run only on the lease holder and only while digests are on. |
-| `permissions.py` | The access rule: switches on, owner or admin of the workspace, else 404; the object-in-scope lookups. |
+| `permissions.py` | The access rule: `InstanceSettings.digests_on` (digests need collections too), owner or admin of the workspace, else 404; the object-in-scope lookups. |
+| `admin.py` | The read-only page of emails held for review (masked address) with audited "Mark as sent" and "Mark as failed" actions. |
 | `views.py`, `views_contacts.py`, `views_runs.py`, `views_public.py`, `view_helpers.py`, `forms.py`, `urls.py`, `urls_public.py` | Thin views under `w/<slug>/digests/`; the public unsubscribe page lives in `views_public.py`. Templates are in `templates/digests/`. |
 
 Rules of the design:

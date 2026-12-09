@@ -17,14 +17,21 @@ the [administrator guide](docs/ADMIN_GUIDE.md#digests).
 - Two modes: review (the default) makes a draft that an owner or admin approves, and automatic
   sends at once. In a draft you untick articles, reorder them, edit the introduction, see the
   email as recipients will, send yourself a test, skip the period or approve. Approve and Send
-  now never queue twice. A digest never sends the same article twice.
+  now never queue twice. A digest never sends the same article twice. Approve is refused when the
+  draft changed since the page was opened, and Send now asks for confirmation first.
+- An email holds at most 200 articles: a busy period takes the oldest 200 and the rest go in the
+  next run. The first run of a new digest takes the articles already saved, up to 200.
+- Unticking a recipient or deleting a contact keeps the delivery history and the daily email
+  count (a deleted contact's address is blanked). Deleting a digest still removes its rows, so
+  they stop counting toward the day. Re-adding a deleted contact forgets its unsubscribe.
 - Subject and introduction accept `{contact_name}`, `{period}` and `{count}`. Optional article
   summaries (first 300 characters of plain text). Workspace branding: name, colour, footer and
   logo. Internal comments and upstream HTML are never emailed.
 - Every email goes through an outbox: sent from the instance address as "<brand> via RSSPhaser"
   with Reply-To set to an owner or admin, retried up to three times (after 2, 10 and 30
-  minutes), within a rolling per-minute budget (`digest_emails_per_minute`, 60). A row stuck mid-send is held as
-  "needs review" and never re-sent automatically.
+  minutes), within a rolling per-minute budget (`digest_emails_per_minute`, 60). A row stuck
+  mid-send is held as "needs review" and never re-sent automatically; an administrator closes it
+  as sent or failed under Outbound emails in the admin.
 - Every email has an unsubscribe link and one-click `List-Unsubscribe` headers. The link needs no
   sign-in, never expires and works while digests are off. There is no way to subscribe again in
   this version.
@@ -33,7 +40,8 @@ the [administrator guide](docs/ADMIN_GUIDE.md#digests).
   digest, 500 digest emails a day); retention of the email log (180 days) and of finished runs
   (730 days); an "Email queue" section on the health page and two alerts, "Digest emails need
   review" and "Digest emails are failing". Optional `DIGEST_EMAIL_*` settings send digests through
-  another SMTP account; each one left out uses its `EMAIL_*` twin.
+  another SMTP account; each one left out uses its `EMAIL_*` twin. Pausing a workspace's digests
+  and closing a held email are recorded in the audit log.
 - A user who owns digests cannot be deleted in the admin until they are transferred or deleted,
   as with collections.
 - The data export is now format version 3: it adds contacts and digests (with recipients and

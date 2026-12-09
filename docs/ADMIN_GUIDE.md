@@ -193,6 +193,7 @@ you control.
   the outbox sends nothing. Queued emails wait and go out when you untick it; nothing is lost.
 - **Digests paused** on a workspace (admin, **Workspaces**) does the same for one workspace, and
   also stops its digests from making new drafts and sending reminders. Nothing is lost either.
+  Pausing or unpausing is recorded in the audit log.
 - Disabling one digest stops its future runs but does not stop emails already queued. To hold
   those, use a pause switch.
 
@@ -200,7 +201,12 @@ you control.
 
 - The quotas are in the table under [Quotas](#quotas): contacts, digests, recipients and emails a
   day. The daily count is the emails queued for the workspace since 00:00 UTC. Unsubscribed
-  recipients are not counted as recipients and are not mailed.
+  recipients are not counted as recipients and are not mailed. Unticking a recipient or deleting
+  a contact keeps its past emails in the count.
+- **Known limit:** deleting a digest deletes its runs and emails (the owner's intent), so they
+  stop counting toward the day. A user who deletes and recreates digests could send more than
+  the daily limit in one day. The limit on digests per workspace and the audit log (which
+  records each deletion) are the safeguards; lower **Digests per workspace** if this matters.
 - An approval that would pass the daily limit is refused with a message. An automatic digest
   stays a draft instead, and the owners get an email.
 - **Digest emails per minute** (Instance settings, **Email**, default 60) is the most that start
@@ -252,16 +258,21 @@ Under Instance settings, **Retention** (the daily clean-up at 03:15 UTC applies 
 - A row that has been **sending** for 15 minutes becomes **needs review**: the server may have
   stopped after the provider accepted the message, so nobody knows whether it went out.
 - A needs-review row is **never sent again automatically**. Check your mail provider's log for
-  that message and decide. The admin has no page for these rows: the health page shows how many
-  there are, and the operator can read the `digests_outboundemail` table.
-- The alert stays open until no row is held for review.
+  that message and decide.
+- In the admin, open **Digests**, **Outbound emails**. The page lists only rows held for review,
+  with ids, times, the attempt count and a masked address ("a***@example.test"): no digest
+  content. Select rows and choose **Mark as sent (it went out)** or **Mark as failed (it did
+  not go out)**. Each row is recorded in the audit log by number, and a run that was waiting
+  only for them is closed. Rows cannot be added, edited or deleted there.
+- The alert stays open until no row is held for review, so closing the rows clears it.
 
 ### Deleting users and the audit log
 
 - A user cannot be deleted while their personal workspace owns collections or digests: the
   change page says how many. Transfer or delete them first.
 - The audit log records a draft approved, skipped, sent now, a test sent, and a digest or contact
-  deleted. Each is named by number, never by name or address.
+  deleted, a workspace's digests paused or resumed, and a held email marked as sent or failed.
+  Each is named by number, never by name or address.
 
 ## Instance settings
 
@@ -326,7 +337,8 @@ values.
   user invited, invitation link created, deactivated, reactivated, deleted and role changed,
   instance settings changed, feed link created and revoked, data exported, test email sent,
   collection shared, share role changed, collection unshared and collection handed over, digest
-  approved, skipped, sent now, test sent and deleted, and contact deleted. A collection, digest
+  approved, skipped, sent now, test sent and deleted, contact deleted, workspace digests paused
+  or resumed, and held email marked as sent or failed. A collection, digest
   or contact is named by its number there, not by its name.
 - A failed sign-in for a name that is not an account records no name, so typed passwords or
   mistyped names never end up in the log. Details never hold secrets or workspace content.
