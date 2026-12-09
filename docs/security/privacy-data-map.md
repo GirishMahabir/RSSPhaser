@@ -84,8 +84,8 @@ Nothing here was measured on a running instance.
 `rssphaser/core/net.py`, `rssphaser/core/admin.py`, `rssphaser/sources/retention.py`,
 `rssphaser/digests/models.py`, `rssphaser/digests/outbox.py`, `rssphaser/digests/admin.py`,
 `rssphaser/digests/contacts.py`, `rssphaser/library/models.py`, `rssphaser/library/items.py`,
-`rssphaser/sources/masking.py`,
-`rssphaser/sources/admin.py`, `rssphaser/sources/pipeline.py` (events), `rssphaser/articles/models.py`, `rssphaser/feeds/models.py`,
+`rssphaser/sources/masking.py`, `rssphaser/sources/admin.py`,
+`rssphaser/sources/pipeline.py` (events), `rssphaser/articles/models.py`, `rssphaser/feeds/models.py`,
 `rssphaser/feeds/services.py`, `rssphaser/filtering/models.py`, `rssphaser/settings.py`
 (sessions, logging), `compose.v2.yml`, `deploy/backup.sh`, and the sign-in library's
 `usersessions` model for the IP address and browser name.
