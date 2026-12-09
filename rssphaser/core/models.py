@@ -42,6 +42,8 @@ class InstanceSettings(models.Model):
     )
     adapter_rss_enabled = models.BooleanField(default=True)
     adapter_github_advisories_enabled = models.BooleanField(default=False)
+    adapter_cisa_kev_enabled = models.BooleanField(default=False)
+    adapter_nvd_enabled = models.BooleanField(default=False)
     collections_enabled = models.BooleanField(default=False)
     # Digests also need collections_enabled: always ask `digests_on`, never this field alone.
     digests_enabled = models.BooleanField(default=False)

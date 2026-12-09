@@ -4,6 +4,9 @@ from django.utils import timezone
 from rssphaser.core.fields import ExactCharField
 
 EXCERPT_MAX_LENGTH = 4000
+# Defined here, with the facts they describe: adapters import it, never the reverse.
+SEVERITIES = ("low", "medium", "high", "critical")  # lowest first
+SEVERITY_CHOICES = [(severity, severity) for severity in SEVERITIES]
 
 
 def truncate_excerpt(text: str) -> str:
@@ -112,3 +115,28 @@ class InboxMark(models.Model):
 
     def __str__(self):
         return f"{self.user_id}: {self.item_id}"
+
+
+class VulnerabilityInfo(models.Model):
+    """What the instance knows about one CVE or GHSA id, from the KEV catalog, NVD and GitHub."""
+
+    # A CVE id (upper case) or a GHSA id (lower-case tail), as extract_identifiers writes them.
+    identifier = ExactCharField(max_length=64, unique=True)
+    kev_added_on = models.DateField(null=True)  # set means "in the KEV catalog"
+    kev_ransomware = models.BooleanField(default=False)
+    nvd_severity = models.CharField(max_length=8, choices=SEVERITY_CHOICES, blank=True)
+    nvd_score = models.DecimalField(max_digits=3, decimal_places=1, null=True)
+    github_severity = models.CharField(max_length=8, choices=SEVERITY_CHOICES, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.identifier
+
+    @property
+    def in_kev(self) -> bool:
+        return self.kev_added_on is not None
+
+    @property
+    def severity(self) -> str:
+        """NVD scores the CVE itself; GitHub scores one package advisory, so NVD wins."""
+        return self.nvd_severity or self.github_severity

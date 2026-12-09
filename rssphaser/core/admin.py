@@ -64,6 +64,8 @@ class InstanceSettingsAdmin(admin.ModelAdmin):
                 "fields": (
                     "adapter_rss_enabled",
                     "adapter_github_advisories_enabled",
+                    "adapter_cisa_kev_enabled",
+                    "adapter_nvd_enabled",
                     "collections_enabled",
                     "digests_enabled",
                     "legacy_feed_user",

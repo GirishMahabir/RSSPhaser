@@ -3,11 +3,13 @@
 import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django import forms
 
+from rssphaser.articles.models import SEVERITIES  # noqa: F401 (re-exported for adapters)
 from rssphaser.core.hashing import sha256_hex
 from rssphaser.sources.http import SafeHttpClient
 
@@ -30,6 +32,25 @@ class NormalizedItem:
     extra: dict = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class SeverityFact:
+    """A severity one source reports for a CVE or GHSA id. ``origin`` is "nvd" or "github"."""
+
+    identifier: str
+    origin: str
+    severity: str  # one of SEVERITIES
+    score: Decimal | None = None
+
+
+@dataclass(frozen=True)
+class KevFact:
+    """One entry of the CISA Known Exploited Vulnerabilities catalog."""
+
+    cve_id: str
+    added_on: date
+    ransomware: bool
+
+
 @dataclass
 class FetchResult:
     """The outcome of one fetch: "ok", "not_modified" or "error", plus new state to remember."""
@@ -40,6 +61,9 @@ class FetchResult:
     error: str = ""
     retry_after_seconds: int | None = None
     skipped_items: int = 0  # entries the adapter could not read and left out
+    severity_facts: list[SeverityFact] = field(default_factory=list)
+    # The whole KEV catalog, only from cisa_kev; None means "no catalog in this result".
+    kev_catalog: list[KevFact] | None = None
 
 
 class SourceAdapter(ABC):
