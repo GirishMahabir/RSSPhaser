@@ -1,17 +1,31 @@
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from django import forms
 
 from rssphaser.accounts.models import User
-from rssphaser.articles.models import EXCERPT_MAX_LENGTH, Article, InboxItem, RecentItem
+from rssphaser.articles.models import (
+    EXCERPT_MAX_LENGTH,
+    Article,
+    InboxItem,
+    RecentItem,
+    VulnerabilityInfo,
+)
+from rssphaser.articles.vulnerabilities import MAX_KEV_REMOVALS_PER_POLL, replace_kev_catalog
 from rssphaser.core.hashing import sha256_hex
 from rssphaser.core.models import Event, InstanceSettings
 from rssphaser.filtering.models import Keyword
 from rssphaser.sources import adapters, pipeline, retention, services
 from rssphaser.sources.adapters import register_adapter
-from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
+from rssphaser.sources.adapters.base import (
+    FetchResult,
+    KevFact,
+    NormalizedItem,
+    SeverityFact,
+    SourceAdapter,
+)
 from rssphaser.sources.content import content_hash
 from rssphaser.sources.errors import BlockedAddressError
 from rssphaser.sources.models import Source, Subscription
@@ -534,3 +548,69 @@ def test_storage_failure_is_recorded_as_an_internal_error(
     assert source.etag == '"v1"'  # the failed write was rolled back
     assert not RecentItem.objects.exists()
     assert caplog.records[-1].exc_info is not None
+
+
+def test_poll_stores_facts_for_unmatched_records_too(adapter, source, alice):
+    subscribe(alice, source, ["nomatch"])
+    adapter.result = FetchResult(
+        "ok",
+        items=[make_item(1)],
+        severity_facts=[SeverityFact("CVE-2026-0001", "github", "high")],
+        kev_catalog=[KevFact("CVE-2026-0002", date(2026, 12, 1), True)],
+    )
+
+    outcome = poll(source)
+
+    assert Article.objects.count() == 0
+    facts = {info.identifier: info for info in VulnerabilityInfo.objects.all()}
+    assert facts["CVE-2026-0001"].github_severity == "high"
+    assert facts["CVE-2026-0002"].kev_ransomware is True
+    assert outcome.error == ""
+
+
+def test_new_article_gets_its_bonus_at_match_time(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult(
+        "ok",
+        items=[
+            make_item(1, identifiers=["CVE-2026-0001"]),
+            make_item(2, identifiers=["CVE-2026-0003"]),
+        ],
+        severity_facts=[SeverityFact("CVE-2026-0003", "nvd", "high", Decimal("8.0"))],
+        kev_catalog=[KevFact("CVE-2026-0001", date(2026, 12, 1), False)],
+    )
+
+    poll(source)
+
+    bonuses = dict(Article.objects.values_list("dedup_id", "signal_bonus"))
+    assert bonuses == {"id-1": 10, "id-2": 3}
+
+
+def test_changed_article_gets_the_current_bonus(adapter, source, alice):
+    subscribe(alice, source, keep_all_items=True)
+    adapter.result = FetchResult("ok", items=[make_item(1, identifiers=["CVE-2026-0001"])])
+    poll(source)
+    adapter.result = FetchResult(
+        "ok",
+        items=[make_item(1, text="Patched.", identifiers=["CVE-2026-0001"])],
+        kev_catalog=[KevFact("CVE-2026-0001", date(2026, 12, 1), False)],
+    )
+
+    poll(source, now=NOW + timedelta(hours=1))
+
+    assert Article.objects.get().signal_bonus == 10
+
+
+def test_a_shrinking_kev_catalog_is_reported_and_held(adapter, source):
+    listed = [
+        KevFact(f"CVE-2026-{number:04d}", date(2026, 12, 1), False)
+        for number in range(MAX_KEV_REMOVALS_PER_POLL + 5)
+    ]
+    replace_kev_catalog(listed)
+    adapter.result = FetchResult("ok", items=[], kev_catalog=[], skipped_items=1)
+
+    outcome = poll(source)
+
+    shrank = f"KEV catalog shrank by {len(listed)} entries; removals held"
+    assert outcome.error == f"1 item skipped: not readable; {shrank}"
+    assert VulnerabilityInfo.objects.filter(kev_added_on__isnull=False).count() == len(listed)

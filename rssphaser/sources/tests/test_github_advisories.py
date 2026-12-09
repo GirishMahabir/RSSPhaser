@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -8,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.test import override_settings
 
 from rssphaser.sources.adapters import get_adapter
+from rssphaser.sources.adapters.base import SeverityFact
 from rssphaser.sources.adapters.github_advisories import GitHubAdvisoriesAdapter
 from rssphaser.sources.errors import FetchTimeoutError
 from rssphaser.sources.http import HttpResult
@@ -298,3 +300,14 @@ def test_a_withdrawn_advisory_is_flagged():
 def test_fixture_pages_are_valid_json_lists():
     for name in ("github_page1.json", "github_page2.json"):
         assert isinstance(json.loads((FIXTURES / name).read_text()), list)
+
+
+def test_github_advisory_reports_severity_for_ghsa_and_cve():
+    result = adapter.fetch(FakeSource(), FakeHttp(page("github_page1.json")))
+
+    facts = result.severity_facts
+    assert SeverityFact("GHSA-cfgh-2345-vwxm", "github", "high", Decimal("8.8")) in facts
+    assert SeverityFact("CVE-2026-1111", "github", "high", Decimal("8.8")) in facts
+    assert SeverityFact("GHSA-hjmp-6789-qrvw", "github", "medium", None) in facts
+    assert {fact.origin for fact in facts} == {"github"}
+    assert len(facts) == 3

@@ -1,4 +1,7 @@
-"""Runs the scheduler process: polling, heartbeat, alerts and daily retention. One replica only."""
+"""Runs the scheduler process: polling, heartbeat, alerts, retention and priority sweeps.
+
+One replica only.
+"""
 
 import logging
 import os
@@ -11,6 +14,7 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 
+from rssphaser.articles import priority
 from rssphaser.core import alerts
 from rssphaser.digests import jobs as mail_jobs
 from rssphaser.sources import retention
@@ -68,6 +72,14 @@ def build_scheduler(runner: Runner) -> BlockingScheduler:
         id="retention",
         **JOB_OPTIONS,
     )
+    scheduler.add_job(
+        with_fresh_connections(run_priority),
+        "interval",
+        args=[runner],
+        seconds=3600,
+        id="priority",
+        **JOB_OPTIONS,
+    )
     _add_mail_jobs(scheduler, runner)
     return scheduler
 
@@ -105,6 +117,14 @@ def run_retention(runner: Runner) -> None:
         return
     retention.prune()
     call_command("clearsessions")
+
+
+def run_priority(runner: Runner) -> None:
+    """Refresh the priority bonus of recent articles, as KEV and severity facts change after
+    an article is stored. Only the lease holder sweeps."""
+    if not runner.holds_lease:
+        return
+    priority.refresh_bonuses()
 
 
 def stop_on_signal(scheduler: BlockingScheduler, runner: Runner) -> None:

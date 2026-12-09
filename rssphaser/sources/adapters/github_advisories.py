@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from html import escape
 from json import JSONDecodeError, loads
 from urllib.parse import urlencode
@@ -12,7 +13,12 @@ from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
 from rssphaser.core.forms import error_messages
-from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
+from rssphaser.sources.adapters.base import (
+    FetchResult,
+    NormalizedItem,
+    SeverityFact,
+    SourceAdapter,
+)
 from rssphaser.sources.adapters.common import ERROR_STATUS_START, retry_after_seconds
 from rssphaser.sources.content import extract_identifiers, safe_link, sanitize_html
 from rssphaser.sources.errors import FetchError
@@ -98,7 +104,13 @@ class GitHubAdvisoriesAdapter(SourceAdapter):
         newest = _newest_update(updated_since, advisories)
         items, skipped = _readable_items(advisories)
         state = {"updated_since": newest.isoformat()}
-        return FetchResult("ok", items=items, state=state, skipped_items=skipped)
+        return FetchResult(
+            "ok",
+            items=items,
+            state=state,
+            skipped_items=skipped,
+            severity_facts=_severity_facts(advisories),
+        )
 
     def _new_advisories(self, http, config: dict, updated_since: datetime, now: datetime):
         """Advisories updated after ``updated_since``, newest first, following up to 5 pages."""
@@ -171,6 +183,34 @@ def _readable_items(advisories: list) -> tuple[list[NormalizedItem], int]:
         except (KeyError, TypeError, ValueError, AttributeError):
             skipped += 1
     return items, skipped
+
+
+def _severity_facts(advisories: list) -> list[SeverityFact]:
+    """A severity fact for the GHSA id and for the CVE id of every advisory that can be read;
+    one bad advisory is simply left out (``_readable_items`` counts it)."""
+    facts = []
+    for advisory in advisories:
+        try:
+            facts.extend(_advisory_severity_facts(advisory))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return facts
+
+
+def _advisory_severity_facts(advisory: dict) -> list[SeverityFact]:
+    severity = advisory["severity"]
+    score = _score(advisory)
+    identifiers = [advisory["ghsa_id"]]
+    if advisory.get("cve_id"):
+        identifiers.append(advisory["cve_id"])
+    return [SeverityFact(identifier, "github", severity, score) for identifier in identifiers]
+
+
+def _score(advisory: dict) -> Decimal | None:
+    score = (advisory.get("cvss") or {}).get("score")
+    if score is None:
+        return None
+    return Decimal(str(score))
 
 
 def _request_headers() -> dict:

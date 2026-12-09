@@ -35,6 +35,8 @@ class Article(models.Model):
     content_hash = models.CharField(max_length=64)
     withdrawn = models.BooleanField(default=False)
     extra = models.JSONField(default=dict)
+    # Priority bonus from KEV and severity facts; kept by the poll and the hourly sweep.
+    signal_bonus = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         constraints = [

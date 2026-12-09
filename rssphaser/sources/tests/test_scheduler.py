@@ -173,6 +173,30 @@ def test_heartbeat_and_retention_run_only_on_the_lease_holder(monkeypatch):
     assert pruned == [True]
 
 
+def test_scheduler_registers_the_priority_job():
+    job = build_job("priority")
+
+    assert job.trigger.interval == timedelta(seconds=3600)
+    assert job.executor == "default"
+    assert (job.max_instances, job.coalesce) == (1, True)
+
+
+@pytest.mark.django_db
+def test_priority_sweep_runs_only_on_the_lease_holder(monkeypatch):
+    swept = []
+    monkeypatch.setattr(run_scheduler.priority, "refresh_bonuses", lambda: swept.append(True))
+    holder, _holder_executor = make_runner("host-a:1")
+    standby, _standby_executor = make_runner("host-b:2")
+    holder.tick(NOW)
+    standby.tick(NOW)
+
+    run_scheduler.run_priority(standby)
+    assert swept == []
+
+    run_scheduler.run_priority(holder)
+    assert swept == [True]
+
+
 @pytest.mark.django_db
 def test_heartbeat_written():
     runner, _executor = make_runner()
@@ -307,6 +331,7 @@ def test_every_registered_job_refreshes_connections(monkeypatch):
     monkeypatch.setattr(scheduler, "close_old_connections", lambda: calls.append("close"))
     monkeypatch.setattr(run_scheduler, "run_retention", lambda runner: calls.append("retention"))
     monkeypatch.setattr(run_scheduler, "run_alerts", lambda runner: calls.append("alerts"))
+    monkeypatch.setattr(run_scheduler, "run_priority", lambda runner: calls.append("priority"))
     monkeypatch.setattr(mail_jobs, "run_digests", lambda runner: calls.append("digests"))
     monkeypatch.setattr(mail_jobs, "run_outbox", lambda runner: calls.append("outbox"))
     runner = SimpleNamespace(
@@ -320,6 +345,7 @@ def test_every_registered_job_refreshes_connections(monkeypatch):
         "heartbeat",
         "alerts",
         "retention",
+        "priority",
         "digests",
         "outbox",
     }
@@ -335,3 +361,9 @@ def test_fetch_workers_defaults_and_reads_the_environment(monkeypatch):
 
     monkeypatch.setenv("FETCH_WORKERS", "8")
     assert scheduler.fetch_workers() == 8
+
+
+def build_job(job_id):
+    runner = SimpleNamespace(tick=None, heartbeat=None)
+    jobs = run_scheduler.build_scheduler(runner).get_jobs()
+    return next(job for job in jobs if job.id == job_id)

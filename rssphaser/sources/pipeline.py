@@ -18,6 +18,8 @@ from django.utils import timezone
 
 from rssphaser.articles.building import DEDUP_ID_MAX_LENGTH, article_fields, bounded_item, fitting
 from rssphaser.articles.models import Article, InboxItem, RecentItem, truncate_excerpt
+from rssphaser.articles.priority import bonuses_for
+from rssphaser.articles.vulnerabilities import record_severities, replace_kev_catalog
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.services import record_event
 from rssphaser.filtering.engine import MatchResult, RuleSet, match
@@ -193,7 +195,23 @@ def _store_result(
             error=result.error,
         )
     _remember_state(source, result.state)
-    return _store_items(source, result, settings, now)
+    facts_note = _record_facts(result)
+    outcome = _store_items(source, result, settings, now)
+    outcome.error = "; ".join(part for part in (outcome.error, facts_note) if part)
+    return outcome
+
+
+def _record_facts(result: FetchResult) -> str:
+    """Store the severities and the KEV catalog the fetch brought, for every record fetched,
+    matched or not: facts are instance-wide, items are per subscription. Runs before the items
+    are stored, so a KEV item's own fact counts when it matches. Returns a note for last_error."""
+    record_severities(result.severity_facts)
+    if result.kev_catalog is None:
+        return ""
+    update = replace_kev_catalog(result.kev_catalog)
+    if update.held_removals:
+        return f"KEV catalog shrank by {update.held_removals} entries; removals held"
+    return ""
 
 
 def _mark_last_fetch_seen(source: Source, now: datetime) -> None:
@@ -225,12 +243,13 @@ def _store_items(
     items, too_long = _storable_items(result.items)
     _save_recent_items(source, items, now)
     existing = _existing_articles(source, items)
-    _update_changed_articles(existing, items, now)
+    bonuses = bonuses_for({item.dedup_id: item.identifiers for item in items})
+    _update_changed_articles(existing, items, bonuses, now)
 
     subscriptions = list(active_subscriptions().filter(source=source).select_related("workspace"))
     matches = _new_matches(items, subscriptions, existing)
     kept = matches[: settings.flood_guard_per_poll]  # the flood guard, in arrival order
-    new_articles = _create_articles(source, kept, existing, now)
+    new_articles = _create_articles(source, kept, existing, bonuses, now)
     inbox_ids = _create_inbox_items(source, kept, now)
     _record_matched_events(source, inbox_ids)
     new_inbox_ids = list(chain.from_iterable(inbox_ids.values()))
@@ -313,9 +332,13 @@ def _existing_articles(source: Source, items: list[NormalizedItem]) -> dict[str,
 
 
 def _update_changed_articles(
-    existing: dict[str, Article], items: list[NormalizedItem], now: datetime
+    existing: dict[str, Article],
+    items: list[NormalizedItem],
+    bonuses: dict[str, int],
+    now: datetime,
 ) -> None:
-    """Rewrite stored articles that changed at the source, and mark them updated."""
+    """Rewrite stored articles that changed at the source, and mark them updated. A bonus
+    change alone does not count as a change: the hourly sweep takes care of those."""
     changed = []
     for item in items:
         article = existing.get(item.dedup_id)
@@ -326,10 +349,13 @@ def _update_changed_articles(
             continue
         for name, value in fields.items():
             setattr(article, name, value)
+        article.signal_bonus = bonuses[item.dedup_id]
         article.updated_at = now
         changed.append(article)
     if changed:
-        Article.objects.bulk_update(changed, [*ARTICLE_CONTENT_FIELDS, "updated_at"])
+        Article.objects.bulk_update(
+            changed, [*ARTICLE_CONTENT_FIELDS, "signal_bonus", "updated_at"]
+        )
 
 
 def _has_changed(article: Article, fields: dict) -> bool:
@@ -386,7 +412,11 @@ def _filed_entries(existing: dict[str, Article]) -> set[tuple[int, str]]:
 
 
 def _create_articles(
-    source: Source, matches: list[_Match], existing: dict[str, Article], now: datetime
+    source: Source,
+    matches: list[_Match],
+    existing: dict[str, Article],
+    bonuses: dict[str, int],
+    now: datetime,
 ) -> int:
     """Store the matched items that have no article yet; returns how many were stored."""
     new_items = {}
@@ -394,13 +424,21 @@ def _create_articles(
         item = new_match.item
         if item.dedup_id not in existing:
             new_items[item.dedup_id] = item  # several workspaces can match one item
-    articles = [_new_article(source, item, now) for item in new_items.values()]
+    articles = [
+        _new_article(source, item, bonuses[item.dedup_id], now) for item in new_items.values()
+    ]
     Article.objects.bulk_create(articles, ignore_conflicts=True)
     return len(articles)
 
 
-def _new_article(source: Source, item: NormalizedItem, now: datetime) -> Article:
-    return Article(source=source, dedup_id=item.dedup_id, fetched_at=now, **article_fields(item))
+def _new_article(source: Source, item: NormalizedItem, bonus: int, now: datetime) -> Article:
+    return Article(
+        source=source,
+        dedup_id=item.dedup_id,
+        fetched_at=now,
+        signal_bonus=bonus,
+        **article_fields(item),
+    )
 
 
 def _create_inbox_items(
