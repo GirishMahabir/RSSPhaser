@@ -131,8 +131,11 @@ def _announce(collection, saved: SavedArticle) -> None:
 def save_inbox_items(user, workspace, item_ids, collection, *, client_note="") -> int:
     """Save those inbox items of `workspace` by hand; returns how many were newly saved. Ids that
     are not items of the workspace are ignored."""
-    inbox_items = InboxItem.objects.filter(workspace=workspace, pk__in=item_ids).select_related(
-        "article", "subscription"
+    inbox_items = (
+        InboxItem.objects.filter(workspace=workspace, pk__in=item_ids)
+        .select_related("article", "subscription")
+        # Saved in the order they reached the inbox, so positions never depend on the database.
+        .order_by("pk")
     )
     newly_saved = 0
     for inbox_item in inbox_items:
