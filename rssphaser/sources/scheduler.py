@@ -13,9 +13,10 @@ from django.utils import timezone
 from rssphaser.core.env import Env
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.services import acquire_lease, release_lease
-from rssphaser.sources.adapters import switched_off_kinds
+from rssphaser.sources.adapters import instance_wide_kinds, switched_off_kinds
 from rssphaser.sources.models import Source
 from rssphaser.sources.pipeline import poll_context, poll_source
+from rssphaser.sources.services import ensure_instance_wide_sources
 
 logger = logging.getLogger(__name__)
 # Context of the log lines that are about the scheduler itself, not one source.
@@ -67,6 +68,7 @@ class Runner:
         self._log_lease_change(acquired)
         if not acquired:
             return 0
+        ensure_instance_wide_sources()
         source_ids = self._due_source_ids(now)
         for source_id in source_ids:
             self._submit(source_id)
@@ -92,9 +94,10 @@ class Runner:
 
     def _due_source_ids(self, now: datetime) -> list[int]:
         due = Q(next_poll_at__isnull=True) | Q(next_poll_at__lte=now)
-        has_enabled_subscription = Q(subscriptions__enabled=True)
+        # Instance-wide kinds (the KEV catalog) are polled even when nobody subscribes.
+        wanted = Q(subscriptions__enabled=True) | Q(kind__in=instance_wide_kinds())
         ids = (
-            Source.objects.filter(due, has_enabled_subscription)
+            Source.objects.filter(due, wanted)
             .exclude(kind__in=switched_off_kinds())
             .exclude(id__in=self._in_flight_snapshot())
             .order_by(F("next_poll_at").asc(nulls_first=True))

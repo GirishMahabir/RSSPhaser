@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 from django.contrib.sessions.models import Session
+from django.utils import timezone
 
 from rssphaser.accounts.models import User
 from rssphaser.core.models import InstanceSettings, SchedulerLease
@@ -151,6 +152,54 @@ def test_sources_of_a_switched_off_type_are_not_submitted():
     InstanceSettings.objects.update(adapter_github_advisories_enabled=True)
     runner.tick(NOW + timedelta(seconds=30))
     assert executor.source_ids == [uninstalled.id, github.id]
+
+
+def just_after_creation():
+    # A new source is due from the real clock's now, which the fixed NOW may precede.
+    return timezone.now() + timedelta(minutes=1)
+
+
+def switch_kev_on():
+    instance_settings = InstanceSettings.get()  # creates the row on first use
+    instance_settings.adapter_cisa_kev_enabled = True
+    instance_settings.save()
+
+
+def kev_sources():
+    return Source.objects.filter(kind="cisa_kev")
+
+
+@pytest.mark.django_db
+def test_kev_source_created_and_polled_without_subscriptions_when_switched_on():
+    switch_kev_on()
+    runner, executor = make_runner()
+
+    assert runner.tick(just_after_creation()) == 1
+    kev = kev_sources().get()
+    assert executor.source_ids == [kev.id]
+    assert not kev.subscriptions.exists()
+
+    runner.tick(just_after_creation() + timedelta(seconds=30))
+    assert kev_sources().count() == 1  # created once, however many ticks
+
+
+@pytest.mark.django_db
+def test_nothing_created_or_polled_while_switched_off():
+    runner, executor = make_runner()
+
+    assert runner.tick(just_after_creation()) == 0
+    assert not kev_sources().exists()
+    assert executor.source_ids == []
+
+
+@pytest.mark.django_db
+def test_rss_source_without_subscription_still_not_polled():
+    switch_kev_on()
+    make_source("r", next_poll_at=NOW - timedelta(minutes=1), subscribed=False)
+    runner, executor = make_runner()
+
+    assert runner.tick(just_after_creation()) == 1
+    assert executor.source_ids == [kev_sources().get().id]
 
 
 @pytest.mark.django_db

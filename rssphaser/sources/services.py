@@ -13,7 +13,11 @@ from rssphaser.core.quotas import QuotaExceeded, check_room
 from rssphaser.filtering.engine import RuleSet
 from rssphaser.filtering.models import KeywordList
 from rssphaser.filtering.services import compile_lists
-from rssphaser.sources.adapters import enabled_adapters, get_adapter
+from rssphaser.sources.adapters import (
+    enabled_adapters,
+    get_adapter,
+    instance_wide_kinds,
+)
 from rssphaser.sources.adapters.base import fetch_key
 from rssphaser.sources.models import Source, Subscription
 
@@ -138,6 +142,19 @@ def lists_for(subscription: Subscription) -> list[KeywordList]:
 def rule_set_for(subscription: Subscription) -> RuleSet:
     """The compiled rules that decide which items of this source reach the workspace."""
     return compile_lists(lists_for(subscription), keep_all=subscription.keep_all_items)
+
+
+def ensure_instance_wide_sources() -> int:
+    """Create the source of every enabled instance-wide kind (the KEV catalog) when missing, so
+    it is polled without any workspace subscribing. Returns how many were created."""
+    created = 0
+    for kind in instance_wide_kinds():
+        adapter = get_adapter(kind)
+        _source, source_is_new = _get_or_create_source(
+            adapter, adapter.canonical_config(adapter.sample_config)
+        )
+        created += source_is_new
+    return created
 
 
 def _get_or_create_source(adapter, config: dict) -> tuple[Source, bool]:

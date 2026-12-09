@@ -614,3 +614,21 @@ def test_a_shrinking_kev_catalog_is_reported_and_held(adapter, source):
     shrank = f"KEV catalog shrank by {len(listed)} entries; removals held"
     assert outcome.error == f"1 item skipped: not readable; {shrank}"
     assert VulnerabilityInfo.objects.filter(kev_added_on__isnull=False).count() == len(listed)
+
+
+def test_poll_without_any_subscription_stores_facts_and_recent_items_only(adapter, source):
+    adapter.result = FetchResult(
+        "ok",
+        items=[make_item(1)],
+        kev_catalog=[KevFact("CVE-2026-0002", date(2026, 12, 1), True)],
+    )
+
+    outcome = poll(source)
+
+    assert outcome.status == "ok"
+    assert outcome.error == ""
+    info = VulnerabilityInfo.objects.get(identifier="CVE-2026-0002")
+    assert info.kev_ransomware is True
+    assert RecentItem.objects.filter(source=source).count() == 1
+    assert Article.objects.count() == 0
+    assert InboxItem.objects.count() == 0

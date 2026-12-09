@@ -48,6 +48,13 @@ def enabled_adapters() -> dict[str, SourceAdapter]:
     return enabled
 
 
+def instance_wide_kinds() -> set[str]:
+    """Enabled kinds polled for the whole instance, even with no subscription."""
+    return {
+        kind for kind, adapter in enabled_adapters().items() if adapter.polled_without_subscription
+    }
+
+
 def switched_off_kinds() -> set[str]:
     """Installed kinds whose instance switch is off: their sources are not polled."""
     return set(all_adapters()) - set(enabled_adapters())
