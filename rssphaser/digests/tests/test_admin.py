@@ -97,3 +97,39 @@ def test_actions_only_touch_rows_held_for_review(admin_client, run):
     pending.refresh_from_db()
     assert pending.status == Status.PENDING
     assert not AuditEntry.objects.filter(action=AuditAction.OUTBOUND_EMAIL_MARKED_SENT).exists()
+
+
+def test_mark_sent_stamps_the_time_it_was_marked(admin_client, run):
+    held = add_email(run, "held", Status.NEEDS_REVIEW)
+
+    post_action(admin_client, "mark_sent", [held])
+
+    held.refresh_from_db()
+    assert held.sent_at is not None
+    assert held.sent_at > NOW
+
+
+def test_only_superusers_are_offered_the_actions(rf, run):
+    from django.contrib.admin.sites import site
+
+    model_admin = site._registry[OutboundEmail]
+    staff = User.objects.create_user("staffer", is_staff=True)
+    boss = User.objects.create_user("boss", is_staff=True, is_superuser=True)
+
+    def offered(user):
+        request = rf.get("/")
+        request.user = user
+        return set(model_admin.get_actions(request))
+
+    assert offered(staff) == set()
+    assert offered(boss) == {"mark_sent", "mark_failed"}
+
+
+def test_a_row_marked_failed_does_not_open_the_failing_alert(run):
+    held = add_email(run, "held", Status.NEEDS_REVIEW)
+    from rssphaser.digests import outbox
+
+    outbox.resolve_held([held], status=Status.FAILED, error=OutboundEmail.MARKED_FAILED_ERROR)
+    OutboundEmail.objects.update(sending_started_at=NOW)
+
+    assert instance_health(NOW).emails_failed_recent == 0

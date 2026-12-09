@@ -31,7 +31,8 @@ class OutboundEmailAdmin(admin.ModelAdmin):
     )
     list_select_related = ("run__digest",)
     actions = ["mark_sent", "mark_failed"]
-    # The address and the error are the only fields shown, and none is editable.
+    # Closing a held email is for instance administrators (superusers) only: see the actions.
+    # Only ids, times and the masked address are shown (never the error), and none is editable.
     fields = ("id", "run_id", "workspace_id", "shown_address", "attempts", "sending_started_at")
     readonly_fields = fields
 
@@ -46,6 +47,9 @@ class OutboundEmailAdmin(admin.ModelAdmin):
     def shown_address(self, email: OutboundEmail) -> str:
         return masked_address(email.email)
 
+    def has_resolve_permission(self, request):
+        return request.user.is_superuser
+
     def has_add_permission(self, request):
         return False
 
@@ -55,13 +59,13 @@ class OutboundEmailAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
-    @admin.action(description=_("Mark as sent (it went out)"))
+    @admin.action(description=_("Mark as sent (it went out)"), permissions=["resolve"])
     def mark_sent(self, request, queryset):
         self._resolve(
             request, queryset, OutboundEmail.Status.SENT, AuditAction.OUTBOUND_EMAIL_MARKED_SENT
         )
 
-    @admin.action(description=_("Mark as failed (it did not go out)"))
+    @admin.action(description=_("Mark as failed (it did not go out)"), permissions=["resolve"])
     def mark_failed(self, request, queryset):
         self._resolve(
             request,

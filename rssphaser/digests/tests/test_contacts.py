@@ -199,3 +199,26 @@ def test_nav_shows_digests_only_to_owners_when_enabled(client, owner, workspace)
     assert not nav_has_digests(member)
     InstanceSettings.objects.filter(pk=1).update(digests_enabled=False)
     assert not nav_has_digests(owner)
+
+
+def test_deleting_a_contact_leaves_its_address_on_no_outbox_row(client, owner, workspace):
+    contact = make_contact(workspace)
+    digest = make_digest(workspace, "Weekly")
+    run = DigestRun.objects.create(digest=digest, window_end=timezone.now(), subject="s")
+    # A row from before an untick-and-re-tick keeps no link; the one after is linked again.
+    DigestRecipient.objects.create(digest=digest, contact=contact)
+    OutboundEmail.objects.create(run=run, recipient=None, email=contact.email.upper())
+    linked = DigestRecipient.objects.get(digest=digest, contact=contact)
+    run2 = DigestRun.objects.create(digest=digest, window_end=timezone.now(), subject="s")
+    OutboundEmail.objects.create(run=run2, recipient=linked, email=contact.email)
+    other = Contact.objects.create(
+        workspace=owner.personal_workspace, name="O", email="o@example.test"
+    )
+    OutboundEmail.objects.create(run=run2, recipient=None, email=other.email)
+    client.force_login(owner)
+
+    client.post(url("contact_delete", workspace, contact.pk))
+
+    assert OutboundEmail.objects.count() == 3
+    assert not OutboundEmail.objects.filter(email__iexact=contact.email).exists()
+    assert OutboundEmail.objects.filter(email=other.email).count() == 1

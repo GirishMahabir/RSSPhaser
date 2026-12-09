@@ -200,7 +200,7 @@ class OutboundEmail(models.Model):
     # The error of a row an administrator closed as not sent after reviewing it.
     MARKED_FAILED_ERROR = "marked failed by an administrator"
     # Failures that are no delivery problem: left out of the health counts and the alert.
-    NOT_PROBLEMS = (UNSUBSCRIBED_ERROR, REMOVED_ERROR)
+    NOT_PROBLEMS = (UNSUBSCRIBED_ERROR, REMOVED_ERROR, MARKED_FAILED_ERROR)
 
     run = models.ForeignKey(DigestRun, on_delete=models.CASCADE, related_name="emails")
     # Unticking a recipient or deleting its contact leaves the row as delivery history (and as

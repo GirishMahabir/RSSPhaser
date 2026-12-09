@@ -300,7 +300,8 @@ name; in a test send it shows your own name.
 - A digest with no new articles makes no draft.
 - The first run of a new digest has no start date: it takes the articles already saved in the
   chosen collections, the oldest first, up to 200. Check the first draft with care, or save the
-  collections' articles after creating the digest.
+  collections' articles after creating the digest. A collection with many old saves sends that
+  backlog 200 per period, oldest first.
 - An email holds at most 200 articles. When more are waiting, the run takes the oldest 200 and
   the rest go in the next run, so none is lost. A draft nobody approved also stops at 200:
   approve or skip it before more articles join it.

@@ -25,12 +25,15 @@ def update_contact(contact: Contact, *, name: str, email: str, organization: str
 
 def delete_contact(contact: Contact, *, request) -> None:
     """Delete a contact; the database removes it from every digest. Its outbox rows stay as
-    delivery history, but lose the address: nothing personal is kept. The audit target is the
-    id: never a name or an address."""
+    delivery history, but lose the address: nothing personal is kept. That includes rows
+    already unlinked by unticking the recipient: they are found by the workspace and the
+    address, which is unique per workspace. The audit target is the id: never a name or an
+    address."""
     pk = contact.pk
     workspace = contact.workspace
     with transaction.atomic():
-        OutboundEmail.objects.filter(recipient__contact=contact).update(email="")
+        rows = OutboundEmail.objects.filter(run__digest__workspace=workspace)
+        rows.filter(Q(email__iexact=contact.email) | Q(recipient__contact=contact)).update(email="")
         contact.delete()
     record(
         AuditAction.CONTACT_DELETED, request=request, target=f"contact:{pk}", workspace=workspace

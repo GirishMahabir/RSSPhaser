@@ -152,11 +152,13 @@ def resolve_held(
     emails: list[OutboundEmail], *, status: str, error: str = ""
 ) -> list[OutboundEmail]:
     """Close rows held for review as sent or failed, on a person's word; returns the rows it
-    changed. Only rows still held change, and the runs they kept open are closed."""
+    changed. Only rows still held change, and the runs they kept open are closed. A row marked
+    sent gets the time it was marked."""
     held = OutboundEmail.objects.filter(status=Status.NEEDS_REVIEW)
-    resolved = [
-        email for email in emails if held.filter(pk=email.pk).update(status=status, error=error)
-    ]
+    changes = {"status": status, "error": error}
+    if status == Status.SENT:
+        changes["sent_at"] = timezone.now()
+    resolved = [email for email in emails if held.filter(pk=email.pk).update(**changes)]
     _close_finished_runs()
     return resolved
 
