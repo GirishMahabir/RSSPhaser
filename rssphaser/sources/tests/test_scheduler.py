@@ -3,7 +3,6 @@ from types import SimpleNamespace
 
 import pytest
 from django.contrib.sessions.models import Session
-from django.utils import timezone
 
 from rssphaser.accounts.models import User
 from rssphaser.core.models import InstanceSettings, SchedulerLease
@@ -12,6 +11,7 @@ from rssphaser.sources import scheduler
 from rssphaser.sources.management.commands import run_scheduler
 from rssphaser.sources.models import Source, Subscription
 from rssphaser.sources.scheduler import Runner
+from rssphaser.sources.services import ensure_instance_wide_sources
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 
@@ -154,11 +154,6 @@ def test_sources_of_a_switched_off_type_are_not_submitted():
     assert executor.source_ids == [uninstalled.id, github.id]
 
 
-def just_after_creation():
-    # A new source is due from the real clock's now, which the fixed NOW may precede.
-    return timezone.now() + timedelta(minutes=1)
-
-
 def switch_kev_on():
     instance_settings = InstanceSettings.get()  # creates the row on first use
     instance_settings.adapter_cisa_kev_enabled = True
@@ -169,37 +164,81 @@ def kev_sources():
     return Source.objects.filter(kind="cisa_kev")
 
 
+def make_kev_source_due():
+    """Create the KEV source the way a tick does, due before the fixed test clock."""
+    ensure_instance_wide_sources()
+    kev_sources().update(next_poll_at=NOW - timedelta(minutes=1))
+    return kev_sources().get()
+
+
 @pytest.mark.django_db
 def test_kev_source_created_and_polled_without_subscriptions_when_switched_on():
     switch_kev_on()
+    make_kev_source_due()
     runner, executor = make_runner()
 
-    assert runner.tick(just_after_creation()) == 1
+    assert runner.tick(NOW) == 1
     kev = kev_sources().get()
     assert executor.source_ids == [kev.id]
     assert not kev.subscriptions.exists()
+    assert ensure_instance_wide_sources() == 0  # created once, however many ticks
+    assert kev_sources().count() == 1
 
-    runner.tick(just_after_creation() + timedelta(seconds=30))
-    assert kev_sources().count() == 1  # created once, however many ticks
+
+@pytest.mark.django_db
+def test_tick_creates_the_kev_source_when_switched_on():
+    switch_kev_on()
+    runner, _executor = make_runner()
+
+    runner.tick(NOW)
+
+    assert kev_sources().count() == 1
 
 
 @pytest.mark.django_db
 def test_nothing_created_or_polled_while_switched_off():
     runner, executor = make_runner()
 
-    assert runner.tick(just_after_creation()) == 0
+    assert runner.tick(NOW) == 0
     assert not kev_sources().exists()
     assert executor.source_ids == []
+
+
+@pytest.mark.django_db
+def test_kev_source_is_kept_but_not_polled_after_the_switch_is_turned_off():
+    switch_kev_on()
+    make_kev_source_due()
+    InstanceSettings.objects.update(adapter_cisa_kev_enabled=False)
+    runner, executor = make_runner()
+
+    assert runner.tick(NOW) == 0
+    assert executor.source_ids == []
+    assert kev_sources().exists()
 
 
 @pytest.mark.django_db
 def test_rss_source_without_subscription_still_not_polled():
     switch_kev_on()
     make_source("r", next_poll_at=NOW - timedelta(minutes=1), subscribed=False)
+    kev = make_kev_source_due()
     runner, executor = make_runner()
 
-    assert runner.tick(just_after_creation()) == 1
-    assert executor.source_ids == [kev_sources().get().id]
+    assert runner.tick(NOW) == 1
+    assert executor.source_ids == [kev.id]
+
+
+@pytest.mark.django_db
+def test_failing_instance_wide_setup_does_not_stop_the_tick(monkeypatch, caplog):
+    def broken():
+        raise RuntimeError("database unreachable")
+
+    monkeypatch.setattr(scheduler, "ensure_instance_wide_sources", broken)
+    due = make_source("a", next_poll_at=NOW - timedelta(minutes=1))
+    runner, executor = make_runner()
+
+    assert runner.tick(NOW) == 1
+    assert executor.source_ids == [due.id]
+    assert "Creating the instance-wide sources failed" in caplog.text
 
 
 @pytest.mark.django_db

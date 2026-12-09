@@ -68,7 +68,7 @@ class Runner:
         self._log_lease_change(acquired)
         if not acquired:
             return 0
-        ensure_instance_wide_sources()
+        self._ensure_instance_wide_sources()
         source_ids = self._due_source_ids(now)
         for source_id in source_ids:
             self._submit(source_id)
@@ -91,6 +91,13 @@ class Runner:
         """Let running polls finish, then give the lease up so another process can take over."""
         self._executor.shutdown(wait=True)
         release_lease(LEASE_NAME, self.holder)
+
+    def _ensure_instance_wide_sources(self) -> None:
+        """A failure here must not stop the tick: the due sources are still polled."""
+        try:
+            ensure_instance_wide_sources()
+        except Exception:
+            logger.exception("Creating the instance-wide sources failed", extra=SCHEDULER_JOB)
 
     def _due_source_ids(self, now: datetime) -> list[int]:
         due = Q(next_poll_at__isnull=True) | Q(next_poll_at__lte=now)
