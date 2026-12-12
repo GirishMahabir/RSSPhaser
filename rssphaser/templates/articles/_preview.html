@@ -4,8 +4,13 @@
   <a class="btn ghost" href="{% url 'inbox' slug=workspace.slug %}{% if return_query %}?{{ return_query }}{% endif %}">{% translate "Close" %}</a>
 </div>
 <div class="drawer-body">
-  <p class="meta">{{ preview_item.subscription.label|default:"-" }}<span class="sep">.</span>{% translate "score" %} {{ preview_item.score }}</p>
+  <p class="meta">{{ preview_item.subscription.label|default:"-" }}<span class="sep">.</span>{% translate "score" %} {{ preview_item.score|add:preview_item.article.signal_bonus }}</p>
+  {% if preview_item.signals.kev_added_on %}
+  <p class="meta">{% blocktranslate with date=preview_item.signals.kev_added_on|date:"DATE_FORMAT" %}Added to the CISA KEV catalog on {{ date }}{% endblocktranslate %}</p>
+  {% endif %}
+  {% if preview_item.signals.ransomware %}<p class="meta">{% translate "Known ransomware campaign use" %}</p>{% endif %}
   <ul class="chips" aria-label="{% translate 'Matched terms' %}">
+    {% include "articles/_signal_badges.html" with signals=preview_item.signals %}
     {% for term in preview_item.matched_terms %}<li class="chip">{{ term }}</li>{% endfor %}
   </ul>
   {# `article.html` was sanitized with nh3 when the article was stored; this is the only place |safe is used. #}

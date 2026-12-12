@@ -13,6 +13,7 @@
   <label class="field" for="{{ form.source.id_for_label }}"><span class="eyebrow">{{ form.source.label }}</span>{{ form.source }}</label>
   <label class="field" for="{{ form.list.id_for_label }}"><span class="eyebrow">{{ form.list.label }}</span>{{ form.list }}</label>
   <label class="field" for="{{ form.days.id_for_label }}"><span class="eyebrow">{{ form.days.label }}</span>{{ form.days }}</label>
+  <label class="field" for="{{ form.order.id_for_label }}"><span class="eyebrow">{{ form.order.label }}</span>{{ form.order }}</label>
   <button type="submit">{% translate "Apply" %}</button>
   <label class="check" for="{{ form.unread.id_for_label }}">{{ form.unread }} {{ form.unread.label }}</label>
   {% if collections_enabled %}<label class="check" for="{{ form.saved.id_for_label }}">{{ form.saved }} {{ form.saved.label }}</label>{% endif %}

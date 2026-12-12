@@ -13,7 +13,7 @@ from django.views.decorators.vary import vary_on_headers
 
 from rssphaser.accounts.permissions import member_workspace_or_404
 from rssphaser.articles import services
-from rssphaser.articles.forms import InboxFilterForm
+from rssphaser.articles.forms import ORDER_PRIORITY, InboxFilterForm
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.view_helpers import report_invalid
 from rssphaser.library import items as library_items
@@ -62,6 +62,12 @@ def _save_targets(user):
     return SimpleLazyObject(load)
 
 
+def _decorate(items: list) -> list:
+    """Add what the row and the preview show beyond the stored item. Every inbox render path
+    (page, htmx row, preview) calls this, so a row never differs between them."""
+    return services.with_signals(items)
+
+
 def _list_context(request, workspace) -> dict:
     form = InboxFilterForm(request.GET, workspace=workspace)
     form.is_valid()  # invalid choices are left out of cleaned_data, so they filter nothing
@@ -69,7 +75,10 @@ def _list_context(request, workspace) -> dict:
         workspace, request.user, collections_enabled=_collections_enabled()
     )
     items = services.filter_items(visible, workspace, form.cleaned_data)
+    if form.cleaned_data.get("order") == ORDER_PRIORITY:
+        items = services.by_priority(items)
     page = Paginator(items, PAGE_SIZE).get_page(request.GET.get("page"))
+    page.object_list = _decorate(list(page.object_list))
     query = request.GET.copy()
     query.pop("page", None)
     return {
@@ -126,6 +135,7 @@ def inbox_preview(request, slug, pk):
     workspace, item = _load_item(request, slug, pk)
     services.mark_read(request.user, workspace, [item.pk])
     item.is_read = True
+    _decorate([item])
     if request.htmx:
         context = {**_preview_context(item, request.user), "workspace": workspace, "oob": True}
         return render(request, "articles/_preview.html", context)
@@ -140,7 +150,7 @@ def inbox_item_action(request, slug, pk, action):
     if not request.htmx:
         return _back_to_inbox(request, workspace)
     items = services.items_for(workspace, request.user, collections_enabled=_collections_enabled())
-    item = items.get(pk=pk)
+    item = _decorate([items.get(pk=pk)])[0]
     context = {
         "workspace": workspace,
         "item": item,

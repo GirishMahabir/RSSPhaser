@@ -116,6 +116,11 @@ td .sub{color:var(--muted); font-size:12px; font-family:var(--mono);
   padding:3px 8px; border-radius:999px; border:1px solid var(--line-strong); color:var(--ink-soft); background:#fff}
 .badge.accent{color:var(--accent-ink); border-color:var(--accent-soft); background:var(--accent-soft)}
 .badge.off{color:var(--muted)}
+.badge.kev{color:#fff; border-color:var(--danger); background:var(--danger)}
+.badge.severity-critical{color:#fff; border-color:#7f1d1d; background:#7f1d1d}
+.badge.severity-high{color:var(--danger); border-color:var(--danger)}
+.badge.severity-medium{color:var(--warn); border-color:var(--warn)}
+.badge.severity-low{color:var(--muted)}
 
 /* ---------- forms ---------- */
 label.field{display:block}

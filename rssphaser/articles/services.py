@@ -6,6 +6,8 @@ from django.db.models import BooleanField, Exists, F, OuterRef, Q, QuerySet, Val
 from django.utils import timezone
 
 from rssphaser.articles.models import InboxItem, InboxMark
+from rssphaser.articles.priority import signals_for
+from rssphaser.articles.vulnerabilities import facts_for
 from rssphaser.library.items import saved_in_workspace
 from rssphaser.sources.models import Subscription
 
@@ -33,10 +35,33 @@ def items_for(workspace, user, *, collections_enabled: bool) -> QuerySet[InboxIt
     )
 
 
-def newest_first(items: QuerySet[InboxItem]) -> QuerySet[InboxItem]:
+def _newest_first_order() -> tuple:
     """By article date (undated last), then match time, then newest row, so items matched in one
     poll keep the same order on every database."""
-    return items.order_by(F("article__published_at").desc(nulls_last=True), "-matched_at", "-pk")
+    return (F("article__published_at").desc(nulls_last=True), "-matched_at", "-pk")
+
+
+def newest_first(items: QuerySet[InboxItem]) -> QuerySet[InboxItem]:
+    return items.order_by(*_newest_first_order())
+
+
+def by_priority(items: QuerySet[InboxItem]) -> QuerySet[InboxItem]:
+    """Highest score plus signal bonus first (a KEV article leads), newest first among equals."""
+    ranked = items.annotate(priority=F("score") + F("article__signal_bonus"))
+    return ranked.order_by("-priority", *_newest_first_order())
+
+
+def with_signals(items: list[InboxItem]) -> list[InboxItem]:
+    """Set `item.signals` (the KEV and severity badges) on each item, reading the facts of the
+    whole page in one query."""
+    facts = facts_for(_page_identifiers(items))
+    for item in items:
+        item.signals = signals_for(item.article.identifiers, facts)
+    return items
+
+
+def _page_identifiers(items: list[InboxItem]) -> set[str]:
+    return {identifier for item in items for identifier in item.article.identifiers}
 
 
 def visible_items(workspace, user, *, collections_enabled: bool) -> QuerySet[InboxItem]:

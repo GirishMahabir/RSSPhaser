@@ -16,9 +16,10 @@
       <span>{{ item.subscription.label|default:"-" }}</span>
       <span>{% blocktranslate with age=moment|timesince %}{{ age }} ago{% endblocktranslate %}</span>
       {% endwith %}
-      <span>{% translate "score" %} <span class="score">{{ item.score }}</span></span>
+      <span>{% translate "score" %} <span class="score">{{ item.score|add:item.article.signal_bonus }}</span></span>
     </p>
     <ul class="chips" aria-label="{% translate 'Matched terms' %}">
+      {% include "articles/_signal_badges.html" with signals=item.signals %}
       {% if item.is_saved %}<li class="chip saved">{% translate "Saved" %}</li>{% endif %}
       {% for term in item.matched_terms %}<li class="chip">{{ term }}</li>{% endfor %}
     </ul>

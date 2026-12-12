@@ -5,7 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from rssphaser.accounts.models import User, WorkspaceMember
-from rssphaser.articles.models import Article, InboxItem, InboxMark
+from rssphaser.articles.models import Article, InboxItem, InboxMark, VulnerabilityInfo
 from rssphaser.core.models import InstanceSettings
 from rssphaser.filtering.models import KeywordList
 from rssphaser.sources.models import Source, Subscription
@@ -40,6 +40,7 @@ def add_item(workspace, subscription, name, **fields):
     published_at = fields.pop("published_at", NOW)
     matched_at = fields.pop("matched_at", NOW)
     matched_terms = fields.pop("matched_terms", ["term"])
+    score = fields.pop("score", 0)
     article = Article.objects.create(
         source=subscription.source,
         dedup_id=name,
@@ -53,6 +54,7 @@ def add_item(workspace, subscription, name, **fields):
         article=article,
         subscription=subscription,
         matched_terms=matched_terms,
+        score=score,
         matched_at=matched_at,
     )
 
@@ -269,14 +271,20 @@ def test_inbox_page_has_a_constant_number_of_queries(
     logged_in, workspace, subscription, django_assert_max_num_queries
 ):
     for n in range(30):
-        add_item(workspace, subscription, f"q{n}", matched_terms=["a", "b"])
+        add_item(
+            workspace,
+            subscription,
+            f"q{n}",
+            matched_terms=["a", "b"],
+            identifiers=["CVE-2026-0001"],
+        )
     InstanceSettings.get()  # the row exists on a running instance
     # The first request also records the session in allauth's session list (once per session).
     logged_in.get(inbox_url(workspace))
     # One of these reads the instance's second-factor switch, two its collections switch (the
     # list's "Saved" marks and the navigation) and one records the session's activity (on every
-    # signed-in request).
-    with django_assert_max_num_queries(13):
+    # signed-in request), and one reads the badge facts of the whole page.
+    with django_assert_max_num_queries(14):
         assert logged_in.get(inbox_url(workspace)).status_code == 200
 
 
@@ -285,11 +293,17 @@ def test_inbox_page_has_a_constant_number_of_queries_with_digests_on(
     logged_in, workspace, subscription, django_assert_max_num_queries
 ):
     for n in range(30):
-        add_item(workspace, subscription, f"q{n}", matched_terms=["a", "b"])
+        add_item(
+            workspace,
+            subscription,
+            f"q{n}",
+            matched_terms=["a", "b"],
+            identifiers=["CVE-2026-0001"],
+        )
     logged_in.get(inbox_url(workspace))
-    # The 13 above, plus 2 for the collections switch being on, 1 for the owner/admin rule of
+    # The 14 above, plus 2 for the collections switch being on, 1 for the owner/admin rule of
     # the Digests entry and 2 for the navigation badges (drafts waiting, failing sources).
-    with django_assert_max_num_queries(18):
+    with django_assert_max_num_queries(19):
         assert logged_in.get(inbox_url(workspace)).status_code == 200
 
 
@@ -329,3 +343,64 @@ def test_a_hostile_title_is_escaped_in_the_list_and_the_preview(logged_in, works
         body = response.content.decode()
         assert hostile not in body
         assert "&lt;script&gt;alert(1)&lt;/script&gt;" in body
+
+
+def add_facts(identifier, **fields):
+    return VulnerabilityInfo.objects.create(identifier=identifier, **fields)
+
+
+def test_rss_article_mentioning_a_kev_cve_shows_actively_exploited(
+    logged_in, workspace, subscription
+):
+    add_facts("CVE-2026-1111", kev_added_on=NOW.date())
+    add_item(workspace, subscription, "x", identifiers=["CVE-2026-1111"])
+    add_item(workspace, subscription, "y", identifiers=["CVE-2026-2222"])
+    body = logged_in.get(inbox_url(workspace)).content.decode()
+    assert body.count("Actively exploited") == 1
+    assert "In the CISA KEV catalog" in body
+
+
+def test_severity_badge_from_nvd_or_github(logged_in, workspace, subscription):
+    add_facts("CVE-2026-1111", nvd_severity="critical", github_severity="low")
+    add_facts("GHSA-cccc-ffff-gggg", github_severity="high")
+    add_item(workspace, subscription, "x", identifiers=["CVE-2026-1111"])
+    add_item(workspace, subscription, "y", identifiers=["GHSA-cccc-ffff-gggg"])
+    body = logged_in.get(inbox_url(workspace)).content.decode()
+    assert "severity-critical" in body
+    assert "severity-high" in body
+    assert "severity-low" not in body
+
+
+def test_score_shown_includes_the_bonus(logged_in, workspace, subscription):
+    add_item(workspace, subscription, "x", score=2, signal_bonus=10)
+    body = logged_in.get(inbox_url(workspace)).content.decode()
+    assert '<span class="score">12</span>' in body
+
+
+def test_priority_order_puts_kev_first_then_newest(logged_in, workspace, subscription):
+    old = add_item(workspace, subscription, "old", score=1, signal_bonus=10)
+    new = add_item(workspace, subscription, "new", score=1, published_at=NOW + timedelta(hours=1))
+    newer = add_item(
+        workspace, subscription, "newer", score=1, published_at=NOW + timedelta(hours=2)
+    )
+    by_priority = logged_in.get(inbox_url(workspace, order="priority"))
+    assert shown_ids(by_priority) == [old.pk, newer.pk, new.pk]
+    default = logged_in.get(inbox_url(workspace))
+    assert shown_ids(default) == [newer.pk, new.pk, old.pk]
+
+
+def test_htmx_row_keeps_its_badges(logged_in, workspace, subscription):
+    add_facts("CVE-2026-1111", kev_added_on=NOW.date(), nvd_severity="high")
+    item = add_item(workspace, subscription, "x", identifiers=["CVE-2026-1111"])
+    response = logged_in.post(item_url("inbox_read", workspace, item), **HTMX)
+    body = response.content.decode()
+    assert "Actively exploited" in body
+    assert "severity-high" in body
+
+
+def test_preview_shows_the_kev_date_and_ransomware_note(logged_in, workspace, subscription):
+    add_facts("CVE-2026-1111", kev_added_on=NOW.date(), kev_ransomware=True)
+    item = add_item(workspace, subscription, "x", identifiers=["CVE-2026-1111"])
+    body = logged_in.get(item_url("inbox_preview", workspace, item), **HTMX).content.decode()
+    assert "Added to the CISA KEV catalog on" in body
+    assert "Known ransomware campaign use" in body
