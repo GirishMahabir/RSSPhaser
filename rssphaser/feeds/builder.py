@@ -1,9 +1,10 @@
-"""Build the RSS 2.0 output for a workspace's inbox."""
+"""Build the RSS 2.0 output for a workspace's inbox or one collection."""
 
 from django.utils.feedgenerator import Rss201rev2Feed
 
 from rssphaser.articles.models import InboxItem
 from rssphaser.articles.services import newest_first
+from rssphaser.library.models import SavedArticle
 from rssphaser.sources.content import safe_link
 
 FEED_ITEM_CAP = 200
@@ -55,4 +56,33 @@ def build_rss(workspace, *, base_url: str, title: str) -> bytes:
     feed = InboxRssFeed(title=title, link=base_url, description=FEED_DESCRIPTION, language="en")
     for item in newest_inbox_items(workspace):
         _add_item(feed, item)
+    return feed.writeString("utf-8").encode("utf-8")
+
+
+def live_saved_articles(collection) -> list[SavedArticle]:
+    """The collection's items that are not removed, newest first."""
+    saved = collection.saved_articles.filter(removed_at__isnull=True).select_related("article")
+    return list(saved.order_by("-added_at", "-pk")[:FEED_ITEM_CAP])
+
+
+def _add_saved_item(feed: InboxRssFeed, saved: SavedArticle) -> None:
+    """Only title, link, source label, date and the client note: never comments or upstream
+    HTML, since a partner is a third party."""
+    feed.add_item(
+        title=saved.article.title or "(untitled)",
+        link=saved.link,
+        description=saved.client_note or None,
+        pubdate=saved.added_at,
+        # Stable across remove and undo, so readers do not show the item twice.
+        unique_id=f"rssphaser-saved-{saved.pk}",
+        unique_id_is_permalink=False,
+        categories=[saved.source_label] if saved.source_label else [],
+    )
+
+
+def build_collection_rss(collection, *, base_url: str, title: str) -> bytes:
+    """The RSS document for ``collection``'s live items."""
+    feed = InboxRssFeed(title=title, link=base_url, description=FEED_DESCRIPTION, language="en")
+    for saved in live_saved_articles(collection):
+        _add_saved_item(feed, saved)
     return feed.writeString("utf-8").encode("utf-8")

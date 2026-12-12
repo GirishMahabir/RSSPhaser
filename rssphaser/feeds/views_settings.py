@@ -1,10 +1,8 @@
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
@@ -14,13 +12,6 @@ from rssphaser.feeds import services
 from rssphaser.feeds.forms import FeedLinkForm
 from rssphaser.feeds.models import FeedLink
 
-
-def _feed_url(token: str) -> str:
-    base = settings.PUBLIC_BASE_URL.rstrip("/")
-    return base + reverse("feed_rss", kwargs={"token": token})
-
-
-NEW_URL_SESSION_KEY = "new_feed_link_url"
 # The navigation entry these pages belong to (see includes/nav.html).
 NAV_SECTION = "feed_links"
 
@@ -30,11 +21,11 @@ def _render_page(request, form):
     members = WorkspaceMember.objects.filter(user=request.user, workspace=OuterRef("workspace"))
     links = (
         FeedLink.objects.filter(user=request.user)
-        .select_related("workspace")
+        .select_related("workspace", "collection")
         .annotate(is_member=Exists(members))
         .order_by("-created_at", "-pk")
     )
-    new_url = request.session.pop(NEW_URL_SESSION_KEY, "")
+    new_url = request.session.pop(services.NEW_URL_SESSION_KEY, "")
     context = {"links": links, "form": form, "new_url": new_url, "nav_section": NAV_SECTION}
     return render(request, "feeds/settings.html", context)
 
@@ -60,7 +51,7 @@ def feed_settings(request):
         form.add_error(None, error)
         return _render_page(request, form)
     # Sessions live in the database, so the address never travels in a cookie.
-    request.session[NEW_URL_SESSION_KEY] = _feed_url(token)
+    request.session[services.NEW_URL_SESSION_KEY] = services.feed_url(token)
     return redirect("feed_settings")
 
 
