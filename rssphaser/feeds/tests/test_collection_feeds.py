@@ -116,6 +116,39 @@ def test_note_edit_alone_keeps_the_etag_until_the_next_add_or_remove(
     assert client.get(feed_url(token))["ETag"] == first["ETag"]
 
 
+def test_renaming_the_collection_changes_the_etag(client, collection, source, link_and_token):
+    _link, token = link_and_token
+    save(collection, source, "one")
+    first = client.get(feed_url(token))
+
+    collection.name = "Renamed"
+    collection.save(update_fields=["name"])
+
+    changed = client.get(feed_url(token), HTTP_IF_NONE_MATCH=first["ETag"])
+    assert changed.status_code == 200
+    assert changed["ETag"] != first["ETag"]
+    assert "RSSPhaser: Renamed" in changed.content.decode()
+
+
+def test_removing_one_article_and_undoing_another_changes_the_etag(
+    client, collection, source, link_and_token
+):
+    """The live count and newest add time are the same before and after; only removed_at moves."""
+    _link, token = link_and_token
+    first_saved = save(collection, source, "one")
+    second_saved = save(collection, source, "two")
+    save(collection, source, "newest")
+    items.remove(first_saved)
+    before = client.get(feed_url(token))
+
+    items.remove(second_saved)
+    assert items.undo_remove(first_saved)
+
+    after = client.get(feed_url(token), HTTP_IF_NONE_MATCH=before["ETag"])
+    assert after.status_code == 200
+    assert after["ETag"] != before["ETag"]
+
+
 def test_collection_feed_headers_match_inbox_feed(client, user, workspace, link_and_token):
     _link, token = link_and_token
     _inbox_link, inbox_token = services.create_feed_link(user, workspace, "Inbox")

@@ -46,14 +46,16 @@ def _new_token_link(user, workspace, label: str, **scope_fields) -> tuple[FeedLi
 
 
 def create_feed_link(user, workspace, label: str, *, request=None) -> tuple[FeedLink, str]:
-    """Create an inbox link and return it with its plain token, which is shown only once."""
+    """Create an inbox link and return it with its plain token, which is shown only once.
+
+    The audit entry holds ids only: labels are never audited."""
     with transaction.atomic():
         link, token = _new_token_link(user, workspace, label)
         record(
             AuditAction.FEED_LINK_CREATED,
             request=request,
             actor=user,
-            target=label,
+            target=_link_target(link),
             workspace=workspace,
         )
     return link, token
@@ -75,18 +77,21 @@ def create_collection_feed_link(
             AuditAction.FEED_LINK_CREATED,
             request=request,
             actor=user,
-            target=_collection_link_target(link),
+            target=_link_target(link),
             workspace=workspace,
-            detail=_collection_link_detail(link),
+            detail=_link_detail(link),
         )
     return link, token
 
 
-def _collection_link_target(link: FeedLink) -> str:
+def _link_target(link: FeedLink) -> str:
     return f"feed_link:{link.pk}"
 
 
-def _collection_link_detail(link: FeedLink) -> dict:
+def _link_detail(link: FeedLink) -> dict:
+    """A collection link names its collection by id; an inbox link has nothing more to say."""
+    if link.collection_id is None:
+        return {}
     return {"collection": link.collection_id}
 
 
@@ -134,20 +139,14 @@ def revoke(link: FeedLink, *, request=None) -> None:
 
 
 def _record_revoked(link: FeedLink, request) -> None:
-    # The actor is whoever made the request; an administrator revoking a user's links is not
-    # the owner.
-    if link.collection_id is None:
-        target = link.label
-        detail = {"owner": link.user.get_username()}
-    else:
-        target = _collection_link_target(link)
-        detail = _collection_link_detail(link)
+    # No actor is passed: `record` takes it from the request, because an administrator revoking
+    # a user's links is not the owner.
     record(
         AuditAction.FEED_LINK_REVOKED,
         request=request,
-        target=target,
+        target=_link_target(link),
         workspace=link.workspace,
-        detail=detail,
+        detail=_link_detail(link),
     )
 
 

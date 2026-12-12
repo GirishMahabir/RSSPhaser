@@ -170,7 +170,7 @@ Limits that stop one account using up the instance. Set in **Instance settings**
 - Removed articles are deleted by the daily clean-up one day after removal. An article that a
   collection holds is never deleted by the clean-up.
 - A collection owner can create feed links to a collection (anyone holding the address reads its
-  titles, links and client notes). They are audited by number only (`feed_link:<id>`).
+  titles, links and client notes). They are audited by number only (`feed_link:<id>`), as inbox links are too.
   An administrator cannot see them. Links are revoked on hand-over, and deleted with the
   collection.
 - Adding an article by link fetches the page from the server: 20 uses in 10 minutes per user,
@@ -204,7 +204,6 @@ CISA KEV or NVD source type under Instance settings, **Features** (the fields
   keyed path; without it the keyless path is checked. Until its first green run the KEV and NVD
   field names are not verified against the live services.
 
-## Digests
 ## Digests
 
 A digest emails the articles of some collections to contacts: people outside the site. Users read

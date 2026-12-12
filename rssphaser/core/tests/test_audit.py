@@ -118,8 +118,10 @@ def test_feed_link_create_and_revoke_recorded(alice):
     feed_services.revoke(link)
     created = only_entry(AuditAction.FEED_LINK_CREATED)
     revoked = only_entry(AuditAction.FEED_LINK_REVOKED)
-    assert (created.actor, created.workspace, created.target) == (alice, workspace, "Phone")
-    assert revoked.target == "Phone"
+    expected_target = f"feed_link:{link.pk}"
+    assert (created.actor, created.workspace, created.target) == (alice, workspace, expected_target)
+    assert revoked.target == expected_target
+    assert "Phone" not in f"{created.target}{created.detail}{revoked.target}{revoked.detail}"
 
 
 def test_password_change_is_recorded(client, alice):

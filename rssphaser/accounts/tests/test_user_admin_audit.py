@@ -100,13 +100,14 @@ def test_deleting_a_user_is_recorded(admin_client, admin_user, mia):
 
 def test_revocations_by_an_administrator_name_the_administrator(admin_client, admin_user, mia):
     workspace = Workspace.objects.create(kind="team", name="t", slug="t")
-    FeedLink.objects.create(user=mia, workspace=workspace, label="l", token_hash="h" * 64)
+    link = FeedLink.objects.create(user=mia, workspace=workspace, label="l", token_hash="h" * 64)
 
     _post_change(admin_client, mia, is_active="")
 
     [entry] = _entries(AuditAction.FEED_LINK_REVOKED)
     assert entry.actor == admin_user
-    assert entry.detail == {"owner": "mia"}
+    assert entry.target == f"feed_link:{link.pk}"
+    assert "mia" not in str(entry.detail)
 
 
 def test_deactivating_ends_the_users_sessions_for_good(admin_client, mia, client):

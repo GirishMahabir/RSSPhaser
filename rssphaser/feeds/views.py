@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from django.conf import settings
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q
 from django.http import Http404, HttpResponse
 from django.utils.cache import get_conditional_response
 from django.utils.http import http_date, quote_etag
@@ -22,24 +22,36 @@ def _etag(*parts) -> str:
     return quote_etag(sha256_hex(":".join(str(part) for part in parts)))
 
 
+def _feed_state(identity: tuple, count: int, times: list) -> tuple[str, datetime | None]:
+    """The entity tag and newest time of a feed. ``identity`` says which feed, ``times`` are the
+    moments its content can change at (None for "never"); the tag changes with any of them."""
+    changed_at = [moment for moment in times if moment is not None]
+    times_text = ",".join(moment.isoformat() if moment else "" for moment in times)
+    return _etag(*identity, count, times_text), max(changed_at, default=None)
+
+
 def _inbox_state(workspace) -> tuple[str, datetime | None]:
     """The entity tag and newest match time for the inbox, from one aggregate query."""
     totals = InboxItem.objects.filter(workspace=workspace).aggregate(
         newest=Max("matched_at"), count=Count("id")
     )
-    newest = totals["newest"]
-    newest_text = newest.isoformat() if newest else ""
-    return _etag(newest_text, totals["count"], workspace.id), newest
+    return _feed_state((workspace.id,), totals["count"], [totals["newest"]])
 
 
 def _collection_state(collection) -> tuple[str, datetime | None]:
-    """The entity tag and newest add time for a collection. A client-note edit changes neither,
-    so it reaches readers only with the next add or remove: accepted, to keep this one query."""
-    live = collection.saved_articles.filter(removed_at__isnull=True)
-    totals = live.aggregate(newest=Max("added_at"), count=Count("id"))
-    newest = totals["newest"]
-    newest_text = newest.isoformat() if newest else ""
-    return _etag("collection", newest_text, totals["count"], collection.id), newest
+    """The entity tag and newest change time for a collection, from one aggregate query.
+
+    The tag also moves on a rename and on any removal or undo (``removed_at`` over all rows,
+    live or not). A client-note edit changes none of these, so it reaches readers only with the
+    next change: accepted, to keep this one query."""
+    live = Q(removed_at__isnull=True)
+    totals = collection.saved_articles.aggregate(
+        newest_add=Max("added_at", filter=live),
+        newest_removal=Max("removed_at"),
+        count=Count("id", filter=live),
+    )
+    times = [totals["newest_add"], totals["newest_removal"]]
+    return _feed_state(("collection", collection.id, collection.name), totals["count"], times)
 
 
 def _feed_response(request, state, render):
