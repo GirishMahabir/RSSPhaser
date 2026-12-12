@@ -52,10 +52,6 @@ def missing_step(request) -> str | None:
     return None
 
 
-def needs_second_factor(request) -> bool:
-    return missing_step(request) is not None
-
-
 def _rule_applies(user) -> bool:
     return user.is_staff or InstanceSettings.get().require_second_factor
 

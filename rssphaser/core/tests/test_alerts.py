@@ -12,6 +12,7 @@ from rssphaser.core import health
 from rssphaser.core.alerts import current_alerts, process_alerts
 from rssphaser.core.health import instance_health
 from rssphaser.core.models import AlertState, InstanceSettings
+from rssphaser.core.tests.helpers import make_source
 from rssphaser.sources.management.commands import run_scheduler
 from rssphaser.sources.models import Source, Subscription
 
@@ -38,18 +39,6 @@ def healthy_scheduler(db):
     instance.save()
 
 
-def _source(number=1, *, failures=0, polled_at=None):
-    return Source.objects.create(
-        kind="rss",
-        config={},
-        fetch_key=f"key-{number}",
-        display_url=f"https://user:secret@example.com/feed{number}?token=abc",
-        consecutive_failures=failures,
-        last_polled_at=polled_at,
-        last_error="timeout" if failures else "",
-    )
-
-
 def _subscribe(source):
     workspace = Workspace.objects.create(kind="team", name="W", slug="w")
     return Subscription.objects.create(workspace=workspace, source=source, label="Feed")
@@ -60,7 +49,7 @@ def _keys(now=NOW):
 
 
 def test_alert_sent_once_reminded_daily_and_resolved(email_on, admin_user, healthy_scheduler):
-    source = _source(failures=5, polled_at=NOW)
+    source = make_source(failures=5, polled_at=NOW)
 
     assert process_alerts(NOW) == 1
     assert "[RSSPhaser]" in mail.outbox[0].subject
@@ -80,7 +69,7 @@ def test_alert_sent_once_reminded_daily_and_resolved(email_on, admin_user, healt
 
 
 def test_alert_that_returns_is_raised_again(email_on, admin_user, healthy_scheduler):
-    source = _source(failures=5, polled_at=NOW)
+    source = make_source(failures=5, polled_at=NOW)
     process_alerts(NOW)
     Source.objects.filter(pk=source.pk).update(consecutive_failures=0)
     process_alerts(NOW + FIVE_MINUTES)
@@ -95,7 +84,7 @@ def test_alert_that_returns_is_raised_again(email_on, admin_user, healthy_schedu
 
 
 def test_polling_stalled_detected(healthy_scheduler):
-    _subscribe(_source(polled_at=NOW - timedelta(minutes=121)))
+    _subscribe(make_source(polled_at=NOW - timedelta(minutes=121)))
     assert _keys() == {"polling_stalled"}
 
     Source.objects.update(last_polled_at=NOW - timedelta(minutes=10))
@@ -103,7 +92,7 @@ def test_polling_stalled_detected(healthy_scheduler):
 
 
 def test_never_polled_source_is_stalled_only_after_twice_the_interval(healthy_scheduler):
-    subscription = _subscribe(_source())
+    subscription = _subscribe(make_source())
     Subscription.objects.filter(pk=subscription.pk).update(created_at=NOW - timedelta(hours=3))
     assert _keys() == {"polling_stalled"}
 
@@ -116,7 +105,7 @@ def test_polling_stalled_when_scheduler_heartbeat_is_stale(db):
 
 
 def test_old_poll_without_subscriptions_is_not_stalled(healthy_scheduler):
-    _source(polled_at=NOW - timedelta(days=3))
+    make_source(polled_at=NOW - timedelta(days=3))
     assert _keys() == set()
 
 
@@ -148,8 +137,8 @@ def test_backup_that_never_ran_alerts(settings, tmp_path, healthy_scheduler):
 
 def test_no_email_configured_logs_warning(settings, admin_user, healthy_scheduler, caplog):
     settings.EMAIL_CONFIGURED = False
-    _source(1, failures=5, polled_at=NOW)
-    _source(2, failures=6, polled_at=NOW)
+    make_source(1, failures=5, polled_at=NOW)
+    make_source(2, failures=6, polled_at=NOW)
 
     with caplog.at_level(logging.WARNING, "rssphaser.core.alerts"):
         assert process_alerts(NOW) == 0
@@ -175,7 +164,7 @@ def test_nothing_to_alert_logs_nothing_even_without_email(
 def test_failed_send_is_logged_and_retried(
     email_on, admin_user, healthy_scheduler, monkeypatch, caplog
 ):
-    _source(failures=5, polled_at=NOW)
+    make_source(failures=5, polled_at=NOW)
 
     def refuse(self, *args, **kwargs):
         raise SMTPException("refused")
@@ -199,7 +188,7 @@ def _refuse_sending(monkeypatch):
 def test_failed_reminder_is_retried_and_keeps_the_old_time(
     email_on, admin_user, healthy_scheduler, monkeypatch
 ):
-    _source(failures=5, polled_at=NOW)
+    make_source(failures=5, polled_at=NOW)
     process_alerts(NOW)
     later = NOW + ONE_DAY
 
@@ -214,7 +203,7 @@ def test_failed_reminder_is_retried_and_keeps_the_old_time(
 
 
 def test_failed_resolved_email_is_retried(email_on, admin_user, healthy_scheduler, monkeypatch):
-    source = _source(failures=5, polled_at=NOW)
+    source = make_source(failures=5, polled_at=NOW)
     process_alerts(NOW)
     Source.objects.filter(pk=source.pk).update(consecutive_failures=0)
 
@@ -233,7 +222,7 @@ def test_only_active_superusers_with_email_are_recipients(email_on, admin_user, 
     User.objects.create_superuser("noemail", email="", password="x")
     User.objects.create_superuser("gone", email="gone@example.com", password="x", is_active=False)
     User.objects.create_user("staff", email="staff@example.com", password="x", is_staff=True)
-    _source(failures=5, polled_at=NOW)
+    make_source(failures=5, polled_at=NOW)
 
     process_alerts(NOW)
 
@@ -261,6 +250,6 @@ def test_alert_text_follows_thresholds(settings, tmp_path, healthy_scheduler, mo
 
 def test_polling_alert_text_follows_the_overdue_factor(healthy_scheduler, monkeypatch):
     monkeypatch.setattr(health, "POLLING_OVERDUE_FACTOR", 3)
-    _subscribe(_source(polled_at=NOW - timedelta(days=3)))
+    _subscribe(make_source(polled_at=NOW - timedelta(days=3)))
     [alert] = current_alerts(instance_health(NOW))
     assert "3 times the polling interval" in alert.body

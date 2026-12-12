@@ -2,12 +2,13 @@
 
 from django.contrib import messages
 
+from rssphaser.core.forms import error_messages
+
 
 def report_invalid(request, form) -> None:
     """Show every error of an invalid form as an error message."""
-    for errors in form.errors.values():
-        for error in errors:
-            messages.error(request, error)
+    for message in error_messages(form):
+        messages.error(request, message)
 
 
 def report_refused(request, error) -> None:

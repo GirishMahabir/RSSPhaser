@@ -10,7 +10,7 @@ from rssphaser.accounts.models import User, Workspace
 from rssphaser.articles.models import Article, InboxItem
 from rssphaser.core.health import BackupProblem, BackupStatus, instance_health
 from rssphaser.core.models import InstanceSettings
-from rssphaser.sources.models import Source
+from rssphaser.core.tests.helpers import make_source
 
 TOKEN = "scrape-token-for-tests"
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
@@ -23,17 +23,6 @@ def _scrape(client, token=TOKEN):
 def _samples(response) -> dict[str, float]:
     families = text_string_to_metric_families(response.content.decode())
     return {sample.name: sample.value for family in families for sample in family.samples}
-
-
-def _source(number, *, failures=0, polled_at=None):
-    return Source.objects.create(
-        kind="rss",
-        config={},
-        fetch_key=f"key-{number}",
-        display_url="https://example.com/feed",
-        consecutive_failures=failures,
-        last_polled_at=polled_at,
-    )
 
 
 @pytest.fixture
@@ -62,9 +51,9 @@ def test_metrics_values_match_health_report(client, db, metrics_token, monkeypat
     instance = InstanceSettings.get()
     instance.scheduler_heartbeat_at = NOW - timedelta(seconds=42)
     instance.save()
-    source = _source(1, failures=5, polled_at=NOW - timedelta(minutes=5))
-    _source(2, failures=1, polled_at=NOW - timedelta(hours=1))
-    _source(3)
+    source = make_source(1, failures=5, polled_at=NOW - timedelta(minutes=5))
+    make_source(2, failures=1, polled_at=NOW - timedelta(hours=1))
+    make_source(3)
     User.objects.create_user(username="reader", password="x")
     User.objects.create_user(username="gone", password="x", is_active=False)
     workspace = Workspace.objects.create(kind="team", name="W", slug="w")

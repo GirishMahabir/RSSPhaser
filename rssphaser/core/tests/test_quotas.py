@@ -3,7 +3,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
-from rssphaser.accounts.models import User, Workspace
+from rssphaser.accounts.models import Workspace
 from rssphaser.core import starter
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.quotas import QuotaExceeded, check_room, room_left, skipped_for_quota_text
@@ -13,16 +13,6 @@ from rssphaser.filtering.services import add_keywords_from_text, ensure_general_
 from rssphaser.sources.models import Source, Subscription
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
-
-
-@pytest.fixture
-def user(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def workspace(user):
-    return user.personal_workspace
 
 
 @pytest.fixture

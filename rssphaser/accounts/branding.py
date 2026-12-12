@@ -31,16 +31,17 @@ def read_logo(upload) -> tuple[bytes, str]:
 
 
 def set_logo(workspace: Workspace, data: bytes, content_type: str) -> None:
-    workspace.logo = data
-    workspace.logo_type = content_type
-    workspace.logo_hash = hashlib.sha256(data).hexdigest()
-    workspace.save(update_fields=["logo", "logo_type", "logo_hash"])
+    _save_logo(workspace, data, content_type, hashlib.sha256(data).hexdigest())
 
 
 def clear_logo(workspace: Workspace) -> None:
-    workspace.logo = None
-    workspace.logo_type = ""
-    workspace.logo_hash = ""
+    _save_logo(workspace, None, "", "")
+
+
+def _save_logo(workspace: Workspace, data: bytes | None, content_type: str, digest: str) -> None:
+    workspace.logo = data
+    workspace.logo_type = content_type
+    workspace.logo_hash = digest
     workspace.save(update_fields=["logo", "logo_type", "logo_hash"])
 
 

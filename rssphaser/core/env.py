@@ -20,6 +20,10 @@ _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 
 
+def _split_commas(raw):
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
 class Env:
     """Typed access to environment variables."""
 
@@ -54,7 +58,7 @@ class Env:
         raw = self.str(name)
         if raw is None:
             return list(default)
-        return [part.strip() for part in raw.split(",") if part.strip()]
+        return _split_commas(raw)
 
     def secret(self, name, default=None):
         value = self.str(name)
@@ -73,7 +77,7 @@ class Env:
     def secret_list(self, name):
         """A comma-separated secret (variable or `<name>_FILE`) as a list; empty when unset."""
         raw = self.secret(name)
-        return [part.strip() for part in raw.split(",") if part.strip()] if raw else []
+        return _split_commas(raw) if raw else []
 
 
 def validate_secret_key(value):

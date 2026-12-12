@@ -14,16 +14,6 @@ from rssphaser.sources.models import Subscription
 V1_CONFIG = Path(__file__).resolve().parents[3] / "config.yaml"
 
 
-@pytest.fixture
-def user(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def workspace(user):
-    return user.personal_workspace
-
-
 def test_the_pack_matches_v1_config_yaml():
     pack = starter.load_starter_pack(str(V1_CONFIG))
     assert len(pack.sources) == 5

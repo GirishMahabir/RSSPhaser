@@ -16,7 +16,7 @@ from django.urls import reverse
 
 from rssphaser.accounts.invitations import invite_user
 from rssphaser.accounts.models import User
-from rssphaser.accounts.second_factor import needs_second_factor
+from rssphaser.accounts.second_factor import missing_step
 from rssphaser.core.audit import AuditAction
 from rssphaser.core.models import AuditEntry, InstanceSettings
 
@@ -88,26 +88,26 @@ def entries(action):
 # --- the rule ---
 
 
-def test_needs_second_factor_rule(staff, member, totp_for):
-    assert not needs_second_factor(request_for(AnonymousUser()))
-    assert needs_second_factor(request_for(staff))
-    assert not needs_second_factor(request_for(member))
+def test_missing_step_rule(staff, member, totp_for):
+    assert missing_step(request_for(AnonymousUser())) is None
+    assert missing_step(request_for(staff)) is not None
+    assert missing_step(request_for(member)) is None
     totp_for(staff)
     # Having the app is not enough: the session must have passed it.
-    assert needs_second_factor(request_for(staff))
+    assert missing_step(request_for(staff)) is not None
 
 
 def test_recovery_codes_alone_do_not_count(staff):
     RecoveryCodes.activate(staff)
-    assert needs_second_factor(request_for(staff))
+    assert missing_step(request_for(staff)) is not None
 
 
 def test_rule_reads_only_what_it_needs(staff, member, django_assert_num_queries):
     InstanceSettings.get()
     with django_assert_num_queries(1):  # staff: the authenticator lookup, no instance settings
-        needs_second_factor(request_for(staff))
+        missing_step(request_for(staff))
     with django_assert_num_queries(1):  # members: the instance switch, which is off
-        needs_second_factor(request_for(member))
+        missing_step(request_for(member))
 
 
 # --- enforcement ---
@@ -182,7 +182,7 @@ def test_member_without_totp_allowed_by_default(client, member):
     client.force_login(member)
     response = client.get(inbox_url(member))
     assert response.status_code == 200
-    assert not needs_second_factor(response.wsgi_request)
+    assert missing_step(response.wsgi_request) is None
 
 
 def test_instance_switch_requires_it_for_everyone(

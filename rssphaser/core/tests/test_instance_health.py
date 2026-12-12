@@ -10,23 +10,12 @@ from rssphaser.accounts.models import User, Workspace
 from rssphaser.core.audit import AuditAction
 from rssphaser.core.health import BackupProblem, instance_health
 from rssphaser.core.models import AuditEntry, InstanceSettings, SchedulerLease
+from rssphaser.core.tests.helpers import make_source
 from rssphaser.feeds.models import FeedLink
 from rssphaser.sources.models import Source, Subscription
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 HEALTH_URL = "/admin/health/"
-
-
-def _source(number, *, failures=0, polled_at=None, url="https://example.com/feed"):
-    return Source.objects.create(
-        kind="rss",
-        config={},
-        fetch_key=f"key-{number}",
-        display_url=url,
-        consecutive_failures=failures,
-        last_polled_at=polled_at,
-        last_error="timeout" if failures else "",
-    )
 
 
 def test_report_flags_stale_scheduler_and_failing_sources(db):
@@ -35,8 +24,8 @@ def test_report_flags_stale_scheduler_and_failing_sources(db):
     instance.save()
     SchedulerLease.objects.create(name="scheduler", holder="host-1", expires_at=NOW)
     polled_at = NOW - timedelta(minutes=5)
-    _source(1, failures=5, polled_at=polled_at, url="https://u:pw@example.com/feed?token=abc")
-    _source(2, failures=4, polled_at=NOW - timedelta(hours=1))
+    make_source(1, failures=5, polled_at=polled_at, url="https://u:pw@example.com/feed?token=abc")
+    make_source(2, failures=4, polled_at=NOW - timedelta(hours=1))
 
     report = instance_health(now=NOW)
 
@@ -68,7 +57,7 @@ def test_recent_heartbeat_is_not_stale(db):
 def test_report_is_a_pure_read_with_fixed_queries(db, django_assert_max_num_queries):
     InstanceSettings.get()
     for number in range(6):
-        _source(number, failures=5)
+        make_source(number, failures=5)
     with django_assert_max_num_queries(7):
         report = instance_health(now=NOW)
     assert len(report.failing_sources) == 6
@@ -117,7 +106,7 @@ def _subscribe(source, *, created_at):
 
 
 def test_polling_is_overdue_after_twice_the_interval(db):
-    source = _source(1, polled_at=NOW - timedelta(minutes=31))
+    source = make_source(1, polled_at=NOW - timedelta(minutes=31))
     _subscribe(source, created_at=NOW - timedelta(days=1))
     assert instance_health(now=NOW).polling_overdue is True  # the interval is 15 minutes
 
@@ -126,7 +115,7 @@ def test_polling_is_overdue_after_twice_the_interval(db):
 
 
 def test_never_polled_source_counts_from_its_subscription(db):
-    subscription_source = _source(1)
+    subscription_source = make_source(1)
     _subscribe(subscription_source, created_at=NOW - timedelta(minutes=31))
     assert instance_health(now=NOW).polling_overdue is True
 
@@ -135,7 +124,7 @@ def test_never_polled_source_counts_from_its_subscription(db):
 
 
 def test_polling_is_not_overdue_with_nothing_to_poll(db):
-    _source(1, polled_at=NOW - timedelta(days=3))  # no subscription
+    make_source(1, polled_at=NOW - timedelta(days=3))  # no subscription
     assert instance_health(now=NOW).polling_overdue is False
 
 
@@ -188,7 +177,9 @@ def test_unconfigured_backup_is_never_a_problem(db, settings):
 
 
 def test_health_page_shows_polling_and_backup_problems(admin_client, settings, tmp_path):
-    _subscribe(_source(1, polled_at=NOW - timedelta(days=1)), created_at=NOW - timedelta(days=2))
+    _subscribe(
+        make_source(1, polled_at=NOW - timedelta(days=1)), created_at=NOW - timedelta(days=2)
+    )
     _backup_dir(settings, tmp_path, failure="2026-12-07T11:00:00Z disk full")
 
     page = admin_client.get(HEALTH_URL).content.decode()
@@ -205,7 +196,7 @@ def test_health_page_says_when_a_backup_never_ran(admin_client, settings, tmp_pa
 
 def test_health_page_shows_the_report(admin_client, settings, tmp_path):
     settings.BACKUP_STATUS_DIR = ""
-    _source(1, failures=6, url="https://u:pw@example.com/feed?token=abc")
+    make_source(1, failures=6, url="https://u:pw@example.com/feed?token=abc")
 
     response = admin_client.get(HEALTH_URL)
 
