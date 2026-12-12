@@ -300,19 +300,27 @@ service** until the first green run of the live-check workflow. The weekly workf
 record is skipped as unreadable, the KEV catalog yields no entries, NVD returns no items for its
 window, or a page is over the size cap. An empty KEV item list alone is only a warning.
 
-Still open ("confirm at build"; settled by a green live check):
+Still open ("confirm at build"). A green live check settles these, because the adapter needs
+them to read a record at all:
 
 - KEV top-level `count` and `title` (not used by the adapter).
-- KEV `knownRansomwareCampaignUse` values other than `"Known"`.
+- NVD `cpeMatch[].criteria` inside a CVE record.
+- NVD `descriptions[].value`.
+- Whether NVD accepts a `Z` date suffix (we send `+00:00`).
+
+A green check does not prove these, because a wrong guess changes behavior without failing a
+read. Look for them in a real response when you trim the fixtures:
+
 - KEV conditional requests (ETag and Last-Modified); the adapter works without them.
+- KEV `knownRansomwareCampaignUse` values other than `"Known"`.
 - NVD date windows of at most 120 days.
-- NVD `cpeMatch[].criteria` and `cpeMatch[].vulnerable` inside a CVE record.
-- NVD `descriptions[].lang` == `"en"` and `descriptions[].value`.
+- NVD `cpeMatch[].vulnerable`.
+- NVD `descriptions[].lang` == `"en"`.
 - NVD `vulnStatus` value `"Rejected"`.
 - The time zone of NVD `published` and `lastModified` (no offset is read as UTC).
-- The size of a 500-result NVD page against the 10 MB client cap.
+- The size of a 500-result NVD page against the 10 MB client cap. Run the check once without
+  the severity filter, which gives the largest page.
 - What NVD answers for an invalid or revoked `NVD_API_KEY`.
-- Whether NVD accepts a `Z` date suffix (we send `+00:00`).
 
 After the first green run, replace the hand-built fixtures with trimmed real responses.
 

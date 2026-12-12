@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -13,6 +14,8 @@ from rssphaser.sources.content import normalize_identifier
 BATCH_SIZE = 500
 # A catalog that suddenly loses more entries than this is more likely a bad download than news.
 MAX_KEV_REMOVALS_PER_POLL = 25
+ORIGINS = ("nvd", "github")
+MAX_SCORE = Decimal(10)
 
 
 @dataclass(frozen=True)
@@ -65,17 +68,36 @@ def _severity_values(fact: SeverityFact) -> dict:
 
 
 def _usable_facts_by_origin(facts: list[SeverityFact]) -> dict[str, dict[str, SeverityFact]]:
-    """Valid facts as {origin: {identifier: fact}}; a repeated id keeps its last fact."""
+    """Valid facts as {origin: {identifier: fact}}; a repeated id keeps its last fact.
+
+    A fact with a bad value is skipped, so one odd record cannot fail the whole poll."""
     by_origin = {}
     for fact in facts:
-        _severity_values(fact)  # rejects an unknown origin
-        identifier = normalize_identifier(fact.identifier)
-        severity = fact.severity.lower()
-        if identifier is None or severity not in SEVERITIES:
-            continue
-        clean = SeverityFact(identifier, fact.origin, severity, fact.score)
-        by_origin.setdefault(fact.origin, {})[identifier] = clean
+        if fact.origin not in ORIGINS:
+            raise ValueError(f"Unknown severity origin: {fact.origin!r}")
+        clean = _clean_fact(fact)
+        if clean is not None:
+            by_origin.setdefault(clean.origin, {})[clean.identifier] = clean
     return by_origin
+
+
+def _clean_fact(fact: SeverityFact) -> SeverityFact | None:
+    if not isinstance(fact.identifier, str) or not isinstance(fact.severity, str):
+        return None
+    identifier = normalize_identifier(fact.identifier)
+    severity = fact.severity.lower()
+    if identifier is None or severity not in SEVERITIES:
+        return None
+    return SeverityFact(identifier, fact.origin, severity, _valid_score(fact.score))
+
+
+def _valid_score(score: Decimal | None) -> Decimal | None:
+    """The score if it is a number from 0 to 10 (NaN and infinity are not), else None."""
+    if not isinstance(score, Decimal) or not score.is_finite():
+        return None
+    if not 0 <= score <= MAX_SCORE:
+        return None
+    return score
 
 
 def _usable_kev_entries(entries: list[KevFact]) -> dict[str, KevFact]:

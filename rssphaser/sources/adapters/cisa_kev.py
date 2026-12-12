@@ -73,8 +73,8 @@ class CisaKevAdapter(SourceAdapter):
 
     def _result_for(self, source, result, entries: list) -> FetchResult:
         since = _items_since(source.cursor, self._clock().date())
-        facts, unreadable = _readable_facts(entries)
-        items, skipped = _new_items(entries, facts, since)
+        readable, unreadable = _readable_entries(entries)
+        items, skipped = _new_items(readable, since)
         state = {
             "since": since.isoformat(),
             "etag": result.headers.get("etag", ""),
@@ -85,7 +85,7 @@ class CisaKevAdapter(SourceAdapter):
             items=items,
             state=state,
             skipped_items=unreadable + skipped,
-            kev_catalog=list(facts.values()),
+            kev_catalog=[fact for _entry, fact in readable],
         )
 
 
@@ -101,7 +101,11 @@ def _catalog_entries(body) -> list | None:
 
 def _items_since(cursor: dict, today: date) -> date:
     """Items are entries added on or after this day: the stored cursor, or a week ago on the first
-    poll; never older than the item window, so a long-running source does not re-send years."""
+    poll; never older than the item window, so a long-running source does not re-send years.
+
+    The poll stores this same day back, so ``since`` only moves when the window start passes it
+    and entries are re-sent on every poll until then. That is deliberate and harmless: a re-sent
+    entry is an unchanged article, which the pipeline ignores."""
     try:
         since = date.fromisoformat(cursor["since"])
     except UNREADABLE_RECORD_ERRORS:
@@ -109,28 +113,28 @@ def _items_since(cursor: dict, today: date) -> date:
     return max(since, today - ITEM_WINDOW)
 
 
-def _readable_facts(entries: list) -> tuple[dict[int, KevFact], int]:
-    """A fact per readable entry, keyed by the entry's position, and how many were unreadable."""
-    facts = {}
+def _readable_entries(entries: list) -> tuple[list[tuple[dict, KevFact]], int]:
+    """(entry, fact) for each readable entry, and how many entries were unreadable."""
+    readable = []
     unreadable = 0
-    for position, entry in enumerate(entries):
+    for entry in entries:
         try:
-            facts[position] = kev_fact(entry)
+            readable.append((entry, kev_fact(entry)))
         except UNREADABLE_RECORD_ERRORS:
             unreadable += 1
-    return facts, unreadable
+    return readable, unreadable
 
 
-def _new_items(entries: list, facts: dict[int, KevFact], since: date) -> tuple[list, int]:
+def _new_items(readable: list[tuple[dict, KevFact]], since: date) -> tuple[list, int]:
     """The entries added since ``since`` as items, and how many of them could not be read.
     Older entries are not normalized: only their fact is kept."""
     items = []
     skipped = 0
-    for position, fact in facts.items():
+    for entry, fact in readable:
         if fact.added_on < since:
             continue
         try:
-            items.append(normalize_entry(entries[position]))
+            items.append(normalize_entry(entry))
         except UNREADABLE_RECORD_ERRORS:
             skipped += 1
     return items, skipped

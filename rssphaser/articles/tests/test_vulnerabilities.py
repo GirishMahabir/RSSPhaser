@@ -271,3 +271,28 @@ def test_first_load_counts_every_entry_as_added():
     entries = [KevFact(f"CVE-2026-{number:04d}", ADDED, False) for number in range(3)]
     assert replace_kev_catalog(entries).added == 3
     assert replace_kev_catalog(entries).added == 0
+
+
+def test_a_fact_with_a_non_text_severity_or_identifier_is_skipped():
+    facts = [
+        SeverityFact(CVE, "nvd", None),
+        SeverityFact(123, "nvd", "high"),
+        SeverityFact(None, "github", "high"),
+    ]
+    assert record_severities(facts) == 0
+    assert not VulnerabilityInfo.objects.exists()
+
+
+@pytest.mark.parametrize("score", [Decimal("100"), Decimal("-1"), Decimal("NaN"), Decimal("Inf")])
+def test_an_out_of_range_score_is_dropped_but_the_severity_kept(score):
+    assert record_severities([SeverityFact(CVE, "nvd", "high", score)]) == 1
+    info = VulnerabilityInfo.objects.get(identifier=CVE)
+    assert info.nvd_severity == "high"
+    assert info.nvd_score is None
+
+
+def test_a_score_at_the_ends_of_the_range_is_kept():
+    record_severities([SeverityFact(CVE, "nvd", "low", Decimal("0"))])
+    assert VulnerabilityInfo.objects.get(identifier=CVE).nvd_score == Decimal("0")
+    record_severities([SeverityFact(CVE, "nvd", "critical", Decimal("10"))])
+    assert VulnerabilityInfo.objects.get(identifier=CVE).nvd_score == Decimal("10")

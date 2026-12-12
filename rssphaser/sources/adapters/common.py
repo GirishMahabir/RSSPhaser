@@ -1,4 +1,4 @@
-"""HTTP helpers shared by the adapters, so no adapter depends on another."""
+"""HTTP, text and record helpers shared by the adapters, so no adapter depends on another."""
 
 from datetime import timedelta
 from html import escape

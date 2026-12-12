@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 from django import forms
 
-from rssphaser.articles.models import SEVERITIES  # noqa: F401 (re-exported for adapters)
 from rssphaser.core.hashing import sha256_hex
 from rssphaser.sources.http import SafeHttpClient
 
