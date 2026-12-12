@@ -82,14 +82,13 @@ def test_items_older_than_the_window_ignored(workspace, subscription):
 
 
 def test_the_page_shows_the_chip_with_a_plural(logged_in, workspace, subscription):
-    first = add_item(workspace, subscription, "a", identifiers=[CVE])
+    add_item(workspace, subscription, "a", identifiers=[CVE])
     add_item(workspace, other_subscription(workspace), "b", identifiers=[CVE])
     body = logged_in.get(reverse("inbox", kwargs={"slug": workspace.slug})).content.decode()
     assert "Also reported by 1 source" in body
     add_item(workspace, other_subscription(workspace, key="c"), "c", identifiers=[CVE])
     body = logged_in.get(reverse("inbox", kwargs={"slug": workspace.slug})).content.decode()
     assert "Also reported by 2 sources" in body
-    assert first.pk
 
 
 def test_htmx_row_keeps_the_related_chip(logged_in, workspace, subscription):

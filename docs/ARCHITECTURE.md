@@ -148,8 +148,9 @@ Rules of the design:
 ## The polling pipeline
 
 1. **Scheduler tick** (`sources/scheduler.py`, `Runner.tick`), every 30 seconds: renew the lease;
-   if this process holds it, list the sources that are due (enabled subscription, `next_poll_at`
-   reached, adapter not switched off, not already in flight) and give each to a thread pool of
+   if this process holds it, list the sources that are due (enabled subscription or an
+   instance-wide kind (KEV), `next_poll_at` reached, adapter not switched off, not already in
+   flight) and give each to a thread pool of
    `FETCH_WORKERS` threads (default 5).
 2. **Poll one source** (`sources/pipeline.py`, `poll_source`):
    - ask the source's adapter to fetch (outside any database transaction), with the safe HTTP

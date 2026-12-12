@@ -21,8 +21,10 @@ def _saved_flag(workspace, collections_enabled: bool):
 
 
 def items_for(workspace, user, *, collections_enabled: bool) -> QuerySet[InboxItem]:
-    """The workspace's items with this user's `is_read` and `is_dismissed` marks, no others', and
-    `is_saved`: whether a collection of the workspace holds the article."""
+    """The workspace's items with this user's `is_read` and `is_dismissed` marks, no others',
+    `is_saved` (whether a collection of the workspace holds the article) and `shown_score`: the
+    score plus the article's signal bonus, the one number the pages show and the priority order
+    sorts by."""
     marks = InboxMark.objects.filter(user=user, item=OuterRef("pk"))
     return (
         InboxItem.objects.filter(workspace=workspace)
@@ -31,6 +33,7 @@ def items_for(workspace, user, *, collections_enabled: bool) -> QuerySet[InboxIt
             is_read=Exists(marks.filter(read_at__isnull=False)),
             is_dismissed=Exists(marks.filter(dismissed_at__isnull=False)),
             is_saved=_saved_flag(workspace, collections_enabled),
+            shown_score=F("score") + F("article__signal_bonus"),
         )
     )
 
@@ -47,8 +50,7 @@ def newest_first(items: QuerySet[InboxItem]) -> QuerySet[InboxItem]:
 
 def by_priority(items: QuerySet[InboxItem]) -> QuerySet[InboxItem]:
     """Highest score plus signal bonus first (a KEV article leads), newest first among equals."""
-    ranked = items.annotate(priority=F("score") + F("article__signal_bonus"))
-    return ranked.order_by("-priority", *_newest_first_order())
+    return items.order_by("-shown_score", *_newest_first_order())
 
 
 def with_signals(items: list[InboxItem]) -> list[InboxItem]:

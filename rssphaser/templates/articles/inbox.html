@@ -6,7 +6,11 @@
 <div class="page-head">
   <p class="eyebrow">{{ workspace.name }}</p>
   <h1>{% translate "Inbox" %} {% if unread_count %}<span class="badge accent">{% blocktranslate count count=unread_count %}{{ count }} new{% plural %}{{ count }} new{% endblocktranslate %}</span>{% endif %}</h1>
+  {% if by_priority %}
+  <p>{% translate "Articles that match your wordlists, highest priority first." %}</p>
+  {% else %}
   <p>{% translate "Articles that match your wordlists, newest first." %}</p>
+  {% endif %}
 </div>
 <form class="filters" role="search" aria-label="{% translate 'Filter the inbox' %}" method="get" action="{% url 'inbox' slug=workspace.slug %}">
   <label class="field wide" for="{{ form.q.id_for_label }}"><span class="eyebrow">{{ form.q.label }}</span>{{ form.q }}</label>

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
 from rssphaser.articles.models import SEVERITIES, Article, VulnerabilityInfo
 from rssphaser.articles.vulnerabilities import facts_for
@@ -17,6 +18,12 @@ KEV_BONUS = 10
 SEVERITY_BONUS = {"critical": 5, "high": 3, "medium": 1, "low": 0}
 REFRESH_WINDOW = timedelta(days=90)  # the inbox retention default
 REFRESH_BATCH = 1000
+SEVERITY_LABELS = {
+    "critical": _("Critical"),
+    "high": _("High"),
+    "medium": _("Medium"),
+    "low": _("Low"),
+}
 
 
 @dataclass(frozen=True)
@@ -25,6 +32,15 @@ class Signals:
     ransomware: bool = False
     kev_added_on: date | None = None
     severity: str = ""
+
+    @property
+    def severity_label(self) -> str:
+        """The translated name of the severity, empty when there is none."""
+        return SEVERITY_LABELS.get(self.severity, "")
+
+    @property
+    def has_badges(self) -> bool:
+        return self.actively_exploited or bool(self.severity)
 
 
 def signals_for(identifiers: Iterable[str], facts: dict[str, VulnerabilityInfo]) -> Signals:

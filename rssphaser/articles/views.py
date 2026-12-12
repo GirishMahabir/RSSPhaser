@@ -80,7 +80,8 @@ def _list_context(request, workspace) -> dict:
         workspace, request.user, collections_enabled=_collections_enabled()
     )
     items = services.filter_items(visible, workspace, form.cleaned_data)
-    if form.cleaned_data.get("order") == ORDER_PRIORITY:
+    by_priority = form.cleaned_data.get("order") == ORDER_PRIORITY
+    if by_priority:
         items = services.by_priority(items)
     page = Paginator(items, PAGE_SIZE).get_page(request.GET.get("page"))
     page.object_list = _decorate(list(page.object_list), workspace)
@@ -89,6 +90,7 @@ def _list_context(request, workspace) -> dict:
     return {
         "workspace": workspace,
         "form": form,
+        "by_priority": by_priority,
         "page": page,
         "unread_count": services.unread_count(workspace, request.user),
         "filter_query": query.urlencode(),

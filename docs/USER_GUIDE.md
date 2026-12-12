@@ -89,8 +89,10 @@ yet**, when it was last polled and how many new items it brought.
     the catalog is a short list of vulnerabilities worth reading. An administrator must switch
     this type on; it is off by default.
   - **NVD CVE API**: an optional severity filter. An item per CVE modified since the last poll
-    (the first poll looks back 7 days), with its severity, CVSS score and affected products in the text. It carries many CVEs,
-    so keep your wordlists or the severity filter tight. An administrator must switch this type on; it is off by default.
+    (the first poll looks back 7 days), with its severity, CVSS score and affected products in
+    the text. The filter uses the CVSS 3 rating, so it leaves out CVEs rated only with CVSS 4.0
+    or 2. It carries many CVEs, so keep your wordlists or the severity filter tight. An
+    administrator must switch this type on; it is off by default.
 - Subscribing does not contact the address. The scheduler polls the source soon after, and the
   first poll also files the matching articles the source already had (the "backfill").
 - Addresses that point at private or internal networks are refused, and addresses with a user

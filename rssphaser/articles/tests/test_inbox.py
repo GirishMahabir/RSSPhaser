@@ -332,6 +332,41 @@ def test_score_shown_includes_the_bonus(logged_in, workspace, subscription):
     assert '<span class="score">12</span>' in body
 
 
+def test_badges_sit_in_their_own_labelled_list_before_the_matched_terms(
+    logged_in, workspace, subscription
+):
+    add_facts("CVE-2026-1111", nvd_severity="high")
+    add_item(workspace, subscription, "x", identifiers=["CVE-2026-1111"], matched_terms=["term"])
+    body = logged_in.get(inbox_url(workspace)).content.decode()
+    signals_list = body.index('aria-label="Signals"')
+    terms_list = body.index('aria-label="Matched terms"')
+    assert signals_list < body.index(">High</li>") < terms_list < body.index(">term</li>")
+
+
+def test_an_item_without_signals_has_no_signals_list(logged_in, workspace, subscription):
+    add_item(workspace, subscription, "x")
+    body = logged_in.get(inbox_url(workspace)).content.decode()
+    assert 'aria-label="Signals"' not in body
+
+
+def test_preview_shows_the_shown_score_and_the_badges(logged_in, workspace, subscription):
+    add_facts("CVE-2026-1111", nvd_severity="critical")
+    item = add_item(
+        workspace, subscription, "x", score=2, signal_bonus=5, identifiers=["CVE-2026-1111"]
+    )
+    response = logged_in.get(item_url("inbox_preview", workspace, item), **HTMX)
+    body = response.content.decode()
+    assert "score 7" in body
+    assert ">Critical</li>" in body
+
+
+def test_the_subtitle_follows_the_chosen_order(logged_in, workspace):
+    newest = logged_in.get(inbox_url(workspace)).content.decode()
+    priority = logged_in.get(inbox_url(workspace, order="priority")).content.decode()
+    assert "wordlists, newest first." in newest
+    assert "wordlists, highest priority first." in priority
+
+
 def test_priority_order_puts_kev_first_then_newest(logged_in, workspace, subscription):
     old = add_item(workspace, subscription, "old", score=1, signal_bonus=10)
     new = add_item(workspace, subscription, "new", score=1, published_at=NOW + timedelta(hours=1))

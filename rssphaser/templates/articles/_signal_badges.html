@@ -1,4 +1,10 @@
 {% load i18n %}
-{# The exploitation and severity badges of an item; `signals` is set by articles.services.with_signals. #}
-{% if signals.actively_exploited %}<li class="badge kev" title="{% translate 'In the CISA KEV catalog' %}">{% translate "Actively exploited" %} (KEV)</li>{% endif %}
-{% if signals.severity %}<li class="badge severity-{{ signals.severity }}">{% if signals.severity == "critical" %}{% translate "Critical" %}{% elif signals.severity == "high" %}{% translate "High" %}{% elif signals.severity == "medium" %}{% translate "Medium" %}{% else %}{% translate "Low" %}{% endif %}</li>{% endif %}
+{# The exploitation and severity badges of an item, as list items; `signals` is set by articles.services.with_signals. #}
+{% if signals.actively_exploited %}
+<li class="badge kev" title="{% translate 'In the CISA KEV catalog' %}">
+  {% translate "Actively exploited" %} (KEV)
+</li>
+{% endif %}
+{% if signals.severity %}
+<li class="badge severity-{{ signals.severity }}">{{ signals.severity_label }}</li>
+{% endif %}
