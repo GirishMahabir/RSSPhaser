@@ -14,3 +14,9 @@ class FeedLinkForm(forms.Form):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["workspace"].queryset = user_workspaces(user)
+
+
+class CollectionFeedLinkForm(forms.Form):
+    """A new feed link to one collection: only a label, the collection is the page's own."""
+
+    label = FeedLinkForm.base_fields["label"]

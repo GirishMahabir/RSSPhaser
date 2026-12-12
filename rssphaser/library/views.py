@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from rssphaser.accounts.permissions import workspace_role_or_404
@@ -59,6 +60,7 @@ def collection_new(request, slug):
 
 
 @login_required
+@never_cache  # a feed address may be shown on it, once
 def collection_detail(request, slug, pk):
     workspace, access = load_collection(request, slug, pk)
     return render_detail(request, workspace, access)

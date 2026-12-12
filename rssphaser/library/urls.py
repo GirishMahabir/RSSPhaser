@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_items, views_rules, views_sharing
+from . import views, views_feeds, views_items, views_rules, views_sharing
 
 urlpatterns = [
     path("", views.collection_list, name="collection_list"),
@@ -15,6 +15,12 @@ urlpatterns = [
     path("<int:pk>/share/new/", views_sharing.share_new, name="share_new"),
     path("<int:pk>/share/<int:share_pk>/role/", views_sharing.share_role, name="share_role"),
     path("<int:pk>/share/<int:share_pk>/delete/", views_sharing.share_delete, name="share_delete"),
+    path("<int:pk>/feeds/new/", views_feeds.collection_feed_new, name="collection_feed_new"),
+    path(
+        "<int:pk>/feeds/<int:link_pk>/revoke/",
+        views_feeds.collection_feed_revoke,
+        name="collection_feed_revoke",
+    ),
     path("<int:pk>/transfer/", views_sharing.collection_transfer, name="collection_transfer"),
     path("<int:pk>/items/add-link/", views_items.collection_add_link, name="collection_add_link"),
     path("<int:pk>/items/<int:item_pk>/note/", views_items.item_note, name="item_note"),

@@ -6,6 +6,8 @@ from django.urls import reverse
 
 from rssphaser.accounts.models import Workspace
 from rssphaser.accounts.permissions import member_workspace_or_404
+from rssphaser.feeds import services as feeds_services
+from rssphaser.feeds.forms import CollectionFeedLinkForm
 from rssphaser.library import autosave, items, services
 from rssphaser.library.forms import (
     AddLinkForm,
@@ -93,6 +95,19 @@ def _share_context(access) -> dict:
     }
 
 
+def _feeds_context(request, access) -> dict:
+    """The feed links section is the owner's. A link created just before is shown once, then
+    forgotten."""
+    if not access.is_owner:
+        return {}
+    links = access.collection.feed_links.select_related("user").order_by("-created_at", "-pk")
+    return {
+        "feed_links": links,
+        "feed_form": CollectionFeedLinkForm(),
+        "new_feed_url": request.session.pop(feeds_services.NEW_URL_SESSION_KEY, ""),
+    }
+
+
 def render_detail(request, workspace, access, **extra):
     """The collection page; `extra` replaces a default, e.g. a form that holds errors."""
     collection = access.collection
@@ -106,6 +121,7 @@ def render_detail(request, workspace, access, **extra):
         **_items_context(request, access),
         **_rules_context(access),
         **_share_context(access),
+        **_feeds_context(request, access),
         **extra,
     }
     context.setdefault(

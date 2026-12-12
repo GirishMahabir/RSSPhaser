@@ -1,0 +1,55 @@
+{% load i18n %}
+<section id="feeds" aria-labelledby="feeds-h">
+  <h2 id="feeds-h" class="h2-small">{% translate "Feed links" %}</h2>
+  {% if new_feed_url %}
+  <div class="panel">
+    <div class="panel-head"><h3 class="h3-small">{% translate "Your new feed link" %}</h3></div>
+    <p class="subscribe"><code>{{ new_feed_url }}</code></p>
+    <p class="hint">{% translate "Copy it now. For your safety it is not shown again; make a new link if you lose it." %}</p>
+  </div>
+  {% endif %}
+  <div class="panel">
+    <p class="hint">{% translate "Anyone with this address can read this collection's titles, links and client notes. Comments are never included." %}</p>
+    {% if feed_links %}
+    <table>
+      <thead><tr>
+        <th scope="col">{% translate "Label" %}</th>
+        <th scope="col">{% translate "Created by" %}</th>
+        <th scope="col">{% translate "Created" %}</th>
+        <th scope="col">{% translate "Last used" %}</th>
+        <th scope="col"><span class="sr">{% translate "Actions" %}</span></th>
+      </tr></thead>
+      <tbody>
+        {% for link in feed_links %}
+        <tr>
+          <td>{{ link.label }}{% if link.revoked_at %} <span class="badge off">{% translate "Revoked" %}</span>{% endif %}</td>
+          <td>{{ link.user.display_name|default:link.user.username }}</td>
+          <td>{{ link.created_at|date:"SHORT_DATE_FORMAT" }}</td>
+          <td>{% if link.last_used_at %}{{ link.last_used_at|date:"SHORT_DATE_FORMAT" }}{% else %}{% translate "Never" %}{% endif %}</td>
+          <td class="row-actions">
+            {% if not link.revoked_at %}
+            <form method="post" action="{% url 'collection_feed_revoke' slug=workspace.slug pk=collection.pk link_pk=link.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="link-danger">{% translate "Revoke" %}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">{% translate "No feed links for this collection yet." %}</p>
+    {% endif %}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3 class="h3-small">{% translate "Create a feed link" %}</h3></div>
+    <form method="post" action="{% url 'collection_feed_new' slug=workspace.slug pk=collection.pk %}" class="form-grid">
+      {% csrf_token %}
+      {% for field in feed_form %}
+      {% include "includes/_field.html" %}
+      {% endfor %}
+      <div><button type="submit">{% translate "Create link" %}</button></div>
+    </form>
+  </div>
+</section>

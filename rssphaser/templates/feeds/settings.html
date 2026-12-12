@@ -20,6 +20,7 @@
     <thead><tr>
       <th scope="col">{% translate "Label" %}</th>
       <th scope="col">{% translate "Workspace" %}</th>
+      <th scope="col">{% translate "Shows" %}</th>
       <th scope="col">{% translate "Created" %}</th>
       <th scope="col">{% translate "Last used" %}</th>
       <th scope="col"><span class="sr">{% translate "Actions" %}</span></th>
@@ -29,6 +30,7 @@
       <tr>
         <td>{{ link.label }}{% if link.revoked_at %} <span class="badge off">{% translate "Revoked" %}</span>{% endif %}</td>
         <td>{{ link.workspace.name }}{% if not link.is_member %} <span class="badge off">{% translate "No longer a member" %}</span>{% endif %}</td>
+        <td>{% if link.collection %}{% blocktranslate with name=link.collection.name %}Collection: {{ name }}{% endblocktranslate %}{% else %}{% translate "Inbox" %}{% endif %}</td>
         <td>{{ link.created_at|date:"SHORT_DATE_FORMAT" }}</td>
         <td>{% if link.last_used_at %}{{ link.last_used_at|date:"SHORT_DATE_FORMAT" }}{% else %}{% translate "Never" %}{% endif %}</td>
         <td class="row-actions">
@@ -41,7 +43,7 @@
         </td>
       </tr>
       {% empty %}
-      <tr><td colspan="5" class="empty">{% translate "No feed links yet. Create one below." %}</td></tr>
+      <tr><td colspan="6" class="empty">{% translate "No feed links yet. Create one below." %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
