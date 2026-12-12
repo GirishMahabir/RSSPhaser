@@ -8,7 +8,11 @@
     {{ preview_item.subscription.label|default:"-" }}<span class="sep">.</span>{% translate "score" %} {{ preview_item.shown_score }}
   </p>
   {% if preview_item.signals.kev_added_on %}
-  <p class="meta">{% blocktranslate with date=preview_item.signals.kev_added_on|date:"DATE_FORMAT" %}Added to the CISA KEV catalog on {{ date }}{% endblocktranslate %}</p>
+  <p class="meta">
+    {% blocktranslate trimmed with date=preview_item.signals.kev_added_on|date:"DATE_FORMAT" %}
+      Added to the CISA KEV catalog on {{ date }}
+    {% endblocktranslate %}
+  </p>
   {% endif %}
   {% if preview_item.signals.ransomware %}<p class="meta">{% translate "Known ransomware campaign use" %}</p>{% endif %}
   {% if preview_item.signals.has_badges %}
@@ -26,7 +30,11 @@
     <h3 id="related-heading" class="eyebrow">{% translate "Also reported by" %}</h3>
     <ul class="related-list">
       {% for related in related_items %}
-      <li><a href="{% url 'inbox_preview' slug=workspace.slug pk=related.pk %}" hx-get="{% url 'inbox_preview' slug=workspace.slug pk=related.pk %}" hx-target="#preview" hx-swap="innerHTML">{{ related.article.title }}</a> <span class="meta">{{ related.subscription.label|default:"-" }}</span></li>
+      {% url 'inbox_preview' slug=workspace.slug pk=related.pk as related_url %}
+      <li>
+        <a href="{{ related_url }}" hx-get="{{ related_url }}" hx-target="#preview" hx-swap="innerHTML">{{ related.article.title }}</a>
+        <span class="meta">{{ related.subscription.label|default:"-" }}</span>
+      </li>
       {% endfor %}
     </ul>
   </section>

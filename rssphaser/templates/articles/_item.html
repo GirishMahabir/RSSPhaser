@@ -23,7 +23,11 @@
       {% include "articles/_signal_badges.html" with signals=item.signals %}
       {% if item.related %}
       <li class="chip related">
-        {% blocktranslate count count=item.related.source_count %}Also reported by {{ count }} source{% plural %}Also reported by {{ count }} sources{% endblocktranslate %}
+        {% blocktranslate trimmed count count=item.related.source_count %}
+          Also reported by {{ count }} source
+        {% plural %}
+          Also reported by {{ count }} sources
+        {% endblocktranslate %}
       </li>
       {% endif %}
       {% if item.is_saved %}
