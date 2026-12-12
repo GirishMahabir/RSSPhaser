@@ -15,7 +15,7 @@ from django_htmx.http import HttpResponseClientRedirect
 
 from rssphaser.core.throttle import DIGEST_TEST, throttled
 from rssphaser.core.view_helpers import report_invalid, report_refused
-from rssphaser.digests import runs, schedule
+from rssphaser.digests import message, runs
 from rssphaser.digests.forms import ApproveForm, IntroForm, TokenForm
 from rssphaser.digests.models import DigestRun
 from rssphaser.digests.permissions import digest_or_404, run_item_or_404, run_or_404
@@ -63,10 +63,6 @@ def _to_review(slug, run_pk, section=""):
     return redirect(f"{address}#{section}" if section else address)
 
 
-def _period(run: DigestRun) -> str:
-    return schedule.period_label(run.window_start, run.window_end, run.digest.time_zone)
-
-
 @login_required
 def digest_runs(request, slug, pk):
     workspace = load_workspace(request, slug)
@@ -90,7 +86,7 @@ def run_review(request, slug, run_pk):
         "workspace": workspace,
         "run": run,
         "digest": run.digest,
-        "period": _period(run),
+        "period": message.run_period(run),
         "nav_section": NAV_SECTION,
     }
     if run.status != DigestRun.Status.DRAFT:
@@ -111,7 +107,7 @@ def run_preview_body(request, slug, run_pk):
         runs.ordered_items(run),
         intro=run.intro,
         subject=run.subject,
-        period=_period(run),
+        period=message.run_period(run),
     )
 
 
@@ -127,7 +123,7 @@ def run_test_send(request, slug, run_pk):
         runs.ordered_items(run),
         intro=run.intro,
         subject=run.subject,
-        period=_period(run),
+        period=message.run_period(run),
     )
     return _to_review(slug, run_pk)
 

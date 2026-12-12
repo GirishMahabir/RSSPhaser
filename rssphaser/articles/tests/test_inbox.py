@@ -5,10 +5,10 @@ from django.urls import reverse
 
 from rssphaser.accounts.models import User, WorkspaceMember
 from rssphaser.articles.models import InboxMark, VulnerabilityInfo
-from rssphaser.articles.tests.helpers import NOW, add_item
+from rssphaser.articles.tests.helpers import NOW, add_item, other_subscription
 from rssphaser.core.models import InstanceSettings
 from rssphaser.filtering.models import KeywordList
-from rssphaser.sources.models import Source, Subscription
+from rssphaser.sources.models import Subscription
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
 
@@ -54,26 +54,21 @@ def test_inbox_needs_login_and_membership(client, workspace):
 
 
 def test_inbox_hides_other_workspaces_items(logged_in, user, workspace, subscription):
-    other = User.objects.create_user("bob")
-    other_source = Source.objects.create(kind="rss", config={}, fetch_key="c" * 64)
-    other_subscription = Subscription.objects.create(
-        workspace=other.personal_workspace, source=other_source, label="Theirs"
-    )
-    add_item(other.personal_workspace, other_subscription, "secret")
+    other = User.objects.create_user("bob").personal_workspace
+    add_item(other, other_subscription(other, label="Theirs", key="c"), "secret")
     mine = add_item(workspace, subscription, "mine")
     assert shown_ids(logged_in.get(inbox_url(workspace))) == [mine.pk]
 
 
 def test_filter_by_source_and_ignores_other_workspaces_source(logged_in, workspace, subscription):
-    other_source = Source.objects.create(kind="rss", config={}, fetch_key="d" * 64)
-    other = Subscription.objects.create(workspace=workspace, source=other_source, label="Other")
+    other = other_subscription(workspace, label="Other", key="d")
     first = add_item(workspace, subscription, "first")
     add_item(workspace, other, "second")
     response = logged_in.get(inbox_url(workspace, source=subscription.pk))
     assert shown_ids(response) == [first.pk]
     foreign = Subscription.objects.create(
         workspace=User.objects.create_user("eve").personal_workspace,
-        source=other_source,
+        source=other.source,
         label="Foreign",
     )
     response = logged_in.get(inbox_url(workspace, source=foreign.pk))
@@ -85,8 +80,7 @@ def test_filter_by_wordlist_uses_the_subscriptions_it_is_attached_to(
     logged_in, workspace, subscription
 ):
     wordlist = KeywordList.objects.create(workspace=workspace, name="Linux")
-    other_source = Source.objects.create(kind="rss", config={}, fetch_key="d" * 64)
-    other = Subscription.objects.create(workspace=workspace, source=other_source, label="Other")
+    other = other_subscription(workspace, label="Other", key="d")
     subscription.keyword_lists.add(wordlist)
     attached = add_item(workspace, subscription, "attached")
     add_item(workspace, other, "unattached")
@@ -154,12 +148,8 @@ def test_item_actions_answer_htmx_with_the_item_and_others_by_redirect(
 
 
 def test_item_actions_need_post_and_the_right_workspace(logged_in, workspace, subscription):
-    other = User.objects.create_user("bob")
-    other_source = Source.objects.create(kind="rss", config={}, fetch_key="e" * 64)
-    other_subscription = Subscription.objects.create(
-        workspace=other.personal_workspace, source=other_source, label="Theirs"
-    )
-    foreign = add_item(other.personal_workspace, other_subscription, "foreign")
+    other = User.objects.create_user("bob").personal_workspace
+    foreign = add_item(other, other_subscription(other, label="Theirs", key="e"), "foreign")
     assert logged_in.get(item_url("inbox_read", workspace, foreign)).status_code == 405
     assert logged_in.post(item_url("inbox_read", workspace, foreign)).status_code == 404
     assert logged_in.get(item_url("inbox_preview", workspace, foreign)).status_code == 404
@@ -167,12 +157,8 @@ def test_item_actions_need_post_and_the_right_workspace(logged_in, workspace, su
 
 
 def test_bulk_actions_apply_only_to_this_workspaces_items(logged_in, user, workspace, subscription):
-    other = User.objects.create_user("bob")
-    other_source = Source.objects.create(kind="rss", config={}, fetch_key="e" * 64)
-    other_subscription = Subscription.objects.create(
-        workspace=other.personal_workspace, source=other_source, label="Theirs"
-    )
-    foreign = add_item(other.personal_workspace, other_subscription, "foreign")
+    other = User.objects.create_user("bob").personal_workspace
+    foreign = add_item(other, other_subscription(other, label="Theirs", key="e"), "foreign")
     first = add_item(workspace, subscription, "first")
     second = add_item(workspace, subscription, "second")
     url = reverse("inbox_bulk", kwargs={"slug": workspace.slug})

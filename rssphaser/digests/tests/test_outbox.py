@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from django.core import mail
 
-from rssphaser.accounts.models import User
 from rssphaser.core.models import InstanceSettings
 from rssphaser.digests import message, outbox
 from rssphaser.digests.models import (
@@ -19,11 +18,6 @@ pytestmark = pytest.mark.usefixtures("digests_on")
 
 NOW = datetime(2026, 3, 1, 8, tzinfo=UTC)
 Status = OutboundEmail.Status
-
-
-@pytest.fixture
-def workspace(db):
-    return User.objects.create_user("alice", email="alice@example.test").personal_workspace
 
 
 @pytest.fixture

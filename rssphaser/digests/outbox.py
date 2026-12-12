@@ -14,7 +14,6 @@ from django.utils import timezone
 from rssphaser.core.models import InstanceSettings
 from rssphaser.digests import message, unsubscribe
 from rssphaser.digests.models import DigestRun, OutboundEmail
-from rssphaser.digests.schedule import period_label
 
 logger = logging.getLogger(__name__)
 
@@ -122,15 +121,14 @@ def _refusal(email: OutboundEmail) -> str:
 
 def _build(email: OutboundEmail) -> message.Message:
     run = email.run
-    digest = run.digest
     return message.build(
-        digest,
+        run.digest,
         run.items.order_by("position"),
         intro=run.intro,
         subject=run.subject,
         recipient_name=email.recipient.contact.name,
         unsubscribe_url=unsubscribe.url_for(email.recipient),
-        period=period_label(run.window_start, run.window_end, digest.time_zone),
+        period=message.run_period(run),
     )
 
 

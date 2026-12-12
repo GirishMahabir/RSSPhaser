@@ -72,9 +72,9 @@ def bonus_for(signals: Signals) -> int:
 
 def bonuses_for[K: Hashable](identifier_lists: dict[K, list[str]]) -> dict[K, int]:
     """The bonus of each key, reading the facts of all identifiers in one go."""
-    every_identifier = {
-        identifier for identifiers in identifier_lists.values() for identifier in identifiers
-    }
+    every_identifier = set()
+    for identifiers in identifier_lists.values():
+        every_identifier.update(identifiers)
     facts = facts_for(every_identifier)
     return {
         key: bonus_for(signals_for(identifiers, facts))

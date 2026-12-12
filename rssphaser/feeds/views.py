@@ -1,6 +1,5 @@
 from datetime import datetime
 
-from django.conf import settings
 from django.db.models import Count, Max, Q
 from django.http import Http404, HttpResponse
 from django.utils.cache import get_conditional_response
@@ -9,6 +8,7 @@ from django.views.decorators.http import require_safe
 
 from rssphaser.articles.models import InboxItem
 from rssphaser.core.hashing import sha256_hex
+from rssphaser.core.mail import absolute_url
 from rssphaser.core.models import InstanceSettings
 from rssphaser.feeds import services
 from rssphaser.feeds.builder import build_collection_rss, build_rss
@@ -75,7 +75,7 @@ def _feed_response(request, state, render):
 
 def _inbox_response(request, workspace, title):
     def render():
-        return build_rss(workspace, base_url=_base_url(), title=title)
+        return build_rss(workspace, base_url=absolute_url(""), title=title)
 
     return _feed_response(request, _inbox_state(workspace), render)
 
@@ -84,13 +84,9 @@ def _collection_response(request, collection):
     title = f"{LINK_FEED_TITLE}: {collection.name}"
 
     def render():
-        return build_collection_rss(collection, base_url=_base_url(), title=title)
+        return build_collection_rss(collection, base_url=absolute_url(""), title=title)
 
     return _feed_response(request, _collection_state(collection), render)
-
-
-def _base_url() -> str:
-    return settings.PUBLIC_BASE_URL.rstrip("/")
 
 
 @require_safe

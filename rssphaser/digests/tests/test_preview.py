@@ -1,18 +1,12 @@
-from datetime import datetime
-
 import pytest
 from django.core import mail
 from django.urls import reverse
 
 from rssphaser.accounts.models import User
-from rssphaser.articles.models import Article
 from rssphaser.core.audit import AuditAction
 from rssphaser.core.models import AuditEntry
 from rssphaser.core.throttle import DIGEST_TEST
-from rssphaser.digests import services
-from rssphaser.digests.models import Contact
-from rssphaser.library.models import Collection, SavedArticle
-from rssphaser.sources.models import Source
+from rssphaser.digests.tests.helpers import make_review_digest
 
 pytestmark = pytest.mark.usefixtures("digests_on")
 
@@ -23,35 +17,8 @@ def owner(db):
 
 
 @pytest.fixture
-def workspace(owner):
-    return owner.personal_workspace
-
-
-@pytest.fixture
 def digest(workspace):
-    collection = Collection.objects.create(workspace=workspace, name="Reading")
-    contact = Contact.objects.create(workspace=workspace, name="Reader", email="r@example.test")
-    source = Source.objects.create(kind="rss", config={}, fetch_key="a" * 64)
-    article = Article.objects.create(
-        source=source, dedup_id="one", title="A story", content_hash="b" * 64
-    )
-    SavedArticle.objects.create(collection=collection, article=article)
-    return services.save_digest(
-        workspace,
-        name="Weekly",
-        collections=[collection],
-        recipients=[contact],
-        schedule="manual",
-        send_time=datetime(2026, 1, 1, 8).time(),
-        weekday=0,
-        day_of_month=1,
-        time_zone="UTC",
-        mode="review",
-        subject="Hello {contact_name}",
-        intro="",
-        include_summaries=False,
-        reply_to=None,
-    )
+    return make_review_digest(workspace, titles=["A story"], subject="Hello {contact_name}")
 
 
 def url(name, digest):

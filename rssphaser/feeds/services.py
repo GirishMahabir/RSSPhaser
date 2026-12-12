@@ -1,7 +1,6 @@
 import secrets
 from datetime import timedelta
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import F
 from django.urls import reverse
@@ -10,6 +9,7 @@ from django.utils import timezone
 from rssphaser.accounts.models import WorkspaceMember
 from rssphaser.core.audit import AuditAction, record
 from rssphaser.core.hashing import sha256_hex
+from rssphaser.core.mail import absolute_url
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.quotas import check_room
 from rssphaser.feeds.models import FeedLink
@@ -26,8 +26,7 @@ def hash_token(token: str) -> str:
 
 def feed_url(token: str) -> str:
     """The public address a reader subscribes to for ``token``."""
-    base = settings.PUBLIC_BASE_URL.rstrip("/")
-    return base + reverse("feed_rss", kwargs={"token": token})
+    return absolute_url(reverse("feed_rss", kwargs={"token": token}))
 
 
 def _new_token_link(user, workspace, label: str, **scope_fields) -> tuple[FeedLink, str]:
@@ -160,10 +159,7 @@ def revoke_collection_links(sender, collection, **_signal) -> None:
 def _record_use(link: FeedLink) -> None:
     """Touch ``last_used_at`` at most once per hour, so feed polling does not write each time."""
     now = timezone.now()
-    used_recently = link.last_used_at is not None and now - link.last_used_at < (
-        LAST_USED_UPDATE_INTERVAL
-    )
-    if used_recently:
+    if link.last_used_at is not None and now - link.last_used_at < LAST_USED_UPDATE_INTERVAL:
         return
     FeedLink.objects.filter(pk=link.pk).update(last_used_at=now)
     link.last_used_at = now

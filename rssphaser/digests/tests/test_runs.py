@@ -22,16 +22,6 @@ DAY = timedelta(days=1)
 
 
 @pytest.fixture
-def owner(db):
-    return User.objects.create_user("alice", email="alice@example.test")
-
-
-@pytest.fixture
-def workspace(owner):
-    return owner.personal_workspace
-
-
-@pytest.fixture
 def collection(workspace):
     return Collection.objects.create(workspace=workspace, name="Reading")
 

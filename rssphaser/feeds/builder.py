@@ -51,9 +51,13 @@ def _add_item(feed: InboxRssFeed, item: InboxItem) -> None:
     )
 
 
+def _new_feed(base_url: str, title: str) -> InboxRssFeed:
+    return InboxRssFeed(title=title, link=base_url, description=FEED_DESCRIPTION, language="en")
+
+
 def build_rss(workspace, *, base_url: str, title: str) -> bytes:
     """The RSS document for ``workspace``'s newest inbox items."""
-    feed = InboxRssFeed(title=title, link=base_url, description=FEED_DESCRIPTION, language="en")
+    feed = _new_feed(base_url, title)
     for item in newest_inbox_items(workspace):
         _add_item(feed, item)
     return feed.writeString("utf-8").encode("utf-8")
@@ -82,7 +86,7 @@ def _add_saved_item(feed: InboxRssFeed, saved: SavedArticle) -> None:
 
 def build_collection_rss(collection, *, base_url: str, title: str) -> bytes:
     """The RSS document for ``collection``'s live items."""
-    feed = InboxRssFeed(title=title, link=base_url, description=FEED_DESCRIPTION, language="en")
+    feed = _new_feed(base_url, title)
     for saved in live_saved_articles(collection):
         _add_saved_item(feed, saved)
     return feed.writeString("utf-8").encode("utf-8")

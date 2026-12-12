@@ -45,6 +45,11 @@ def preview_period(digest: Digest, now: datetime) -> str:
     return period_label(digest.cursor, now, digest.time_zone)
 
 
+def run_period(run) -> str:
+    """The period a run covers, as the email and the review page name it."""
+    return period_label(run.window_start, run.window_end, run.digest.time_zone)
+
+
 def fill_placeholders(text: str, values: dict[str, str]) -> str:
     """Replace the three known placeholders in one pass. Any other brace stays as typed, and a
     value that looks like a placeholder is not replaced again."""

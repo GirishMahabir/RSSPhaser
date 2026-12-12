@@ -18,11 +18,6 @@ NOW = datetime(2100, 1, 1, tzinfo=UTC)
 
 
 @pytest.fixture
-def owner(db):
-    return User.objects.create_user("alice", email="alice@example.test")
-
-
-@pytest.fixture
 def workspace(owner):
     workspace = owner.personal_workspace
     workspace.brand_name = "Acme Reports"

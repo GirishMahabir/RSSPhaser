@@ -38,7 +38,7 @@ def facts_for(identifiers: Iterable[str]) -> dict[str, VulnerabilityInfo]:
 def record_severities(facts: list[SeverityFact]) -> int:
     """Store severities, each in its own origin's columns. Returns the number of rows changed."""
     by_origin = _usable_facts_by_origin(facts)
-    identifiers = {identifier for origin_facts in by_origin.values() for identifier in origin_facts}
+    identifiers = set().union(*by_origin.values())
     changed_ids = set()
     with transaction.atomic():
         infos = _existing_or_created(identifiers)

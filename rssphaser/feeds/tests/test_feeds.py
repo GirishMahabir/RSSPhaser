@@ -1,74 +1,21 @@
 import logging
 from datetime import timedelta
-from xml.etree import ElementTree
 
 import pytest
-from django.utils import timezone
 
 from rssphaser.accounts.models import User
-from rssphaser.articles.models import Article, InboxItem
+from rssphaser.articles.tests.helpers import NOW, create_item
 from rssphaser.core.logging import JsonFormatter
 from rssphaser.core.models import InstanceSettings
 from rssphaser.feeds import services
 from rssphaser.feeds.models import FeedLink
-from rssphaser.sources.models import Source, Subscription
-
-NOW = timezone.now()
-
-
-@pytest.fixture
-def user(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def workspace(user):
-    return user.personal_workspace
-
-
-@pytest.fixture
-def source(db):
-    return Source.objects.create(kind="rss", config={}, fetch_key="a" * 64)
+from rssphaser.feeds.tests.helpers import feed_url, item_guids, parse_feed, parse_items
+from rssphaser.sources.models import Subscription
 
 
 @pytest.fixture
 def subscription(workspace, source):
     return Subscription.objects.create(workspace=workspace, source=source, label="Vendor news")
-
-
-def add_item(
-    workspace, source, name, *, subscription=None, published_at=None, matched_at=None, **fields
-):
-    article = Article.objects.create(
-        source=source,
-        dedup_id=name,
-        title=fields.pop("title", name),
-        content_hash="b" * 64,
-        published_at=published_at,
-        **fields,
-    )
-    return InboxItem.objects.create(
-        workspace=workspace,
-        article=article,
-        subscription=subscription,
-        matched_at=matched_at or NOW,
-    )
-
-
-def feed_url(token):
-    return f"/f/{token}/rss.xml"
-
-
-def parse_feed(response):
-    return ElementTree.fromstring(response.content)  # noqa: S314 - the feed is our own output
-
-
-def parse_items(response):
-    return parse_feed(response).findall("./channel/item")
-
-
-def item_guids(response):
-    return [item.findtext("guid") for item in parse_items(response)]
 
 
 def test_token_stored_only_as_hash(user, workspace):
@@ -107,15 +54,17 @@ def test_unknown_token_is_404(client, db):
 
 def test_feed_lists_own_workspace_only(client, user, workspace, source):
     other = User.objects.create_user("bob").personal_workspace
-    add_item(workspace, source, "mine")
-    add_item(other, source, "theirs")
+    create_item(workspace, source, "mine")
+    create_item(other, source, "theirs")
     _link, token = services.create_feed_link(user, workspace, "Slack")
     assert item_guids(client.get(feed_url(token))) == ["mine"]
 
 
 def test_feed_caps_200_newest_first(client, user, workspace, source):
     for number in range(205):
-        add_item(workspace, source, f"item-{number}", published_at=NOW - timedelta(minutes=number))
+        create_item(
+            workspace, source, f"item-{number}", published_at=NOW - timedelta(minutes=number)
+        )
     _link, token = services.create_feed_link(user, workspace, "Slack")
     guids = item_guids(client.get(feed_url(token)))
     assert len(guids) == 200
@@ -123,9 +72,9 @@ def test_feed_caps_200_newest_first(client, user, workspace, source):
 
 
 def test_undated_items_sort_last(client, user, workspace, source):
-    add_item(workspace, source, "undated", matched_at=NOW + timedelta(days=1))
-    add_item(workspace, source, "old", published_at=NOW - timedelta(days=30))
-    add_item(workspace, source, "new", published_at=NOW - timedelta(days=1))
+    create_item(workspace, source, "undated", matched_at=NOW + timedelta(days=1))
+    create_item(workspace, source, "old", published_at=NOW - timedelta(days=30))
+    create_item(workspace, source, "new", published_at=NOW - timedelta(days=1))
     _link, token = services.create_feed_link(user, workspace, "Slack")
     assert item_guids(client.get(feed_url(token))) == ["new", "old", "undated"]
 
@@ -133,13 +82,13 @@ def test_undated_items_sort_last(client, user, workspace, source):
 def test_items_of_one_poll_sort_newest_row_first(client, user, workspace, source):
     """Items matched together share their times; the newest row comes first on every database."""
     for name in ("first", "second", "third"):
-        add_item(workspace, source, name, published_at=NOW, matched_at=NOW)
+        create_item(workspace, source, name, published_at=NOW, matched_at=NOW)
     _link, token = services.create_feed_link(user, workspace, "Slack")
     assert item_guids(client.get(feed_url(token))) == ["third", "second", "first"]
 
 
 def test_guid_is_dedup_id(client, user, workspace, source, subscription):
-    add_item(
+    create_item(
         workspace, source, "abc123", subscription=subscription, author="Eve", html="<p>Body</p>"
     )
     _link, token = services.create_feed_link(user, workspace, "Slack")
@@ -152,9 +101,9 @@ def test_guid_is_dedup_id(client, user, workspace, source, subscription):
 
 
 def test_item_without_link_has_no_link_element(client, user, workspace, source):
-    add_item(workspace, source, "plain", link="")
-    add_item(workspace, source, "unsafe", link="javascript:alert(1)")
-    add_item(workspace, source, "linked", link="https://example.org/a")
+    create_item(workspace, source, "plain", link="")
+    create_item(workspace, source, "unsafe", link="javascript:alert(1)")
+    create_item(workspace, source, "linked", link="https://example.org/a")
     _link, token = services.create_feed_link(user, workspace, "Slack")
     items = {item.findtext("guid"): item for item in parse_items(client.get(feed_url(token)))}
     assert items["plain"].find("link") is None
@@ -163,7 +112,7 @@ def test_item_without_link_has_no_link_element(client, user, workspace, source):
 
 
 def test_etag_304(client, user, workspace, source):
-    add_item(workspace, source, "one")
+    create_item(workspace, source, "one")
     _link, token = services.create_feed_link(user, workspace, "Slack")
     first = client.get(feed_url(token))
     etag = first["ETag"]
@@ -175,16 +124,16 @@ def test_etag_304(client, user, workspace, source):
 
 
 def test_etag_changes_after_new_match(client, user, workspace, source):
-    add_item(workspace, source, "one")
+    create_item(workspace, source, "one")
     _link, token = services.create_feed_link(user, workspace, "Slack")
     before = client.get(feed_url(token))["ETag"]
-    add_item(workspace, source, "two", matched_at=NOW + timedelta(minutes=1))
+    create_item(workspace, source, "two", matched_at=NOW + timedelta(minutes=1))
     after = client.get(feed_url(token), HTTP_IF_NONE_MATCH=before)
     assert after.status_code == 200 and after["ETag"] != before
 
 
 def test_legacy_feed_serves_legacy_user(client, user, workspace, source):
-    add_item(workspace, source, "legacy-item")
+    create_item(workspace, source, "legacy-item")
     settings_row = InstanceSettings.get()
     settings_row.legacy_feed_user = user
     settings_row.save()
@@ -196,7 +145,7 @@ def test_legacy_feed_serves_legacy_user(client, user, workspace, source):
 
 
 def test_legacy_feed_404_when_its_user_is_inactive(client, user, workspace, source):
-    add_item(workspace, source, "legacy-item")
+    create_item(workspace, source, "legacy-item")
     settings_row = InstanceSettings.get()
     settings_row.legacy_feed_user = user
     settings_row.save()

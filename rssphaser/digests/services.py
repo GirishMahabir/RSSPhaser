@@ -34,7 +34,7 @@ def unsubscribed_contact_ids(digest: Digest | None) -> set[int]:
 def _active_recipient_count(digest: Digest | None, recipients: list[Contact]) -> int:
     """Contacts that would receive mail: an unsubscribed one never does, so it takes no room."""
     unsubscribed = unsubscribed_contact_ids(digest)
-    return len([contact for contact in recipients if contact.pk not in unsubscribed])
+    return sum(1 for contact in recipients if contact.pk not in unsubscribed)
 
 
 def _validate(workspace, digest, name, collections, recipients) -> None:

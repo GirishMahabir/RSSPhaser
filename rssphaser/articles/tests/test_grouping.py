@@ -9,16 +9,10 @@ from rssphaser.articles.grouping import (
     grouping_keys,
     related_items,
 )
-from rssphaser.articles.tests.helpers import NOW, add_item
-from rssphaser.sources.models import Source, Subscription
+from rssphaser.articles.tests.helpers import NOW, add_item, other_subscription
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
 CVE = "CVE-2026-1111"
-
-
-def other_subscription(workspace, label="Blog", key="b"):
-    source = Source.objects.create(kind="rss", config={}, fetch_key=key * 64)
-    return Subscription.objects.create(workspace=workspace, source=source, label=label)
 
 
 def related_of(workspace, item):

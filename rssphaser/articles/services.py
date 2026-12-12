@@ -63,7 +63,10 @@ def with_signals(items: list[InboxItem]) -> list[InboxItem]:
 
 
 def _page_identifiers(items: list[InboxItem]) -> set[str]:
-    return {identifier for item in items for identifier in item.article.identifiers}
+    identifiers = set()
+    for item in items:
+        identifiers.update(item.article.identifiers)
+    return identifiers
 
 
 def visible_items(workspace, user, *, collections_enabled: bool) -> QuerySet[InboxItem]:
@@ -120,12 +123,9 @@ def undo_dismiss(user, workspace, item_ids) -> None:
 
 def _update_marks(user, workspace, item_ids, **fields) -> None:
     """Set ``fields`` on the user's marks of those items of the workspace, creating the marks."""
-    ids = list(
-        InboxItem.objects.filter(workspace=workspace, pk__in=item_ids).values_list("pk", flat=True)
-    )
-    marked = set(
-        InboxMark.objects.filter(user=user, item_id__in=ids).values_list("item_id", flat=True)
-    )
-    new_marks = [InboxMark(user=user, item_id=pk) for pk in ids if pk not in marked]
-    InboxMark.objects.bulk_create(new_marks, ignore_conflicts=True)
+    items = InboxItem.objects.filter(workspace=workspace, pk__in=item_ids)
+    ids = list(items.values_list("pk", flat=True))
+    # A mark that exists already is skipped by the unique (user, item) constraint.
+    marks = [InboxMark(user=user, item_id=pk) for pk in ids]
+    InboxMark.objects.bulk_create(marks, ignore_conflicts=True)
     InboxMark.objects.filter(user=user, item_id__in=ids).update(**fields)

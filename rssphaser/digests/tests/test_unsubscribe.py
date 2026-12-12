@@ -7,7 +7,6 @@ from django.core import signing
 from django.test import Client
 from django.urls import resolve
 
-from rssphaser.accounts.models import User
 from rssphaser.articles.models import Article
 from rssphaser.core.models import InstanceSettings
 from rssphaser.digests import runs, services, unsubscribe
@@ -18,11 +17,6 @@ from rssphaser.sources.models import Source
 pytestmark = pytest.mark.usefixtures("digests_on")
 
 T0 = datetime(2026, 3, 1, 8, tzinfo=UTC)
-
-
-@pytest.fixture
-def owner(db):
-    return User.objects.create_user("alice", email="alice@example.test")
 
 
 @pytest.fixture

@@ -10,10 +10,9 @@ from rssphaser.core.logging import JsonFormatter
 from rssphaser.core.models import AuditEntry, InstanceSettings
 from rssphaser.feeds import services
 from rssphaser.feeds.models import FeedLink
-from rssphaser.feeds.tests.test_feeds import feed_url, item_guids, parse_items
+from rssphaser.feeds.tests.helpers import feed_url, item_guids, parse_items
 from rssphaser.library import items, sharing
 from rssphaser.library.models import Collection
-from rssphaser.sources.models import Source
 
 
 @pytest.fixture(autouse=True)
@@ -22,23 +21,8 @@ def collections_on(db):
 
 
 @pytest.fixture
-def user(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def workspace(user):
-    return user.personal_workspace
-
-
-@pytest.fixture
 def collection(workspace):
     return Collection.objects.create(workspace=workspace, name="Reading")
-
-
-@pytest.fixture
-def source(db):
-    return Source.objects.create(kind="rss", config={}, fetch_key="a" * 64)
 
 
 @pytest.fixture

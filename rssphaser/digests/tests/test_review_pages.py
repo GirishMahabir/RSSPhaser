@@ -12,6 +12,7 @@ from rssphaser.core.audit import AuditAction
 from rssphaser.core.models import AuditEntry, InstanceSettings
 from rssphaser.digests import notify, runs, services
 from rssphaser.digests.models import Contact, DigestRun, OutboundEmail
+from rssphaser.digests.tests.helpers import make_review_digest
 from rssphaser.library.models import Collection, SavedArticle
 from rssphaser.sources.models import Source
 
@@ -22,41 +23,8 @@ NOW = datetime(2030, 3, 8, 8, tzinfo=UTC)
 
 
 @pytest.fixture
-def owner(db):
-    return User.objects.create_user("alice", email="alice@example.test")
-
-
-@pytest.fixture
-def workspace(owner):
-    return owner.personal_workspace
-
-
-@pytest.fixture
 def digest(workspace):
-    collection = Collection.objects.create(workspace=workspace, name="Reading")
-    contact = Contact.objects.create(workspace=workspace, name="Reader", email="r@example.test")
-    source = Source.objects.create(kind="rss", config={}, fetch_key="a" * 64)
-    for title in ("One", "Two", "Three"):
-        article = Article.objects.create(
-            source=source, dedup_id=title, title=title, content_hash="b" * 64
-        )
-        SavedArticle.objects.create(collection=collection, article=article)
-    return services.save_digest(
-        workspace,
-        name="Weekly",
-        collections=[collection],
-        recipients=[contact],
-        schedule="manual",
-        send_time=datetime(2026, 1, 1, 8).time(),
-        weekday=0,
-        day_of_month=1,
-        time_zone="UTC",
-        mode="review",
-        subject="News",
-        intro="",
-        include_summaries=False,
-        reply_to=None,
-    )
+    return make_review_digest(workspace, titles=["One", "Two", "Three"], subject="News")
 
 
 @pytest.fixture

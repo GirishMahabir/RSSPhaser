@@ -9,11 +9,6 @@ URL = "/settings/feeds/"
 
 
 @pytest.fixture
-def user(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
 def logged_in(client, user):
     client.force_login(user)
     return client

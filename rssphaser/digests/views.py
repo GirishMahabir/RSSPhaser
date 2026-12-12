@@ -90,8 +90,8 @@ def digest_toggle(request, slug, pk):
     except ValidationError as error:  # nothing to send
         report_refused(request, error)
     else:
-        message = _("Digest turned on.") if digest.enabled else _("Digest turned off.")
-        messages.success(request, message)
+        text = _("Digest turned on.") if digest.enabled else _("Digest turned off.")
+        messages.success(request, text)
     return redirect("digest_list", slug=slug)
 
 
@@ -107,6 +107,17 @@ def digest_delete(request, slug, pk):
         return redirect("digest_list", slug=slug)
     context = {"workspace": workspace, "digest": digest, "nav_section": NAV_SECTION}
     return render(request, "digests/confirm_delete.html", context)
+
+
+def _preview_content(digest) -> dict:
+    """What the live preview and the test send both build their email from."""
+    now = timezone.now()
+    return {
+        "items": message.preview_items(digest, now),
+        "intro": digest.intro,
+        "subject": digest.subject,
+        "period": message.preview_period(digest, now),
+    }
 
 
 @login_required
@@ -129,14 +140,7 @@ def digest_preview_body(request, slug, pk):
     """The email as it would be built from the articles saved so far."""
     workspace = load_workspace(request, slug)
     digest = digest_or_404(workspace, pk)
-    now = timezone.now()
-    return preview_body(
-        digest,
-        message.preview_items(digest, now),
-        intro=digest.intro,
-        subject=digest.subject,
-        period=message.preview_period(digest, now),
-    )
+    return preview_body(digest, **_preview_content(digest))
 
 
 @login_required
@@ -146,14 +150,5 @@ def digest_test_send(request, slug, pk):
     """Email the preview to the signed-in user only: never to recipients, never via the outbox."""
     workspace = load_workspace(request, slug)
     digest = digest_or_404(workspace, pk)
-    now = timezone.now()
-    send_test_and_report(
-        request,
-        workspace,
-        digest,
-        message.preview_items(digest, now),
-        intro=digest.intro,
-        subject=digest.subject,
-        period=message.preview_period(digest, now),
-    )
+    send_test_and_report(request, workspace, digest, **_preview_content(digest))
     return redirect("digest_edit", slug=slug, pk=pk)
