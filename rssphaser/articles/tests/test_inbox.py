@@ -2,61 +2,15 @@ from datetime import timedelta
 
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 
 from rssphaser.accounts.models import User, WorkspaceMember
-from rssphaser.articles.models import Article, InboxItem, InboxMark, VulnerabilityInfo
+from rssphaser.articles.models import InboxMark, VulnerabilityInfo
+from rssphaser.articles.tests.helpers import NOW, add_item
 from rssphaser.core.models import InstanceSettings
 from rssphaser.filtering.models import KeywordList
 from rssphaser.sources.models import Source, Subscription
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
-NOW = timezone.now()
-
-
-@pytest.fixture
-def user(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def workspace(user):
-    return user.personal_workspace
-
-
-@pytest.fixture
-def logged_in(client, user):
-    client.force_login(user)
-    return client
-
-
-@pytest.fixture
-def subscription(workspace):
-    source = Source.objects.create(kind="rss", config={}, fetch_key="a" * 64)
-    return Subscription.objects.create(workspace=workspace, source=source, label="Wire")
-
-
-def add_item(workspace, subscription, name, **fields):
-    published_at = fields.pop("published_at", NOW)
-    matched_at = fields.pop("matched_at", NOW)
-    matched_terms = fields.pop("matched_terms", ["term"])
-    score = fields.pop("score", 0)
-    article = Article.objects.create(
-        source=subscription.source,
-        dedup_id=name,
-        title=fields.pop("title", name),
-        content_hash="b" * 64,
-        published_at=published_at,
-        **fields,
-    )
-    return InboxItem.objects.create(
-        workspace=workspace,
-        article=article,
-        subscription=subscription,
-        matched_terms=matched_terms,
-        score=score,
-        matched_at=matched_at,
-    )
 
 
 def inbox_url(workspace, **query):
@@ -283,8 +237,9 @@ def test_inbox_page_has_a_constant_number_of_queries(
     logged_in.get(inbox_url(workspace))
     # One of these reads the instance's second-factor switch, two its collections switch (the
     # list's "Saved" marks and the navigation) and one records the session's activity (on every
-    # signed-in request), and one reads the badge facts of the whole page.
-    with django_assert_max_num_queries(14):
+    # signed-in request), and one reads the badge facts of the whole page
+    # and one the page's recent items for the "also reported by" grouping.
+    with django_assert_max_num_queries(15):
         assert logged_in.get(inbox_url(workspace)).status_code == 200
 
 
@@ -301,9 +256,9 @@ def test_inbox_page_has_a_constant_number_of_queries_with_digests_on(
             identifiers=["CVE-2026-0001"],
         )
     logged_in.get(inbox_url(workspace))
-    # The 14 above, plus 2 for the collections switch being on, 1 for the owner/admin rule of
+    # The 15 above, plus 2 for the collections switch being on, 1 for the owner/admin rule of
     # the Digests entry and 2 for the navigation badges (drafts waiting, failing sources).
-    with django_assert_max_num_queries(19):
+    with django_assert_max_num_queries(20):
         assert logged_in.get(inbox_url(workspace)).status_code == 200
 
 

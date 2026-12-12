@@ -13,6 +13,16 @@
     {% include "articles/_signal_badges.html" with signals=preview_item.signals %}
     {% for term in preview_item.matched_terms %}<li class="chip">{{ term }}</li>{% endfor %}
   </ul>
+  {% if related_items %}
+  <section aria-labelledby="related-heading">
+    <h3 id="related-heading" class="eyebrow">{% translate "Also reported by" %}</h3>
+    <ul class="related-list">
+      {% for related in related_items %}
+      <li><a href="{% url 'inbox_preview' slug=workspace.slug pk=related.pk %}" hx-get="{% url 'inbox_preview' slug=workspace.slug pk=related.pk %}" hx-target="#preview" hx-swap="innerHTML">{{ related.article.title }}</a> <span class="meta">{{ related.subscription.label|default:"-" }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
   {# `article.html` was sanitized with nh3 when the article was stored; this is the only place |safe is used. #}
   <div class="article-body">{{ preview_item.article.html|safe }}</div>
   {% if collections_enabled and save_targets %}

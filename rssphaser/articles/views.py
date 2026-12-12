@@ -12,7 +12,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.vary import vary_on_headers
 
 from rssphaser.accounts.permissions import member_workspace_or_404
-from rssphaser.articles import services
+from rssphaser.articles import grouping, services
 from rssphaser.articles.forms import ORDER_PRIORITY, InboxFilterForm
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.view_helpers import report_invalid
@@ -62,10 +62,15 @@ def _save_targets(user):
     return SimpleLazyObject(load)
 
 
-def _decorate(items: list) -> list:
-    """Add what the row and the preview show beyond the stored item. Every inbox render path
-    (page, htmx row, preview) calls this, so a row never differs between them."""
-    return services.with_signals(items)
+def _decorate(items: list, workspace) -> list:
+    """Add what the row and the preview show beyond the stored item: the badges and the other
+    sources that reported it. Every inbox render path (page, htmx row, preview) calls this, so a
+    row never differs between them."""
+    services.with_signals(items)
+    related = grouping.related_items(workspace, items)
+    for item in items:
+        item.related = related.get(item.pk)
+    return items
 
 
 def _list_context(request, workspace) -> dict:
@@ -78,7 +83,7 @@ def _list_context(request, workspace) -> dict:
     if form.cleaned_data.get("order") == ORDER_PRIORITY:
         items = services.by_priority(items)
     page = Paginator(items, PAGE_SIZE).get_page(request.GET.get("page"))
-    page.object_list = _decorate(list(page.object_list))
+    page.object_list = _decorate(list(page.object_list), workspace)
     query = request.GET.copy()
     query.pop("page", None)
     return {
@@ -94,8 +99,10 @@ def _list_context(request, workspace) -> dict:
     }
 
 
-def _preview_context(item, user) -> dict:
+def _preview_context(item, user, workspace) -> dict:
+    related = grouping.related_list(workspace, item.related) if item.related else []
     return {
+        "related_items": related,
         "save_targets": _save_targets(user),
         "preview_item": item,
         "selected_pk": item.pk,
@@ -106,7 +113,7 @@ def _preview_context(item, user) -> dict:
 def _render_inbox(request, workspace, *, preview=None):
     context = _list_context(request, workspace)
     if preview is not None:
-        context.update(_preview_context(preview, request.user))
+        context.update(_preview_context(preview, request.user, workspace))
     return render(request, "articles/inbox.html", context)
 
 
@@ -135,9 +142,10 @@ def inbox_preview(request, slug, pk):
     workspace, item = _load_item(request, slug, pk)
     services.mark_read(request.user, workspace, [item.pk])
     item.is_read = True
-    _decorate([item])
+    _decorate([item], workspace)
     if request.htmx:
-        context = {**_preview_context(item, request.user), "workspace": workspace, "oob": True}
+        context = _preview_context(item, request.user, workspace)
+        context.update(workspace=workspace, oob=True)
         return render(request, "articles/_preview.html", context)
     return _render_inbox(request, workspace, preview=item)
 
@@ -150,7 +158,7 @@ def inbox_item_action(request, slug, pk, action):
     if not request.htmx:
         return _back_to_inbox(request, workspace)
     items = services.items_for(workspace, request.user, collections_enabled=_collections_enabled())
-    item = _decorate([items.get(pk=pk)])[0]
+    item = _decorate([items.get(pk=pk)], workspace)[0]
     context = {
         "workspace": workspace,
         "item": item,
