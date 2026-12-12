@@ -15,11 +15,7 @@
   {% csrf_token %}
   <div class="panel-head"><h2>{% translate "Settings" %}</h2></div>
   {% for error in settings_form.non_field_errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
-  <label class="field" for="{{ settings_form.label.id_for_label }}">
-    <span class="eyebrow">{{ settings_form.label.label }}</span>
-    {{ settings_form.label }}
-    {% for error in settings_form.label.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
-  </label>
+  {% include "includes/_field.html" with field=settings_form.label %}
   <label class="check" for="{{ settings_form.enabled.id_for_label }}">{{ settings_form.enabled }}<span>{% translate "Polling enabled" %}<small>{% translate "Off keeps the source but stops new articles from reaching your inbox." %}</small></span></label>
   <label class="check" for="{{ settings_form.use_general_list.id_for_label }}">{{ settings_form.use_general_list }}<span>{% translate "Also apply my general list" %}<small>{% translate "On by default. Off means only the lists attached below are used." %}</small></span></label>
   <label class="check" for="{{ settings_form.keep_all_items.id_for_label }}">{{ settings_form.keep_all_items }}<span>{% translate "Keep every item" %}<small>{% translate "Skips filtering, for catalogs such as a government vulnerability list. Off by default." %}</small></span></label>

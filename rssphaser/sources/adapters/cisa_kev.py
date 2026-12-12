@@ -7,22 +7,19 @@ from django import forms
 
 from rssphaser.sources.adapters.base import FetchResult, KevFact, NormalizedItem, SourceAdapter
 from rssphaser.sources.adapters.common import (
-    ERROR_STATUS_START,
     FIRST_POLL_LOOKBACK,
     NVD_DETAIL_URL,
     UNREADABLE_RECORD_ERRORS,
+    conditional_get,
     paragraphs_html,
     parse_json_body,
-    retry_after_seconds,
 )
 from rssphaser.sources.content import extract_identifiers, safe_link
-from rssphaser.sources.errors import FetchError
 from rssphaser.sources.http import SafeHttpClient
 
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 ITEM_WINDOW = timedelta(days=30)
 AUTHOR = "CISA KEV catalog"
-NOT_MODIFIED = 304
 NOT_A_CATALOG = "KEV sent a response that is not a catalog"
 
 
@@ -52,20 +49,9 @@ class CisaKevAdapter(SourceAdapter):
         return KEV_URL
 
     def fetch(self, source, http: SafeHttpClient) -> FetchResult:
-        try:
-            result = http.get(
-                KEV_URL, etag=source.etag or None, last_modified=source.last_modified or None
-            )
-        except FetchError as error:
-            return FetchResult("error", error=str(error))
-        if result.status == NOT_MODIFIED:
-            return FetchResult("not_modified")
-        if result.status >= ERROR_STATUS_START:
-            return FetchResult(
-                "error",
-                error=f"HTTP {result.status}",
-                retry_after_seconds=retry_after_seconds(result),
-            )
+        result = conditional_get(source, KEV_URL, http)
+        if isinstance(result, FetchResult):
+            return result
         entries = _catalog_entries(parse_json_body(result))
         if entries is None:
             return FetchResult("error", error=NOT_A_CATALOG)

@@ -9,25 +9,11 @@ from rssphaser.sources.adapters import get_adapter
 from rssphaser.sources.adapters.rss import RssAdapter, normalize_entry
 from rssphaser.sources.errors import FetchTimeoutError
 from rssphaser.sources.http import HttpResult
+from rssphaser.sources.tests.helpers import FakeHttp
 
 FIXTURES = Path(__file__).parent / "fixtures"
 GUID_HASH = "598b3f80a88e5f761a68204ed038b68ea44cf1cf85f9acce77562449b0aa80dc"
 LINK_TITLE_HASH = "a6b43909321a82c0530ba81d66550d0933e7d17414650a52981d684c3ba50f0f"
-
-
-class FakeHttp:
-    """Stands in for SafeHttpClient: returns one prepared result and records the request."""
-
-    def __init__(self, result=None, error=None):
-        self.result = result
-        self.error = error
-        self.calls = []
-
-    def get(self, url, *, etag=None, last_modified=None, headers=None):
-        self.calls.append({"url": url, "etag": etag, "last_modified": last_modified})
-        if self.error:
-            raise self.error
-        return self.result
 
 
 class FakeSource:
@@ -110,7 +96,12 @@ def test_fetch_sends_the_conditional_headers():
     http = FakeHttp(fixture_response("rss2.xml"))
     adapter.fetch(FakeSource(etag='"abc"', last_modified="yesterday"), http)
     assert http.calls == [
-        {"url": "https://example.org/feed.xml", "etag": '"abc"', "last_modified": "yesterday"}
+        {
+            "url": "https://example.org/feed.xml",
+            "etag": '"abc"',
+            "last_modified": "yesterday",
+            "headers": None,
+        }
     ]
 
 

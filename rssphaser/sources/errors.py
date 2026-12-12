@@ -24,6 +24,9 @@ if hasattr(socket, "EAI_NODATA"):  # glibc's answer for a name without addresses
 class FetchError(Exception):
     """Any failure to fetch. Messages name the host and the reason, never a body or a password."""
 
+    # How long the poller should wait before trying again, when the server said so.
+    retry_after_seconds: int | None = None
+
 
 class BlockedUrlError(FetchError):
     """The URL is not an http or https URL with a valid host and port."""

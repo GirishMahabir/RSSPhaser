@@ -20,11 +20,7 @@
     <input type="hidden" name="kind" value="{{ kind }}">
     {% for error in form.non_field_errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
     {% for field in form %}
-    <label class="field" for="{{ field.id_for_label }}">
-      <span class="eyebrow">{{ field.label }}</span>
-      {{ field }}
-      {% for error in field.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
-    </label>
+    {% include "includes/_field.html" %}
     {% endfor %}
     <div class="actions">
       <button type="submit" name="action" value="subscribe">{% translate "Subscribe" %}</button>

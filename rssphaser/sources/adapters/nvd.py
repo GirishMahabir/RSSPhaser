@@ -18,7 +18,10 @@ from rssphaser.sources.adapters.common import (
     ERROR_STATUS_START,
     FIRST_POLL_LOOKBACK,
     RATE_LIMIT_STATUSES,
+    SEVERITY_CHOICES,
     UNREADABLE_RECORD_ERRORS,
+    UpstreamError,
+    error_result,
     parse_json_body,
     retry_after_seconds,
 )
@@ -38,16 +41,6 @@ DELAY_WITH_KEY = 1.0
 NVD_REFUSAL_STATUSES = (*RATE_LIMIT_STATUSES, 503)
 RATE_LIMIT_WAIT_SECONDS = 600
 NOT_A_CVE_PAGE = "NVD sent a response that is not a CVE page"
-
-SEVERITY_CHOICES = [(value, value) for value in ("", "low", "medium", "high", "critical")]
-
-
-class NvdError(FetchError):
-    """NVD answered with something the adapter cannot use; carries an optional retry delay."""
-
-    def __init__(self, message: str, retry_after_seconds: int | None = None):
-        super().__init__(message)
-        self.retry_after_seconds = retry_after_seconds
 
 
 class RequestPacer:
@@ -132,12 +125,8 @@ class NvdAdapter(SourceAdapter):
             window_end, records, is_stable = self._read_window(
                 http, source.config, window_start, now
             )
-        except NvdError as error:
-            return FetchResult(
-                "error", error=str(error), retry_after_seconds=error.retry_after_seconds
-            )
         except FetchError as error:
-            return FetchResult("error", error=str(error))
+            return error_result(error)
         items, facts, skipped = _items_and_facts(records)
         # A window that shifted while paging is read again next poll; the pipeline deduplicates.
         next_start = window_end if is_stable else window_start
@@ -218,19 +207,19 @@ def _request_headers() -> dict:
     return {}
 
 
-def _error_for(result: HttpResult) -> NvdError:
+def _error_for(result: HttpResult) -> UpstreamError:
     """The error for a failed response; the message never carries request headers."""
     wait = retry_after_seconds(result)
     if result.status in NVD_REFUSAL_STATUSES:
         message = f"NVD rate limit or refusal (HTTP {result.status})"
-        return NvdError(message, wait or RATE_LIMIT_WAIT_SECONDS)
-    return NvdError(f"HTTP {result.status}", wait)
+        return UpstreamError(message, wait or RATE_LIMIT_WAIT_SECONDS)
+    return UpstreamError(f"HTTP {result.status}", wait)
 
 
 def _parse_page(result: HttpResult) -> Page:
     body = parse_json_body(result)
     if not _is_cve_page(body):
-        raise NvdError(NOT_A_CVE_PAGE)
+        raise UpstreamError(NOT_A_CVE_PAGE)
     return Page(body)
 
 

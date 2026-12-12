@@ -13,9 +13,8 @@ from django.utils.translation import gettext_lazy as _
 from rssphaser.core.hashing import sha256_hex
 from rssphaser.sources.adapters.base import FetchResult, NormalizedItem, SourceAdapter
 from rssphaser.sources.adapters.common import (
-    ERROR_STATUS_START,
     MAX_TEXT_LENGTH,
-    retry_after_seconds,
+    conditional_get,
 )
 from rssphaser.sources.content import (
     extract_identifiers,
@@ -24,11 +23,9 @@ from rssphaser.sources.content import (
     safe_link,
     sanitize_html,
 )
-from rssphaser.sources.errors import FetchError
 from rssphaser.sources.http import HttpResult, SafeHttpClient
 
 RSS_KIND = "rss"
-NOT_MODIFIED = 304
 
 
 class RssConfigForm(forms.Form):
@@ -65,22 +62,9 @@ class RssAdapter(SourceAdapter):
         return urlunsplit(parts._replace(query=""))
 
     def fetch(self, source, http: SafeHttpClient) -> FetchResult:
-        try:
-            result = http.get(
-                source.config["url"],
-                etag=source.etag or None,
-                last_modified=source.last_modified or None,
-            )
-        except FetchError as error:
-            return FetchResult("error", error=str(error))
-        if result.status == NOT_MODIFIED:
-            return FetchResult("not_modified")
-        if result.status >= ERROR_STATUS_START:
-            return FetchResult(
-                "error",
-                error=f"HTTP {result.status}",
-                retry_after_seconds=retry_after_seconds(result),
-            )
+        result = conditional_get(source, source.config["url"], http)
+        if isinstance(result, FetchResult):
+            return result
         return _parse_feed(result)
 
 

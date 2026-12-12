@@ -21,7 +21,10 @@ from rssphaser.sources.adapters.common import (
     ERROR_STATUS_START,
     FIRST_POLL_LOOKBACK,
     RATE_LIMIT_STATUSES,
+    SEVERITY_CHOICES,
     UNREADABLE_RECORD_ERRORS,
+    UpstreamError,
+    error_result,
     paragraphs_html,
     parse_json_body,
     retry_after_seconds,
@@ -38,19 +41,10 @@ MIN_RATE_LIMIT_WAIT_SECONDS = 60
 AUTHOR = "GitHub Advisory Database"
 
 TYPE_CHOICES = [("reviewed", "reviewed"), ("malware", "malware"), ("unreviewed", "unreviewed")]
-SEVERITY_CHOICES = [(value, value) for value in ("", "low", "medium", "high", "critical")]
 ECOSYSTEMS = (
     "actions composer erlang go maven npm nuget other pip pub rubygems rust swift"
 ).split()
 ECOSYSTEM_CHOICES = [("", "")] + [(value, value) for value in ECOSYSTEMS]
-
-
-class GitHubError(FetchError):
-    """GitHub answered with something the adapter cannot use; carries an optional retry delay."""
-
-    def __init__(self, message: str, retry_after_seconds: int | None = None):
-        super().__init__(message)
-        self.retry_after_seconds = retry_after_seconds
 
 
 class GitHubAdvisoriesConfigForm(forms.Form):
@@ -99,12 +93,8 @@ class GitHubAdvisoriesAdapter(SourceAdapter):
         updated_since = _updated_since(source.cursor, now)
         try:
             advisories = self._new_advisories(http, source.config, updated_since, now)
-        except GitHubError as error:
-            return FetchResult(
-                "error", error=str(error), retry_after_seconds=error.retry_after_seconds
-            )
         except FetchError as error:
-            return FetchResult("error", error=str(error))
+            return error_result(error)
         newest = _newest_update(updated_since, advisories)
         items, skipped = _readable_items(advisories)
         state = {"updated_since": newest.isoformat()}
@@ -140,7 +130,7 @@ class GitHubAdvisoriesAdapter(SourceAdapter):
             raise _error_for(result, now)
         advisories = parse_json_body(result)
         if not isinstance(advisories, list):
-            raise GitHubError("GitHub sent a response that is not a list of advisories")
+            raise UpstreamError("GitHub sent a response that is not a list of advisories")
         return advisories, _next_page_url(result.headers.get("link", ""))
 
 
@@ -242,17 +232,17 @@ def _next_page_url(link_header: str) -> str | None:
 def _checked_next_url(url: str) -> str:
     """The next page address, refused unless it is on the API host: the token goes with it."""
     if not url.startswith(API_ROOT):
-        raise GitHubError("GitHub sent a next-page link to another address")
+        raise UpstreamError("GitHub sent a next-page link to another address")
     return url
 
 
-def _error_for(result: HttpResult, now: datetime) -> GitHubError:
+def _error_for(result: HttpResult, now: datetime) -> UpstreamError:
     """The error for a failed response; a spent rate limit says when to come back."""
     is_rate_limited = result.status in RATE_LIMIT_STATUSES
     is_spent = result.headers.get("x-ratelimit-remaining") == "0"
     if is_rate_limited and is_spent:
-        return GitHubError("GitHub rate limit reached", _seconds_until_reset(result, now))
-    return GitHubError(f"HTTP {result.status}", retry_after_seconds(result))
+        return UpstreamError("GitHub rate limit reached", _seconds_until_reset(result, now))
+    return UpstreamError(f"HTTP {result.status}", retry_after_seconds(result))
 
 
 def _seconds_until_reset(result: HttpResult, now: datetime) -> int:
