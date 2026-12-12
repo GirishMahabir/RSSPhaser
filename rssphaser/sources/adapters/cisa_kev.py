@@ -10,6 +10,7 @@ from rssphaser.sources.adapters.common import (
     ERROR_STATUS_START,
     FIRST_POLL_LOOKBACK,
     NVD_DETAIL_URL,
+    UNREADABLE_RECORD_ERRORS,
     paragraphs_html,
     parse_json_body,
     retry_after_seconds,
@@ -23,7 +24,6 @@ ITEM_WINDOW = timedelta(days=30)
 AUTHOR = "CISA KEV catalog"
 NOT_MODIFIED = 304
 NOT_A_CATALOG = "KEV sent a response that is not a catalog"
-UNREADABLE = (KeyError, TypeError, ValueError, AttributeError)
 
 
 class CisaKevConfigForm(forms.Form):
@@ -104,7 +104,7 @@ def _items_since(cursor: dict, today: date) -> date:
     poll; never older than the item window, so a long-running source does not re-send years."""
     try:
         since = date.fromisoformat(cursor["since"])
-    except (KeyError, TypeError, ValueError):
+    except UNREADABLE_RECORD_ERRORS:
         since = today - FIRST_POLL_LOOKBACK
     return max(since, today - ITEM_WINDOW)
 
@@ -116,7 +116,7 @@ def _readable_facts(entries: list) -> tuple[dict[int, KevFact], int]:
     for position, entry in enumerate(entries):
         try:
             facts[position] = kev_fact(entry)
-        except UNREADABLE:
+        except UNREADABLE_RECORD_ERRORS:
             unreadable += 1
     return facts, unreadable
 
@@ -131,7 +131,7 @@ def _new_items(entries: list, facts: dict[int, KevFact], since: date) -> tuple[l
             continue
         try:
             items.append(normalize_entry(entries[position]))
-        except UNREADABLE:
+        except UNREADABLE_RECORD_ERRORS:
             skipped += 1
     return items, skipped
 

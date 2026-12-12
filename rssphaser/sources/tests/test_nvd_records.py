@@ -3,8 +3,14 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
 from rssphaser.sources.adapters.base import SeverityFact
-from rssphaser.sources.adapters.common import MAX_TEXT_LENGTH, NVD_DETAIL_URL
+from rssphaser.sources.adapters.common import (
+    MAX_TEXT_LENGTH,
+    NVD_DETAIL_URL,
+    UNREADABLE_RECORD_ERRORS,
+)
 from rssphaser.sources.adapters.nvd_records import (
     MAX_PRODUCTS,
     TITLE_DESCRIPTION_LENGTH,
@@ -132,6 +138,9 @@ def test_item_text_stays_within_the_text_limit():
     huge = {"lang": "en", "value": "word " * MAX_TEXT_LENGTH}
     item = normalize_cve({**load_cves("nvd_many_products.json")[0], "descriptions": [huge]})
     assert len(item.text) <= MAX_TEXT_LENGTH
+    assert "Affected: " in item.text
+    assert item.text.endswith(", … and 15 more")
+    assert "and 15 more" in item.html
 
 
 def test_rejected_cve_marked_withdrawn():
@@ -167,3 +176,53 @@ def test_severity_fact_from_the_rating():
 
 def test_severity_fact_none_when_unrated():
     assert severity_fact({**page_cve("CVE-2026-2001"), "metrics": {}}) is None
+
+
+def test_title_of_exactly_the_limit_is_not_cut():
+    exact = {"lang": "en", "value": "a" * TITLE_DESCRIPTION_LENGTH}
+    item = normalize_cve({**page_cve("CVE-2026-2001"), "descriptions": [exact]})
+    assert item.title == "CVE-2026-2001: " + "a" * TITLE_DESCRIPTION_LENGTH
+
+
+def test_title_cuts_a_single_long_word_at_the_limit():
+    word = {"lang": "en", "value": "a" * 500}
+    item = normalize_cve({**page_cve("CVE-2026-2001"), "descriptions": [word]})
+    assert item.title == "CVE-2026-2001: " + "a" * TITLE_DESCRIPTION_LENGTH + "…"
+
+
+def test_title_collapses_newlines_and_runs_of_spaces():
+    text = {"lang": "en", "value": "first line\n\nsecond   line"}
+    item = normalize_cve({**page_cve("CVE-2026-2001"), "descriptions": [text]})
+    assert item.title == "CVE-2026-2001: first line second line"
+
+
+def broken(**changes) -> dict:
+    return {**page_cve("CVE-2026-2001"), **changes}
+
+
+MALFORMED_RECORDS = {
+    "missing id": {key: value for key, value in broken().items() if key != "id"},
+    "none published": broken(published=None),
+    "unparsable published": broken(published="yesterday"),
+    "non-numeric score": broken(
+        metrics={"cvssMetricV31": [{"cvssData": {"baseScore": "high", "baseSeverity": "HIGH"}}]}
+    ),
+    "short cpe": broken(configurations=configuration({"criteria": "cpe:2.3:a"})),
+    "metric entry not a dict": broken(metrics={"cvssMetricV31": ["oops"]}),
+    "none descriptions": broken(descriptions=None),
+}
+
+
+@pytest.mark.parametrize("record", MALFORMED_RECORDS.values(), ids=MALFORMED_RECORDS.keys())
+def test_malformed_record_raises_only_unreadable_errors(record):
+    with pytest.raises(UNREADABLE_RECORD_ERRORS):
+        normalize_cve(record)
+
+
+SEVERITY_FACT_SHAPES = ["missing id", "non-numeric score", "metric entry not a dict"]
+
+
+@pytest.mark.parametrize("shape", SEVERITY_FACT_SHAPES)
+def test_severity_fact_of_a_malformed_record_raises_only_unreadable_errors(shape):
+    with pytest.raises(UNREADABLE_RECORD_ERRORS):
+        severity_fact(MALFORMED_RECORDS[shape])

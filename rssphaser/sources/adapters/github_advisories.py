@@ -21,6 +21,7 @@ from rssphaser.sources.adapters.common import (
     ERROR_STATUS_START,
     FIRST_POLL_LOOKBACK,
     RATE_LIMIT_STATUSES,
+    UNREADABLE_RECORD_ERRORS,
     paragraphs_html,
     parse_json_body,
     retry_after_seconds,
@@ -147,7 +148,7 @@ def _updated_since(cursor: dict, now: datetime) -> datetime:
     """The stored cursor, or seven days ago on the first poll (or when the cursor is unusable)."""
     try:
         return datetime.fromisoformat(cursor["updated_since"])
-    except (KeyError, TypeError, ValueError):
+    except UNREADABLE_RECORD_ERRORS:
         return now - FIRST_POLL_LOOKBACK
 
 
@@ -155,7 +156,7 @@ def _updated_at(advisory) -> datetime | None:
     """The advisory's update time, or None when it has no readable, time-zoned one."""
     try:
         updated_at = datetime.fromisoformat(advisory["updated_at"])
-    except (KeyError, TypeError, ValueError):
+    except UNREADABLE_RECORD_ERRORS:
         return None
     if updated_at.tzinfo is None:
         return None
@@ -180,7 +181,7 @@ def _readable_items(advisories: list) -> tuple[list[NormalizedItem], int]:
     for advisory in advisories:
         try:
             items.append(normalize_advisory(advisory))
-        except (KeyError, TypeError, ValueError, AttributeError):
+        except UNREADABLE_RECORD_ERRORS:
             skipped += 1
     return items, skipped
 
@@ -192,7 +193,7 @@ def _severity_facts(advisories: list) -> list[SeverityFact]:
     for advisory in advisories:
         try:
             facts.extend(_advisory_severity_facts(advisory))
-        except (KeyError, TypeError, ValueError, AttributeError):
+        except UNREADABLE_RECORD_ERRORS:
             continue
     return facts
 

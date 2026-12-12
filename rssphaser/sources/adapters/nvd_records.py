@@ -1,4 +1,8 @@
-"""Pure functions that turn NVD CVE records into items and severity facts. No HTTP here."""
+"""Pure functions that turn NVD CVE records into items and severity facts. No HTTP here.
+
+For a malformed record, ``normalize_cve`` and ``severity_fact`` raise only
+``UNREADABLE_RECORD_ERRORS``: the caller counts the record as skipped.
+"""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -22,7 +26,11 @@ METRIC_VERSIONS = {
 PRIMARY = "Primary"
 REJECTED_STATUS = "Rejected"  # unconfirmed until the live check (Task 11)
 AUTHOR = "National Vulnerability Database"
-ENGLISH = "en"  # descriptions[].lang value: unconfirmed until the live check (Task 11)
+# descriptions[].lang == "en" and descriptions[].value: unconfirmed until the live check (Task 11)
+ENGLISH = "en"
+# The description is capped so the severity and "Affected:" lines always fit in MAX_TEXT_LENGTH:
+# the severity line is under 100 characters, and 25 product names get the rest of the room.
+DESCRIPTION_LIMIT = MAX_TEXT_LENGTH - 10_000
 CPE_VENDOR_FIELD = 3
 CPE_PRODUCT_FIELD = 4
 
@@ -115,7 +123,7 @@ def english_description(descriptions: list) -> str:
 def normalize_cve(record: dict) -> NormalizedItem:
     """Turn one ``vulnerabilities[i]["cve"]`` record into the item every adapter produces."""
     cve_id = record["id"]
-    description = english_description(record.get("descriptions", []))[:MAX_TEXT_LENGTH]
+    description = english_description(record.get("descriptions", []))[:DESCRIPTION_LIMIT]
     rating = cvss_rating(record.get("metrics", {}))
     paragraphs = _paragraphs(description, rating, record.get("configurations", []))
     return NormalizedItem(
@@ -123,7 +131,7 @@ def normalize_cve(record: dict) -> NormalizedItem:
         title=_title(cve_id, description),
         link=safe_link(NVD_DETAIL_URL + cve_id),
         html=paragraphs_html(paragraphs),
-        text="\n".join(paragraphs)[:MAX_TEXT_LENGTH],
+        text="\n".join(paragraphs),
         author=AUTHOR,
         published=_utc(record["published"]),
         identifiers=extract_identifiers(cve_id),
@@ -132,15 +140,17 @@ def normalize_cve(record: dict) -> NormalizedItem:
 
 
 def _title(cve_id: str, description: str) -> str:
-    summary = _cut_on_a_word(description.strip(), TITLE_DESCRIPTION_LENGTH)
+    summary = _cut_on_a_word(" ".join(description.split()), TITLE_DESCRIPTION_LENGTH)
     return f"{cve_id}: {summary}" if summary else cve_id
 
 
 def _cut_on_a_word(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
-    cut = text[:limit].rsplit(maxsplit=1)[0] if " " in text[:limit] else text[:limit]
-    return cut.rstrip() + "…"
+    head = text[:limit]
+    if " " in head:
+        head = head.rsplit(" ", 1)[0]
+    return head + "…"
 
 
 def _utc(value: str) -> datetime:

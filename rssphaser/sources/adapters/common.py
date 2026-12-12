@@ -12,6 +12,15 @@ MAX_TEXT_LENGTH = 100_000
 FIRST_POLL_LOOKBACK = timedelta(days=7)
 RATE_LIMIT_STATUSES = (403, 429)
 NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/"
+# The errors a malformed upstream record can raise while being read.
+UNREADABLE_RECORD_ERRORS = (
+    KeyError,
+    IndexError,
+    TypeError,
+    ValueError,
+    AttributeError,
+    ArithmeticError,
+)
 
 
 def retry_after_seconds(result: HttpResult) -> int | None:
