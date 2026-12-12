@@ -2,28 +2,12 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from rssphaser.accounts.models import User, WorkspaceMember
-from rssphaser.articles.models import Article
+from rssphaser.accounts.models import User
 from rssphaser.core.models import InstanceSettings
-from rssphaser.library.models import AutoSaveRule, Collection, CollectionShare, SavedArticle
-from rssphaser.sources.models import Source
+from rssphaser.library.models import AutoSaveRule, Collection, CollectionShare
+from rssphaser.library.tests.helpers import join, save_article
 
 pytestmark = pytest.mark.usefixtures("collections_on")
-
-
-@pytest.fixture
-def owner(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def workspace(owner):
-    return owner.personal_workspace
-
-
-@pytest.fixture
-def collection(workspace):
-    return Collection.objects.create(workspace=workspace, name="Reading")
 
 
 def url(name, workspace, *args):
@@ -35,18 +19,8 @@ def sign_in(client, user):
     return client
 
 
-def join(workspace, user, role):
-    WorkspaceMember.objects.create(workspace=workspace, user=user, role=role)
-
-
 def share(collection, user, role):
     return CollectionShare.objects.create(collection=collection, user=user, role=role)
-
-
-def save_article(collection, key, **fields):
-    source = Source.objects.get_or_create(kind="rss", config={}, fetch_key="a" * 64)[0]
-    article = Article.objects.create(source=source, dedup_id=key, title=key, content_hash="b" * 64)
-    return SavedArticle.objects.create(collection=collection, article=article, **fields)
 
 
 def test_owner_creates_renames_and_deletes(client, owner, workspace):

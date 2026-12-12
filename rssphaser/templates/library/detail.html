@@ -11,7 +11,7 @@
   </p>
   {% if collection.description %}<p>{{ collection.description }}</p>{% endif %}
 </div>
-<ul class="tabs" aria-label="{% translate 'Collection sections' %}">
+<ul aria-label="{% translate 'Collection sections' %}">
   <li><a href="#items" aria-current="true">{% translate "Items" %}</a></li>
   {% if is_owner %}<li><a href="#share">{% translate "Share" %}</a></li>
   <li><a href="#rules">{% translate "Auto-save rules" %}</a></li>

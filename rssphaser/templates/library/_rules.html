@@ -1,6 +1,6 @@
 {% load i18n %}
 <section id="rules" aria-labelledby="rules-h">
-  <h2 id="rules-h" class="h2-small">{% translate "Auto-save rules" %}</h2>
+  <h2 id="rules-h">{% translate "Auto-save rules" %}</h2>
   <div class="panel">
     {% if rules %}
     <table>
@@ -44,7 +44,7 @@
     <p class="hint">{% translate "A rule saves each new matching article once. An article you removed is not saved again by a rule." %}</p>
   </div>
   <div class="panel">
-    <div class="panel-head"><h3 class="h3-small">{% translate "New rule" %}</h3></div>
+    <div class="panel-head"><h3>{% translate "New rule" %}</h3></div>
     <form method="post" action="{% url 'rule_new' slug=workspace.slug pk=collection.pk %}" class="form-grid">
       {% csrf_token %}
       {% for error in rule_form.non_field_errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}

@@ -1,7 +1,7 @@
 {% load i18n %}
 {# The items of a draft; the move and tick controls swap this whole section. #}
 <section id="items" aria-labelledby="items-h">
-  <h2 id="items-h" class="h2-small">{% translate "Articles" %}</h2>
+  <h2 id="items-h">{% translate "Articles" %}</h2>
   <p class="hint">{% translate "Unticked articles are left out of the email." %}</p>
   <ul class="items">
     {% for item in items %}

@@ -25,21 +25,6 @@ NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
-def user(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def workspace(user):
-    return user.personal_workspace
-
-
-@pytest.fixture
-def collection(workspace):
-    return Collection.objects.create(workspace=workspace, name="Reading")
-
-
-@pytest.fixture
 def subscription(workspace):
     return make_subscription(workspace, "a")
 
@@ -310,8 +295,8 @@ def test_delete_rule_keeps_saved_rows(workspace, collection, subscription):
 
 
 @pytest.fixture
-def owner_client(client, user):
-    client.force_login(user)
+def owner_client(client, owner):
+    client.force_login(owner)
     return client
 
 

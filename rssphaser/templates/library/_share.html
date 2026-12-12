@@ -1,6 +1,6 @@
 {% load i18n %}
 <section id="share" aria-labelledby="share-h">
-  <h2 id="share-h" class="h2-small">{% translate "Share" %}</h2>
+  <h2 id="share-h">{% translate "Share" %}</h2>
   <div class="panel">
     {% if shares %}
     <table>
@@ -38,7 +38,7 @@
     {% endif %}
   </div>
   <div class="panel">
-    <div class="panel-head"><h3 class="h3-small">{% translate "Share with someone" %}</h3></div>
+    <div class="panel-head"><h3>{% translate "Share with someone" %}</h3></div>
     <form method="post" action="{% url 'share_new' slug=workspace.slug pk=collection.pk %}" class="form-grid">
       {% csrf_token %}
       {% for field in share_form %}
@@ -49,7 +49,7 @@
   </div>
   {% if shares %}
   <div class="panel">
-    <div class="panel-head"><h3 class="h3-small">{% translate "Hand over ownership" %}</h3></div>
+    <div class="panel-head"><h3>{% translate "Hand over ownership" %}</h3></div>
     <p class="hint">{% translate "The new owner takes the collection into their personal workspace. You stay an editor, and your auto-save rules for it are deleted." %}</p>
     {% if digests %}
     <p class="hint">{% translate "These digests are turned off, and the collection is removed from them:" %}</p>

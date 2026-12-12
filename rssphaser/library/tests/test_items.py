@@ -16,21 +16,6 @@ pytestmark = pytest.mark.usefixtures("collections_on")
 
 
 @pytest.fixture
-def owner(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def workspace(owner):
-    return owner.personal_workspace
-
-
-@pytest.fixture
-def collection(workspace):
-    return Collection.objects.create(workspace=workspace, name="Reading")
-
-
-@pytest.fixture
 def source(db):
     return Source.objects.create(kind="rss", config={}, fetch_key="a" * 64)
 

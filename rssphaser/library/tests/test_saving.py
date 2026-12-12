@@ -15,21 +15,6 @@ pytestmark = pytest.mark.usefixtures("collections_on")
 
 
 @pytest.fixture
-def user(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def workspace(user):
-    return user.personal_workspace
-
-
-@pytest.fixture
-def collection(workspace):
-    return Collection.objects.create(workspace=workspace, name="Reading")
-
-
-@pytest.fixture
 def subscription(workspace):
     source = Source.objects.create(kind="rss", config={}, fetch_key="a" * 64)
     return Subscription.objects.create(workspace=workspace, source=source, label="Wire")
@@ -61,9 +46,9 @@ def bulk_url(workspace):
     return reverse("inbox_bulk", kwargs={"slug": workspace.slug})
 
 
-def test_save_single_item_with_note(client, user, workspace, collection, subscription):
+def test_save_single_item_with_note(client, owner, workspace, collection, subscription):
     item = add_item(workspace, subscription, "one")
-    client.force_login(user)
+    client.force_login(owner)
 
     response = client.post(
         save_url(workspace, item), {"collection": collection.pk, "client_note": "For Acme"}
@@ -74,17 +59,17 @@ def test_save_single_item_with_note(client, user, workspace, collection, subscri
     assert saved.article_id == item.article_id
     assert saved.client_note == "For Acme"
     assert saved.via == "manual"
-    assert saved.added_by == user
+    assert saved.added_by == owner
     assert saved.source_label == "Wire"
     followed = client.get(inbox_url(workspace))
     assert "Reading" in [str(message) for message in followed.context["messages"]][0]
 
 
-def test_bulk_save_selected(client, user, workspace, collection, subscription):
+def test_bulk_save_selected(client, owner, workspace, collection, subscription):
     first = add_item(workspace, subscription, "one")
     second = add_item(workspace, subscription, "two")
     add_item(workspace, subscription, "three")
-    client.force_login(user)
+    client.force_login(owner)
 
     client.post(
         bulk_url(workspace),
@@ -96,9 +81,9 @@ def test_bulk_save_selected(client, user, workspace, collection, subscription):
     assert [row.position for row in saved] == [1, 2]
 
 
-def test_saving_twice_keeps_one_row(client, user, workspace, collection, subscription):
+def test_saving_twice_keeps_one_row(client, owner, workspace, collection, subscription):
     item = add_item(workspace, subscription, "one")
-    client.force_login(user)
+    client.force_login(owner)
 
     client.post(save_url(workspace, item), {"collection": collection.pk, "client_note": "first"})
     client.post(save_url(workspace, item), {"collection": collection.pk})
@@ -149,7 +134,7 @@ def test_save_into_shared_collection_as_editor_but_not_as_viewer(client, workspa
     assert SavedArticle.objects.get().collection == shared
 
 
-def test_save_refuses_other_workspaces_items(client, user, workspace, collection, subscription):
+def test_save_refuses_other_workspaces_items(client, owner, workspace, collection, subscription):
     stranger = User.objects.create_user("bob")
     other_source = Source.objects.create(kind="rss", config={}, fetch_key="c" * 64)
     other_subscription = Subscription.objects.create(
@@ -157,7 +142,7 @@ def test_save_refuses_other_workspaces_items(client, user, workspace, collection
     )
     foreign = add_item(stranger.personal_workspace, other_subscription, "foreign")
     own = add_item(workspace, subscription, "own")
-    client.force_login(user)
+    client.force_login(owner)
 
     single = client.post(save_url(workspace, foreign), {"collection": collection.pk})
     client.post(
@@ -170,9 +155,9 @@ def test_save_refuses_other_workspaces_items(client, user, workspace, collection
     assert saved.article_id == own.article_id
 
 
-def test_save_refuses_unknown_or_malformed_collection(client, user, workspace, subscription):
+def test_save_refuses_unknown_or_malformed_collection(client, owner, workspace, subscription):
     item = add_item(workspace, subscription, "one")
-    client.force_login(user)
+    client.force_login(owner)
 
     missing = client.post(save_url(workspace, item), {})
     garbage = client.post(save_url(workspace, item), {"collection": "abc"})
@@ -181,14 +166,14 @@ def test_save_refuses_unknown_or_malformed_collection(client, user, workspace, s
     assert (missing.status_code, garbage.status_code, bulk.status_code) == (404, 404, 404)
 
 
-def test_saved_filter_and_chip(client, user, workspace, collection, subscription):
+def test_saved_filter_and_chip(client, owner, workspace, collection, subscription):
     saved_item = add_item(workspace, subscription, "kept")
     removed_item = add_item(workspace, subscription, "dropped")
     plain_item = add_item(workspace, subscription, "plain")
     items.save_article(collection, saved_item.article, via="manual")
     gone, _ = items.save_article(collection, removed_item.article, via="manual")
     SavedArticle.objects.filter(pk=gone.pk).update(removed_at=timezone.now())
-    client.force_login(user)
+    client.force_login(owner)
 
     everything = client.get(inbox_url(workspace))
     only_saved = client.get(inbox_url(workspace) + "?saved=on")
@@ -200,12 +185,12 @@ def test_saved_filter_and_chip(client, user, workspace, collection, subscription
 
 
 def test_saved_chip_and_flag_are_off_while_switch_off(
-    client, user, workspace, collection, subscription
+    client, owner, workspace, collection, subscription
 ):
     item = add_item(workspace, subscription, "kept")
     items.save_article(collection, item.article, via="manual")
     InstanceSettings.objects.update_or_create(pk=1, defaults={"collections_enabled": False})
-    client.force_login(user)
+    client.force_login(owner)
 
     with CaptureQueriesContext(connection) as queries:
         page = client.get(inbox_url(workspace) + "?saved=on")
@@ -216,22 +201,24 @@ def test_saved_chip_and_flag_are_off_while_switch_off(
     assert not [query for query in queries if "library_savedarticle" in query["sql"]]
 
 
-def test_saved_filter_ignores_other_workspaces_collections(client, user, workspace, subscription):
+def test_saved_filter_ignores_other_workspaces_collections(client, owner, workspace, subscription):
     other = User.objects.create_user("bob")
     foreign = Collection.objects.create(workspace=other.personal_workspace, name="Theirs")
     item = add_item(workspace, subscription, "one")
     items.save_article(foreign, item.article, via="manual")
-    client.force_login(user)
+    client.force_login(owner)
 
     response = client.get(inbox_url(workspace) + "?saved=on")
 
     assert list(response.context["page"].object_list) == []
 
 
-def test_inbox_note_over_the_limit_saves_nothing(client, user, workspace, collection, subscription):
+def test_inbox_note_over_the_limit_saves_nothing(
+    client, owner, workspace, collection, subscription
+):
     first = add_item(workspace, subscription, "one")
     second = add_item(workspace, subscription, "two")
-    client.force_login(user)
+    client.force_login(owner)
 
     single = client.post(
         save_url(workspace, first), {"collection": collection.pk, "client_note": "x" * 2001}
@@ -252,9 +239,9 @@ def test_inbox_note_over_the_limit_saves_nothing(client, user, workspace, collec
     assert any("2000" in message for message in shown)
 
 
-def test_inbox_note_at_the_limit_is_saved(client, user, workspace, collection, subscription):
+def test_inbox_note_at_the_limit_is_saved(client, owner, workspace, collection, subscription):
     item = add_item(workspace, subscription, "one")
-    client.force_login(user)
+    client.force_login(owner)
 
     client.post(save_url(workspace, item), {"collection": collection.pk, "client_note": "x" * 2000})
 
@@ -305,9 +292,9 @@ def test_label_falls_back_to_link_host(workspace, subscription):
     assert items.label_for(item) == "example.com"
 
 
-def test_save_controls_hidden_while_switch_off(client, user, workspace, collection, subscription):
+def test_save_controls_hidden_while_switch_off(client, owner, workspace, collection, subscription):
     item = add_item(workspace, subscription, "one")
-    client.force_login(user)
+    client.force_login(owner)
     visible = client.get(inbox_url(workspace))
     assert 'name="collection"' in visible.content.decode()
 

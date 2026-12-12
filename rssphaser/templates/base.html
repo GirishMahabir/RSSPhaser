@@ -36,7 +36,7 @@
 </header>
 <main id="main" tabindex="-1">
   {% if messages %}
-  <div class="messages" role="status">
+  <div role="status">
     {% for message in messages %}
     <p class="flash {{ message.level_tag }}">{{ message }}</p>
     {% endfor %}

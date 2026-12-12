@@ -1,9 +1,9 @@
 {% load i18n %}
 <section id="feeds" aria-labelledby="feeds-h">
-  <h2 id="feeds-h" class="h2-small">{% translate "Feed links" %}</h2>
+  <h2 id="feeds-h">{% translate "Feed links" %}</h2>
   {% if new_feed_url %}
   <div class="panel">
-    <div class="panel-head"><h3 class="h3-small">{% translate "Your new feed link" %}</h3></div>
+    <div class="panel-head"><h3>{% translate "Your new feed link" %}</h3></div>
     <p class="subscribe"><code>{{ new_feed_url }}</code></p>
     <p class="hint">{% translate "Copy it now. For your safety it is not shown again; make a new link if you lose it." %}</p>
   </div>
@@ -43,7 +43,7 @@
     {% endif %}
   </div>
   <div class="panel">
-    <div class="panel-head"><h3 class="h3-small">{% translate "Create a feed link" %}</h3></div>
+    <div class="panel-head"><h3>{% translate "Create a feed link" %}</h3></div>
     <form method="post" action="{% url 'collection_feed_new' slug=workspace.slug pk=collection.pk %}" class="form-grid">
       {% csrf_token %}
       {% for field in feed_form %}

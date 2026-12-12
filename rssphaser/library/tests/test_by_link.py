@@ -9,7 +9,7 @@ from rssphaser.core import throttle
 from rssphaser.core.hashing import sha256_hex
 from rssphaser.core.models import Event
 from rssphaser.library import by_link
-from rssphaser.library.models import Collection, SavedArticle
+from rssphaser.library.models import SavedArticle
 from rssphaser.sources.adapters.common import MAX_TEXT_LENGTH
 from rssphaser.sources.http import FetchTimeoutError, HttpResult, SafeHttpClient
 from rssphaser.sources.models import Source
@@ -43,21 +43,6 @@ class FakeClient:
 def answer(body=PAGE, *, status=200, content_type="text/html; charset=utf-8"):
     data = body.encode() if isinstance(body, str) else body
     return HttpResult(status, {"content-type": content_type}, data, URL)
-
-
-@pytest.fixture
-def user(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def workspace(user):
-    return user.personal_workspace
-
-
-@pytest.fixture
-def collection(workspace):
-    return Collection.objects.create(workspace=workspace, name="Reading")
 
 
 def add_url(workspace, collection):
@@ -186,9 +171,9 @@ class _Recorder:
         pass
 
 
-def test_view_adds_and_saves_the_article(client, user, workspace, collection, monkeypatch):
+def test_view_adds_and_saves_the_article(client, owner, workspace, collection, monkeypatch):
     use_client(monkeypatch, FakeClient(answer()))
-    client.force_login(user)
+    client.force_login(owner)
 
     response = client.post(
         add_url(workspace, collection), {"url": URL, "client_note": "For the client"}
@@ -197,15 +182,15 @@ def test_view_adds_and_saves_the_article(client, user, workspace, collection, mo
     assert response.status_code == 302
     saved = SavedArticle.objects.get(collection=collection)
     assert saved.via == "link"
-    assert saved.added_by == user
+    assert saved.added_by == owner
     assert saved.client_note == "For the client"
     assert saved.source_label == "example.org"
     assert Event.objects.filter(kind="article.saved").count() == 1
 
 
-def test_view_shows_error_and_keeps_the_address(client, user, workspace, collection, monkeypatch):
+def test_view_shows_error_and_keeps_the_address(client, owner, workspace, collection, monkeypatch):
     use_client(monkeypatch, FakeClient(answer(status=404)))
-    client.force_login(user)
+    client.force_login(owner)
 
     response = client.post(add_url(workspace, collection), {"url": URL})
 
@@ -216,10 +201,10 @@ def test_view_shows_error_and_keeps_the_address(client, user, workspace, collect
 
 
 def test_view_adding_a_removed_link_again_brings_it_back(
-    client, user, workspace, collection, monkeypatch
+    client, owner, workspace, collection, monkeypatch
 ):
     use_client(monkeypatch, FakeClient(answer()))
-    client.force_login(user)
+    client.force_login(owner)
     client.post(add_url(workspace, collection), {"url": URL})
     SavedArticle.objects.update(removed_at=datetime(2026, 12, 8, tzinfo=UTC))
 
@@ -228,7 +213,7 @@ def test_view_adding_a_removed_link_again_brings_it_back(
     assert SavedArticle.objects.get().removed_at is None
 
 
-def test_viewer_cannot_add_and_form_is_hidden(client, user, workspace, collection):
+def test_viewer_cannot_add_and_form_is_hidden(client, owner, workspace, collection):
     from rssphaser.library.models import CollectionShare
 
     other = User.objects.create_user("bob")
@@ -243,17 +228,17 @@ def test_viewer_cannot_add_and_form_is_hidden(client, user, workspace, collectio
     assert client.post(add_url(own, collection), {"url": URL}).status_code == 404
 
 
-def test_editor_sees_the_form(client, user, workspace, collection):
-    client.force_login(user)
+def test_editor_sees_the_form(client, owner, workspace, collection):
+    client.force_login(owner)
 
     page = client.get(reverse("collection_detail", args=[workspace.slug, collection.pk]))
 
     assert "Add an article by link" in page.content.decode()
 
 
-def test_add_by_link_throttled(client, user, workspace, collection, monkeypatch):
+def test_add_by_link_throttled(client, owner, workspace, collection, monkeypatch):
     use_client(monkeypatch, FakeClient(answer()))
-    client.force_login(user)
+    client.force_login(owner)
     for _ in range(throttle.ADD_BY_LINK.limit):
         assert client.post(add_url(workspace, collection), {"url": URL}).status_code == 302
 

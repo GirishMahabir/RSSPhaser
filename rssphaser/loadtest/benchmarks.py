@@ -23,7 +23,6 @@ POLL_ROUND_BUDGET_SECONDS = POLL_BUDGET_MINUTES * 60
 INBOX_BUDGET_SECONDS = 0.5  # §5: the inbox page answers in under 500 ms with 5,000 items
 INBOX_REQUESTS = 20  # requests behind the inbox median and 95th percentile
 FEED_REVALIDATION_STATUS = 304  # §5: most feed polls answer 304
-NOT_MODIFIED = 304
 
 MEASURED_HERE = "Measured on the machine it ran on, not on a reference host."
 NETWORK_NOT_MEASURED = "The network is not measured: a canned client answers every request."

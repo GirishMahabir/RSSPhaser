@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from django.http import Http404
 
-from rssphaser.accounts.models import User, Workspace, WorkspaceMember
+from rssphaser.accounts.models import User, Workspace
 from rssphaser.articles.models import Article, InboxItem
 from rssphaser.core.models import InstanceSettings
 from rssphaser.core.quotas import QuotaExceeded, check_room
@@ -13,32 +13,10 @@ from rssphaser.library.permissions import (
     collections_for,
     role_for,
 )
-from rssphaser.sources.models import Source
+from rssphaser.library.tests.helpers import join, save_article
 from rssphaser.sources.retention import prune
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
-
-
-@pytest.fixture
-def owner(db):
-    return User.objects.create_user("alice")
-
-
-@pytest.fixture
-def collection(owner):
-    return Collection.objects.create(workspace=owner.personal_workspace, name="Reading")
-
-
-def join(workspace, user, role):
-    WorkspaceMember.objects.create(workspace=workspace, user=user, role=role)
-
-
-def make_saved_article(collection, dedup_id="one", **fields):
-    source = Source.objects.get_or_create(kind="rss", config={}, fetch_key="a" * 64)[0]
-    article = Article.objects.create(
-        source=source, dedup_id=dedup_id, title=dedup_id, content_hash="b" * 64
-    )
-    return SavedArticle.objects.create(collection=collection, article=article, **fields)
 
 
 def test_role_for_owner_member_share_and_stranger(collection, owner):
@@ -96,7 +74,7 @@ def test_collections_for_lists_own_and_shared_once(collections_on, collection, o
 
 
 def test_retention_keeps_saved_articles(collection):
-    saved = make_saved_article(collection)
+    saved = save_article(collection)
     InboxItem.objects.create(
         workspace=collection.workspace, article=saved.article, matched_at=NOW - timedelta(days=200)
     )
@@ -105,9 +83,9 @@ def test_retention_keeps_saved_articles(collection):
 
 
 def test_retention_deletes_rows_removed_over_a_day_ago(collection):
-    stale = make_saved_article(collection, "stale", removed_at=NOW - timedelta(days=1, minutes=1))
-    undoable = make_saved_article(collection, "undoable", removed_at=NOW - timedelta(hours=2))
-    live = make_saved_article(collection, "live")
+    stale = save_article(collection, "stale", removed_at=NOW - timedelta(days=1, minutes=1))
+    undoable = save_article(collection, "undoable", removed_at=NOW - timedelta(hours=2))
+    live = save_article(collection, "live")
     counts = prune(now=NOW)
     assert counts["saved_articles_removed"] == 1
     assert set(SavedArticle.objects.all()) == {undoable, live}

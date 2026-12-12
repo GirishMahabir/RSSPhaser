@@ -18,16 +18,6 @@ def owner(db):
 
 
 @pytest.fixture
-def workspace(owner):
-    return owner.personal_workspace
-
-
-@pytest.fixture
-def collection(workspace):
-    return Collection.objects.create(workspace=workspace, name="Reading")
-
-
-@pytest.fixture
 def bob(db):
     return User.objects.create_user("bob", email="Bob@Example.org", display_name="Bob B.")
 

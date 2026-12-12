@@ -42,10 +42,6 @@ def _refuse_workspace_member(collection: Collection, user: User) -> None:
         raise SharingError(_("This user already has access through the workspace."))
 
 
-def _audit_detail(share: CollectionShare) -> dict:
-    return {"collection": share.collection_id, "role": share.role}
-
-
 def _audit_target(collection: Collection) -> str:
     """Collection names are often a client's, so the audit log names the collection by its id."""
     return f"collection {collection.pk}"
@@ -57,7 +53,7 @@ def _record_share(action: str, share: CollectionShare, request) -> None:
         request=request,
         target=f"{share.user.get_username()} on {_audit_target(share.collection)}",
         workspace=share.collection.workspace,
-        detail=_audit_detail(share),
+        detail={"collection": share.collection_id, "role": share.role},
     )
 
 

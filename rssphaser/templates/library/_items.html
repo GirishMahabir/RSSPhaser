@@ -1,6 +1,6 @@
 {% load i18n %}
 <section id="items" aria-labelledby="items-h">
-  <h2 id="items-h" class="h2-small">{% translate "Items" %}</h2>
+  <h2 id="items-h">{% translate "Items" %}</h2>
   {% if can_edit %}{% include "library/_add_by_link.html" %}{% endif %}
   {% if undo_item %}
   <form method="post" action="{% url 'item_undo' slug=workspace.slug pk=collection.pk item_pk=undo_item.pk %}" class="flash info">{% csrf_token %}
