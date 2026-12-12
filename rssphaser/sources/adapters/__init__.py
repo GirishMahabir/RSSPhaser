@@ -12,6 +12,7 @@ from rssphaser.core.models import InstanceSettings
 from rssphaser.sources.adapters.base import SourceAdapter
 from rssphaser.sources.adapters.cisa_kev import CisaKevAdapter
 from rssphaser.sources.adapters.github_advisories import GitHubAdvisoriesAdapter
+from rssphaser.sources.adapters.nvd import NvdAdapter
 from rssphaser.sources.adapters.rss import RssAdapter
 
 logger = logging.getLogger(__name__)
@@ -87,3 +88,4 @@ def _load_entry_points_once() -> None:
 register_adapter(RssAdapter())
 register_adapter(GitHubAdvisoriesAdapter())
 register_adapter(CisaKevAdapter())
+register_adapter(NvdAdapter())

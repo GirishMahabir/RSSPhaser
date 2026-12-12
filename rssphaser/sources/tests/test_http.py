@@ -788,3 +788,15 @@ def test_deadline_message_names_the_clients_own_seconds():
         message = str(fetch_error(ReadTimeoutError(None, "/", "x"), "example.org", deadline))
         assert message == f"example.org: no complete response within {seconds} seconds"
     assert SafeHttpClient()._total_timeout == 60
+
+
+def test_api_key_header_dropped_on_cross_origin_redirect(server):
+    server.routes["/start"] = redirect(f"http://two.test:{server.port}/next")
+    server.routes["/next"] = reply(200)
+    resolver = FakeResolver({"one.test": ["127.0.0.1"], "two.test": ["127.0.0.1"]})
+    local_client(resolver=resolver).get(
+        f"http://one.test:{server.port}/start", headers={"apiKey": "key-value"}
+    )
+    first, second = server.requests
+    assert first.headers["apiKey"] == "key-value"
+    assert "apiKey" not in second.headers

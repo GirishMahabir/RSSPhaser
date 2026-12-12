@@ -1,0 +1,9 @@
+{
+  "_comment": "Hand-built in the shape of the NVD CVE API 2.0, not recorded from the live service.",
+  "resultsPerPage": 500,
+  "startIndex": 0,
+  "totalResults": 6000,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "vulnerabilities": []
+}

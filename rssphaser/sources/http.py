@@ -54,7 +54,7 @@ RETRY_DELAYS = (1, 2)  # seconds of back-off before the second and the third att
 READ_SIZE = 65536
 
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
-_CREDENTIAL_HEADERS = ("Authorization", "Cookie", "Proxy-Authorization")
+_CREDENTIAL_HEADERS = ("Authorization", "Cookie", "Proxy-Authorization", "apiKey")
 _TOKEN_CHARACTERS = frozenset(string.ascii_letters + string.digits + "!#$%&'*+-.^_`|~")
 
 

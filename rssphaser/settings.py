@@ -30,6 +30,8 @@ else:
 SECRET_KEY_FALLBACKS = env.secret_list("SECRET_KEY_FALLBACKS")
 # Optional: raises the GitHub API rate limit for the github_advisories source type.
 GITHUB_TOKEN = env.secret("GITHUB_TOKEN", "")
+# Optional: raises the NVD API request rate for the nvd source type.
+NVD_API_KEY = env.secret("NVD_API_KEY", "")
 # Optional: /metrics answers only when this is set (otherwise it is a 404); scrapes send it
 # as a Bearer token.
 METRICS_TOKEN = env.secret("METRICS_TOKEN", "")

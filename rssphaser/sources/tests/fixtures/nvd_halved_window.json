@@ -1,0 +1,83 @@
+{
+  "_comment": "Hand-built in the shape of the NVD CVE API 2.0, not recorded from the live service.",
+  "resultsPerPage": 500,
+  "startIndex": 0,
+  "totalResults": 1,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-3004",
+        "sourceIdentifier": "x@example.test",
+        "published": "2026-12-01T10:00:00.000",
+        "lastModified": "2026-12-02T11:30:00.000",
+        "vulnStatus": "Analyzed",
+        "descriptions": [
+          {
+            "lang": "es",
+            "value": "Descripcion"
+          },
+          {
+            "lang": "en",
+            "value": "Buffer overflow in the parser allows remote code execution."
+          }
+        ],
+        "metrics": {
+          "cvssMetricV31": [
+            {
+              "source": "x@example.test",
+              "type": "Secondary",
+              "cvssData": {
+                "version": "3.1",
+                "baseScore": 5.0,
+                "baseSeverity": "MEDIUM"
+              }
+            },
+            {
+              "source": "x@example.test",
+              "type": "Primary",
+              "cvssData": {
+                "version": "3.1",
+                "baseScore": 7.5,
+                "baseSeverity": "HIGH"
+              }
+            }
+          ]
+        },
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "operator": "OR",
+                "negate": false,
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:acme:parser:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:acme:parser:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:acme:web_server:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  },
+                  {
+                    "vulnerable": false,
+                    "criteria": "cpe:2.3:a:other:os:1.0:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "id"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
