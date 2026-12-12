@@ -27,6 +27,7 @@ Class attributes:
 | `label` | The name people see when they choose a type. |
 | `minimum_interval_minutes` | The shortest time between polls, even when the instance interval is shorter. |
 | `sample_config` | A valid configuration for `manage.py check_adapters`; `None` skips the adapter there. |
+| `polled_without_subscription` | `True` if the source is fetched even when no workspace subscribes, because it feeds instance-wide facts (default `False`; only `cisa_kev` sets it). The scheduler creates the source from `sample_config` while the type is switched on. |
 | `supports_discovery` | `True` if the new-source page may look for feeds on a web page typed into the form (default `False`). |
 
 Methods you write:
@@ -47,6 +48,17 @@ What `fetch` gets and returns:
 - Return `FetchResult("ok", items=[...], state={...}, skipped_items=n)`, `FetchResult("not_modified")`
   or `FetchResult("error", error="...")`. Put network failures **in the result**, not in
   exceptions (`retry_after_seconds` asks for a longer wait).
+- `FetchResult` can also carry facts for the priority badges (stored by the pipeline in the same
+  transaction as the items):
+  - `skipped_items`: records the adapter could not read and left out. Catch
+    `UNREADABLE_RECORD_ERRORS` (in `adapters/common.py`, the one tuple of errors a malformed
+    record can raise) around each record, count it, and go on; one bad record must not fail the
+    poll.
+  - `severity_facts`: a list of `SeverityFact(identifier, origin, severity, score)`, with
+    `origin` `"nvd"` or `"github"` and `severity` one of `SEVERITIES`.
+  - `kev_catalog`: only `cisa_kev` sets it, to the whole catalog as `KevFact(cve_id, added_on,
+    ransomware)`. `None` means "no catalog in this result"; the pipeline makes the stored KEV set match
+    the list, but holds back removals when the catalog shrinks by too much at once.
 - Each item is a `NormalizedItem`: `dedup_id` (stable and unique per source), `title`, `link`,
   `html` (clean it with `sanitize_html`), `text` (plain text, `html_to_text`), and optionally
   `author`, `published`, `identifiers` and `extra`.
@@ -60,6 +72,16 @@ Helpers in `rssphaser/sources/content.py`: `sanitize_html`, `html_to_text`, `saf
 `extract_identifiers`. The shipped adapters to copy from are
 [`rss.py`](../rssphaser/sources/adapters/rss.py) and
 [`github_advisories.py`](../rssphaser/sources/adapters/github_advisories.py).
+
+### Shared helpers and refusal statuses
+
+`adapters/common.py` holds what the adapters share, so no adapter imports another:
+`parse_json_body`, `retry_after_seconds`, `RATE_LIMIT_STATUSES` (403 and 429),
+`FIRST_POLL_LOOKBACK` (7 days) and `UNREADABLE_RECORD_ERRORS`. The NVD adapter adds
+`NVD_REFUSAL_STATUSES` (403, 429 and 503), which it treats as a refusal and waits out (the
+server's `Retry-After`, else 10 minutes). Its optional key goes in the `apiKey` header only;
+`http.py` lists `apiKey` among the credential headers, so it is dropped on a redirect to
+another origin.
 
 ## The registry and its entry point group
 
@@ -268,6 +290,31 @@ copies were removed afterwards. Run tests in this repository with
 The live endpoints of the shipped adapters are checked by a separate CI (continuous
 integration) workflow, `.github/workflows/live-check.yml`, which can be started by hand and also
 runs weekly. The tests do not do it.
+
+### KEV and NVD: field names not verified against the live service
+
+The `cisa_kev` and `nvd` adapters were written from library source (`cisa-kev` 2.0.2, `nvdlib`
+0.9.0) and hand-built fixtures, because the services cannot be reached from the build container.
+Every KEV and NVD field name, date format and limit in them is **not verified against the live
+service** until the first green run of the live-check workflow. The weekly workflow fails when a
+record is skipped as unreadable, the KEV catalog yields no entries, NVD returns no items for its
+window, or a page is over the size cap. An empty KEV item list alone is only a warning.
+
+Still open ("confirm at build"; settled by a green live check):
+
+- KEV top-level `count` and `title` (not used by the adapter).
+- KEV `knownRansomwareCampaignUse` values other than `"Known"`.
+- KEV conditional requests (ETag and Last-Modified); the adapter works without them.
+- NVD date windows of at most 120 days.
+- NVD `cpeMatch[].criteria` and `cpeMatch[].vulnerable` inside a CVE record.
+- NVD `descriptions[].lang` == `"en"` and `descriptions[].value`.
+- NVD `vulnStatus` value `"Rejected"`.
+- The time zone of NVD `published` and `lastModified` (no offset is read as UTC).
+- The size of a 500-result NVD page against the 10 MB client cap.
+- What NVD answers for an invalid or revoked `NVD_API_KEY`.
+- Whether NVD accepts a `Z` date suffix (we send `+00:00`).
+
+After the first green run, replace the hand-built fixtures with trimmed real responses.
 
 ## Getting a package into the container image
 

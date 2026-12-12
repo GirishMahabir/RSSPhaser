@@ -48,17 +48,37 @@ def check_config(adapter) -> str:
     return "sample configuration is valid"
 
 
+# Adapters that must return items for their sample window: an empty answer means a wrong field.
+ITEMS_REQUIRED_KINDS = ("nvd",)
+
+
 def check_live(adapter) -> str:
     """Fetch the sample source once, through the safe HTTP client."""
     source = Source(kind=adapter.kind, config=sample_config(adapter))
     result = adapter.fetch(source, SafeHttpClient())
     if result.status == "error":
         raise AdapterCheckError(result.error)
-    count = len(result.items)
-    if count == 0:
-        return "no items"
-    noun = "item" if count == 1 else "items"
-    return f"{count} {noun}, first: {result.items[0].title}"
+    require_readable(adapter.kind, result)
+    return live_summary(result)
+
+
+def require_readable(kind: str, result) -> None:
+    """Fail on anything that means the adapter misreads the real service."""
+    if result.skipped_items > 0:
+        raise AdapterCheckError(f"{result.skipped_items} record(s) skipped as unreadable")
+    if result.kev_catalog is not None and not result.kev_catalog:
+        raise AdapterCheckError("the KEV catalog yielded no KEV entries")
+    if kind in ITEMS_REQUIRED_KINDS and not result.items:
+        raise AdapterCheckError("no items for the sample window")
+
+
+def live_summary(result) -> str:
+    kev_count = len(result.kev_catalog or [])
+    summary = f"{len(result.items)} items, {kev_count} KEV entries, "
+    summary += f"{len(result.severity_facts)} severities"
+    if not result.items:
+        return f"{summary}, warning: no items in the window"
+    return f"{summary}, first: {result.items[0].title}"
 
 
 def sample_config(adapter) -> dict:

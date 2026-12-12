@@ -451,3 +451,106 @@ def test_digest_editor_and_draft_review_in_place(
     assert not [m for m in messages if "Content Security Policy" in m], messages
     _assert_layout(page, width)
     page.close()
+
+
+def _turn_m7_switches_on():
+    from rssphaser.core.models import InstanceSettings
+
+    InstanceSettings.objects.update_or_create(
+        pk=1,
+        defaults={
+            "collections_enabled": True,
+            "adapter_cisa_kev_enabled": True,
+            "adapter_nvd_enabled": True,
+        },
+    )
+
+
+def _seed_signal_inbox(workspace):
+    """An old KEV article, a newer RSS article with the same CVE, and the newest critical one."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from rssphaser.articles.models import Article, InboxItem, VulnerabilityInfo
+    from rssphaser.articles.priority import bonuses_for
+    from rssphaser.sources.models import Source, Subscription
+
+    VulnerabilityInfo.objects.create(identifier="CVE-2026-1111", kev_added_on=timezone.now().date())
+    VulnerabilityInfo.objects.create(identifier="CVE-2026-2222", nvd_severity="critical")
+    rows = [  # title, source kind, CVE, hours ago
+        ("Exploited in the wild", "cisa_kev", "CVE-2026-1111", 5),
+        ("Exim flaw reported", "rss", "CVE-2026-1111", 3),
+        ("Kernel overflow", "rss", "CVE-2026-2222", 1),
+    ]
+    bonuses = bonuses_for({title: [cve] for title, _kind, cve, _hours in rows})
+    for number, (title, kind, cve, hours) in enumerate(rows):
+        source = Source.objects.create(kind=kind, config={}, fetch_key=f"{number}" * 64)
+        subscription = Subscription.objects.create(
+            workspace=workspace, source=source, label=f"Source {number}"
+        )
+        article = Article.objects.create(
+            source=source,
+            dedup_id=title,
+            title=title,
+            content_hash="d" * 64,
+            identifiers=[cve],
+            signal_bonus=bonuses[title],
+        )
+        InboxItem.objects.create(
+            workspace=workspace,
+            article=article,
+            subscription=subscription,
+            matched_at=timezone.now() - timedelta(hours=hours),
+        )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_inbox_badges_priority_and_collection_feed_in_place(
+    browser_page, live_server, django_user_model, width, height
+):
+    from rssphaser.library.models import Collection
+
+    _turn_m7_switches_on()
+    user = django_user_model.objects.create_user("nora", password="a-long-password-4")
+    workspace = user.personal_workspace
+    collection = Collection.objects.create(workspace=workspace, name="Client B")
+    _seed_signal_inbox(workspace)
+    page = browser_page.new_page(viewport={"width": width, "height": height})
+    messages = []
+    page.on("console", lambda m: messages.append(m.text))
+    _sign_in(page, live_server, "nora")
+
+    inbox = f"{live_server.url}/w/{workspace.slug}/inbox/"
+    page.goto(inbox)
+    page.wait_for_load_state("networkidle")
+    assert page.locator(".item .badge:has-text('Actively exploited')").count() == 2
+    assert page.locator(".item .badge:has-text('Critical')").count() == 1
+    assert page.locator(".item .chip.related:has-text('Also reported by 1 source')").count() == 2
+    assert (
+        page.locator(".item-title").first.inner_text().strip() == "Kernel overflow"
+    )  # newest first
+    _assert_layout(page, width)
+
+    page.select_option("select[name=order]", "priority")
+    page.click(".filters button[type=submit]")
+    page.wait_for_load_state("networkidle")
+    assert page.locator(".item-title").first.inner_text().strip() == "Exim flaw reported"
+    assert page.locator(".item").first.locator(".badge:has-text('Actively exploited')").count() == 1
+
+    page.goto(f"{live_server.url}/w/{workspace.slug}/collections/{collection.pk}/")
+    page.wait_for_load_state("networkidle")
+    page.fill("#feeds input[name=label]", "Client reader")
+    page.click("#feeds button:has-text('Create link')")
+    page.wait_for_selector("#feeds code")
+    assert page.locator("#feeds code").inner_text().endswith("/rss.xml")
+    _assert_layout(page, width)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    assert page.locator("#feeds code").count() == 0  # the address is shown once
+    assert page.locator("#feeds td:has-text('Client reader')").count() == 1
+
+    assert not [m for m in messages if "Content Security Policy" in m], messages
+    _assert_layout(page, width)
+    page.close()

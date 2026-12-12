@@ -114,6 +114,37 @@ Rules of the design:
   through `core.mail.send`, the one send path.
 - Retention (`sources/retention.py`) deletes finished outbound emails and finished runs by age.
 
+## Vulnerability facts and priority
+
+- **The facts table.** `articles.models.VulnerabilityInfo`: one row per CVE or GHSA id, with the
+  KEV date and ransomware flag, NVD severity and score, and GitHub severity. It holds public data
+  only, is never pruned, and is written through one store, `articles/vulnerabilities.py`
+  (`record_severities`, `replace_kev_catalog`, `facts_for`), which normalizes ids with
+  `sources.content.normalize_identifier`. The pipeline writes the facts of a poll in the same
+  transaction as its items.
+- **Instance-wide KEV polling.** `SourceAdapter.polled_without_subscription` makes the scheduler
+  create and poll the KEV source while its switch (`adapter_cisa_kev_enabled`) is on, with no
+  subscription. This is a deliberate amendment of "sources are fetched only for subscriptions":
+  the catalog is shared, public and the input of every workspace's badges.
+- **Badges and bonus.** `articles/priority.py` is the one rule: `signals_for` (badges) and
+  `bonus_for` (`KEV_BONUS` 10, `SEVERITY_BONUS` 5/3/1/0). The pipeline stores the bonus on
+  `Article.signal_bonus`; the inbox orders by score plus bonus.
+- **The priority sweep job.** `run_priority` in `run_scheduler.py`, hourly, lease holder only,
+  calls `priority.refresh_bonuses`: facts move after an article is stored, so it recomputes the
+  bonus of articles fetched in the last 90 days, in batches of 1000, and stores the changed ones.
+- **Read-time grouping.** `articles/grouping.py` computes "also reported by" when a page is
+  built, from one bounded read (the newest 5000 items matched in the last 30 days of the
+  workspace); nothing is stored. Two items group on the same canonical URL or CVE/GHSA id from
+  different sources; an article with more than 3 ids groups by URL only.
+- **Collection feed scope.** A `FeedLink` has a scope, inbox or collection
+  (`feeds/models.py`). `feeds/views.py` serves a collection link through the same response
+  helper as an inbox link, with `builder.build_collection_rss`: title, link, source label, date
+  and client note only. `feeds.services.resolve` re-checks on every request that collections are
+  on and the creator still holds a manager role. `feeds.services.revoke_collection_links`
+  receives the library's `collection_leaving` signal (hand-over and delete), so the library does
+  not call `feeds` to clean up. Owners create links from the collection page
+  (`library/views_feeds.py`).
+
 ## The polling pipeline
 
 1. **Scheduler tick** (`sources/scheduler.py`, `Runner.tick`), every 30 seconds: renew the lease;
@@ -140,7 +171,7 @@ Sources are **shared**: two workspaces subscribing to the same address share one
 row, which is fetched once. Each subscription then files its own inbox items.
 
 Other jobs in `sources/management/commands/run_scheduler.py`: a heartbeat every 60 seconds, the
-alert check every 5 minutes, a daily clean-up at 03:15 UTC (`sources/retention.py`, plus
+alert check every 5 minutes, the priority sweep every hour (see above), a daily clean-up at 03:15 UTC (`sources/retention.py`, plus
 expired sessions), and the two mail jobs on the `mail` executor (see the digests app).
 
 ## The scheduler lease
@@ -170,6 +201,7 @@ expired sessions), and the two mail jobs on the `mail` executor (see the digests
   item the source showed lately, used for previews and for knowing what is still upstream) and
   `InboxItem` (a workspace's match, with matched terms and score).
 - `KeywordList` and `Keyword`, per workspace; the general list is one of them.
+- `VulnerabilityInfo` (the `articles` app; see Vulnerability facts and priority).
 - `Collection`, `CollectionShare`, `SavedArticle`, `Comment` and `AutoSaveRule` (the `library`
   app).
 - `Contact`, `Digest`, `DigestRecipient`, `DigestRun`, `DigestRunItem` and `OutboundEmail` (the

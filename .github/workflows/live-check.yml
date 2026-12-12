@@ -16,6 +16,8 @@ jobs:
       PUBLIC_BASE_URL: https://ci.example.org
       SECRET_KEY: ci-only-0123456789abcdef0123456789abcdef0123456789abcdef01234567 # CI only
       ADAPTER_GITHUB_ADVISORIES_LIVE: "1"
+      ADAPTER_CISA_KEV_LIVE: "1"
+      ADAPTER_NVD_LIVE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,3 +31,4 @@ jobs:
       - run: python manage.py check_adapters --live
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}

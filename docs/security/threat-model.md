@@ -102,6 +102,21 @@ unsubscribed by mistake cannot subscribe again in v2.2.0. SPF, DKIM and DMARC ar
 operator's to set up (see the [administrator guide](../ADMIN_GUIDE.md#the-mailer-and-the-sender))
 and were not verified with a real provider.
 
+## M7 controls: collection feed links and the NVD key
+
+Each row was read from the code named; none was tried against a live NVD.
+
+| Threat | Control | Where |
+|---|---|---|
+| A collection feed address leaks (a shared screen, a chat, a log) and a stranger reads the collection | The token is random, shown once and stored only as a hash; it is hidden in logs like inbox tokens and the response carries `Referrer-Policy: no-referrer` and `Cache-Control: private`; a link is revoked in one click; unknown, revoked and out-of-scope links all answer the same 404 | `feeds/services.py` (`resolve`, `revoke`), `feeds/views.py` |
+| A feed shows more than the owner meant | Only title, link, source label, date and client note: never comments or upstream HTML; at most 200 items; only the collection's owners create links | `feeds/builder.py`, `library/views_feeds.py` |
+| A link outlives the right to share | `resolve` checks on every request that collections are on, the creator is active, still a member and still an owner or admin; a hand-over or delete revokes the collection's links; deactivating the creator revokes them | `feeds/services.py` |
+| Link flooding | 20 active feed links per user (quota); creation and revocation are audited by number (`feed_link:<id>`), never the label or collection name | `feeds/services.py`, `core/quotas.py` |
+| The NVD API key (a secret) leaks | Read with `env.secret` (or `NVD_API_KEY_FILE`); sent only in the `apiKey` header to `services.nvd.nist.gov` through the safe client; dropped on a redirect to another origin; never put in an error message, `last_error`, a log line or a page | `settings.py`, `sources/adapters/nvd.py`, `sources/http.py` |
+
+Known limit: anyone who holds a collection feed address reads the collection's titles, links and
+client notes; the control is revocation, not a second check.
+
 ## Remaining risks
 
 - **Second-factor enrolment is first come, first served.** Whoever holds a password before the

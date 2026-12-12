@@ -169,9 +169,42 @@ Limits that stop one account using up the instance. Set in **Instance settings**
   not affected.
 - Removed articles are deleted by the daily clean-up one day after removal. An article that a
   collection holds is never deleted by the clean-up.
+- A collection owner can create feed links to a collection (anyone holding the address reads its
+  titles, links and client notes). They are audited by number only (`feed_link:<id>`).
+  An administrator cannot see them. Links are revoked on hand-over, and deleted with the
+  collection.
 - Adding an article by link fetches the page from the server: 20 uses in 10 minutes per user,
   through the same safe client as sources (no private addresses).
 
+## Vulnerability sources (KEV and NVD)
+
+Two source types bring in vulnerability data. Both are **off by default**: tick the
+CISA KEV or NVD source type under Instance settings, **Features** (the fields
+`adapter_cisa_kev_enabled` and `adapter_nvd_enabled`).
+
+- **KEV** is polled for the whole instance as soon as it is switched on, even when nobody has
+  subscribed (the scheduler creates the one source itself on its next tick, then polls it at most once an
+  hour). The catalog's
+  exploited-vulnerability flags are what put the **Actively exploited** badge and the priority
+  bonus on articles of every workspace, so they are kept up to date whether or not a workspace
+  reads the KEV items. Switching it off stops the polling; badges already stored stay.
+- **NVD** is polled only for sources a user has added. It supplies severities for the badges.
+- **`NVD_API_KEY`** is optional (also read from `NVD_API_KEY_FILE`). Without it NVD allows few
+  requests, so the adapter waits 6 seconds between them; with it, 1 second. Request one free from
+  NVD. The key is sent only to `services.nvd.nist.gov`, in the `apiKey` header, and dropped if
+  NVD redirects elsewhere; it never appears in errors or the source page.
+- A source that says "NVD rate limit or refusal (HTTP 403, 429 or 503)" was refused by NVD. 403
+  is how NVD answers a client over its rate limit; it can also mean an invalid or revoked key
+  (**not verified**). The source waits for NVD's `Retry-After`, or 10 minutes when NVD gives
+  none, and tries again. Fix a bad key by changing the variable and restarting.
+- **Live check.** The workflow "Live adapter check" (`.github/workflows/live-check.yml`) runs
+  weekly and by hand, and fetches the real GitHub, KEV and NVD services once. It fails when a
+  record is skipped as unreadable, the KEV catalog yields nothing, NVD returns no items for its
+  window, or a page is over the size cap. Add the repository secret `NVD_API_KEY` to check the
+  keyed path; without it the keyless path is checked. Until its first green run the KEV and NVD
+  field names are not verified against the live services.
+
+## Digests
 ## Digests
 
 A digest emails the articles of some collections to contacts: people outside the site. Users read
@@ -291,7 +324,8 @@ Admin, **Instance settings** (one row; it cannot be added or deleted). Groups an
 - **Security**: "Require second factor". Administrators always need one; tick this to ask it of
   every user. Users without one are then sent to set it up at their next page.
 - **Features**: turn the RSS source type on or off (default on) and the GitHub advisories
-  source type on or off (default off); **Collections enabled** and **Digests enabled**, each on
+  source type on or off (default off), and the same for the CISA KEV and NVD source
+  types (default off; see [Vulnerability sources](#vulnerability-sources-kev-and-nvd)); **Collections enabled** and **Digests enabled**, each on
   or off (default **off**); and the "legacy feed user" (the user whose personal workspace the old
   `/feed.xml` address serves; the address answers 404 when none is set or that user is inactive).
 - **Email**: **Digest sending paused** and **Digest emails per minute** (see [Digests](#digests)).

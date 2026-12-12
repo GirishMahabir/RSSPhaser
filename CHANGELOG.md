@@ -3,6 +3,33 @@
 This file lists changes in terms users and operators notice. v1 (Flask) is documented in the
 [README](README.md) and [docs/OPERATIONS_V1.md](docs/OPERATIONS_V1.md); this file covers v2.
 
+## Unreleased: v2.3.0
+
+More signal. Two new source types (off by default), priority badges, grouping and collection feed
+links. See the [user guide](docs/USER_GUIDE.md#the-inbox) and the
+[administrator guide](docs/ADMIN_GUIDE.md#vulnerability-sources-kev-and-nvd).
+
+### Milestone 7: more signal
+
+- New source types, each with an instance switch under Instance settings, Features: **CISA Known
+  Exploited Vulnerabilities** and the **NVD CVE API**. The optional `NVD_API_KEY` (or
+  `NVD_API_KEY_FILE`) raises NVD's request rate.
+- KEV is polled for the whole instance once it is switched on, even with no subscription,
+  because its catalog drives the badges of every workspace.
+- The inbox shows **Actively exploited (KEV)** and severity badges, and **Highest priority
+  first** orders by score plus a bonus (KEV 10; critical 5, high 3, medium 1). An hourly sweep
+  keeps the bonus current for the last 90 days of articles.
+- **Also reported by N sources** marks the same page address or CVE/GHSA id reported by other
+  sources in the last 30 days. Nothing is hidden or merged.
+- Collection owners can create private **feed links** for a collection: titles, links, source
+  labels, dates and client notes, never comments. They stop when revoked, on hand-over or delete,
+  when the creator loses the owner or admin role, or when collections are switched off.
+- `manage.py check_adapters --live` and the weekly "Live adapter check" workflow now cover KEV and
+  NVD and fail on unreadable records, an empty KEV catalog or an empty NVD window. KEV and NVD
+  field names stay **not verified against the live service** until its first green run; the
+  fixtures are hand-built until then.
+- New table `articles_vulnerabilityinfo`; run `migrate` when upgrading.
+
 ## Unreleased: v2.2.0
 
 Email digests. Off by default: an administrator turns them on under Instance settings, Features

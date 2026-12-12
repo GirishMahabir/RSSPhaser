@@ -50,6 +50,21 @@ has turned the features on (both are off by default).
   day, last 7 days, last 30 days) and **Unread only**.
   - The wordlist filter shows the articles of the sources that use that list; an article does
     not record which list matched it.
+- **Order** can be **Newest first** or **Highest priority first**. Priority is the item's score
+  plus a bonus, then newest first among equals. The bonus is 10 for an article of a
+  vulnerability in the CISA KEV catalog (`KEV_BONUS`) and 5, 3, 1 or 0 for a critical, high,
+  medium or low severity (`SEVERITY_BONUS`); the **score** shown on the row already includes it.
+  A new bonus (for example a CVE that joins KEV later) is applied within an hour: the hourly
+  sweep covers the articles fetched in the last 90 days.
+- **Badges** show on a row when the instance knows the article's CVE or GHSA id: **Actively
+  exploited (KEV)** and **Critical**, **High**, **Medium** or **Low**. NVD's severity wins over
+  GitHub's. The preview adds the date it joined the catalog and "Known ransomware campaign use".
+  No id, no badge.
+- **Also reported by N sources** appears when another source of your workspace reported the same
+  thing: the same page address, or the same CVE or GHSA id. Only items matched in the last 30
+  days count, items of the same source never group, and an item that names more than 3 ids (a
+  round-up) groups by address only. The preview lists up to 10 of the other items. Nothing is
+  hidden or merged; the inbox still shows every item.
 - Keys: `j` and `k` move, `o` opens the preview, `r` marks read, `d` dismisses.
 - Articles that were imported from an older RSSPhaser (v1) show no matched terms: v1 did not
   keep them.
@@ -69,6 +84,13 @@ yet**, when it was last polled and how many new items it brought.
     page address instead; it fetches that page once to find feeds.
   - **GitHub Security Advisories**: filters (advisory type, ecosystem, severity; choose an
     ecosystem or a severity). An administrator must switch this type on; it is off by default.
+  - **CISA Known Exploited Vulnerabilities (KEV)**: no settings. An item per catalog entry added
+    in the last week (never older than 30 days). **Keep every item** is the usual choice, since
+    the catalog is a short list of vulnerabilities worth reading. An administrator must switch
+    this type on; it is off by default.
+  - **NVD CVE API**: an optional severity filter. An item per CVE modified since the last poll
+    (the first poll looks back 7 days), with its severity, CVSS score and affected products in the text. It carries many CVEs,
+    so keep your wordlists or the severity filter tight. An administrator must switch this type on; it is off by default.
 - Subscribing does not contact the address. The scheduler polls the source soon after, and the
   first poll also files the matching articles the source already had (the "backfill").
 - Addresses that point at private or internal networks are refused, and addresses with a user
@@ -232,6 +254,24 @@ An owner can add rules under **Auto-save rules** in the collection.
   and both of you get an email. The new owner cannot already have a collection of that name.
 - A collection owned by a personal workspace goes away with the user: an administrator cannot
   delete an account that still owns collections. Hand them over or delete them first.
+
+### Feed links for a collection
+
+An owner of a collection can give a partner a private feed of it, no account needed.
+
+- Open the collection and go to **Feed links** (owners see this section; editors and viewers do
+  not). Give the link a label and **Create link**.
+- The address (`https://<site>/f/<token>/rss.xml`) is **shown once**, on the page you land on.
+  Copy it then; make a new link if you lose it. Treat it like a password.
+- The feed holds the collection's 200 newest saved articles: the title, link, source label, the
+  date it was saved and **the client note**. Comments and the article's own text are never in
+  it. Anyone with the address sees all of that.
+- The list shows each link's label, who created it, when, and when it was last used. **Revoke**
+  stops it at once.
+- A link also stops working, with no message, when the collection is switched off for the
+  instance, or when its creator is no longer an owner or admin of the workspace. Handing the
+  collection over revokes its links, and deleting the collection deletes them.
+- Links count toward your 20 active feed links.
 
 ## Digests and contacts
 
